@@ -144,3 +144,27 @@ export function pollGrantResults(refresh: () => Promise<void>, isActive: () => b
   tick();
   return () => { stopped = true; clearInterval(timer); };
 }
+
+export interface RefreshStatus {
+  refreshing: boolean;
+  failed: boolean;
+  lastSuccess: string | null;
+}
+
+export const initialRefreshStatus: RefreshStatus = { refreshing: false, failed: false, lastSuccess: null };
+
+/** A failed read must not reject an otherwise successful action awaiting its refresh. */
+export function createTrackedRefresh(load: () => Promise<void>, publish: (status: RefreshStatus) => void) {
+  let status = initialRefreshStatus;
+  return createRefreshQueue(async () => {
+    status = { ...status, refreshing: true };
+    publish(status);
+    try {
+      await load();
+      status = { refreshing: false, failed: false, lastSuccess: new Date().toISOString() };
+    } catch {
+      status = { ...status, refreshing: false, failed: true };
+    }
+    publish(status);
+  });
+}

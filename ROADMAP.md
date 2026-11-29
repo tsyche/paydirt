@@ -2,7 +2,7 @@
 
 ## TL;DR
 
-PayDirt is live on bb; the owner accepted camera recovery, bank-first rewards and delivery visibility on November 24. The owner accepted the parent parity, expiry preview, receipt refresh, and Grit payment rollout on November 29. Bulk-delivery results and grant traces are implemented locally. The server-free spike and public monetization work remain deferred; no architecture migration is approved.
+PayDirt is live on bb; the owner accepted camera recovery, bank-first rewards and delivery visibility on November 24. The owner accepted the parent parity, expiry preview, receipt refresh, and Grit payment rollout on November 29. Bulk-delivery results and grant traces are deployed. The owner confirmed the Grit ledger reconciles. The parent dashboard stale-data indicator is implemented locally. The server-free spike and public monetization work remain deferred; no architecture migration is approved.
 
 Scope checklist: [FEATURES.md](./FEATURES.md). **This file is the authoritative
 status tracker.**
@@ -16,13 +16,10 @@ Development ports remain 3110–3119. Production was not changed during this aud
 
 ## Recommended Next 3
 
-1. [**Review the Grit ledger alert**](#known-issues) — reconcile the current production balance against the ledger before making an adjustment. 🧑 needs-human: read access to the production database on bb.
-2. [**Delivery batch rollout**](#release-checks-for-implemented-work) — deploy and verify the batch retry and trace controls on web and mobile. 🧑 needs-human: owner rollout and device check.
-3. [**Stale-data indicator**](#backlog-unscheduled) — distinguish refresh failures from failed actions and show the last successful refresh. ~1–2 hrs.
+1. [**Verify delivery batch controls**](#release-checks-for-implemented-work) — check the deployed batch results and grant traces on parent web and mobile. 🧑 needs-human: device check.
+2. [**Roll out the stale-data indicator**](#release-checks-for-implemented-work) — deploy and verify that a failed dashboard read preserves rows and drafts. 🧑 needs-human: owner rollout and device check.
 
 ## Known Issues
-
-- **Reported Grit ledger alert (2026-11-29)** — the owner saw a balance difference of about −10 Grit. The alert reports cached balance minus ledger total at check time. A current production comparison requires an authorized read on bb. The cause and current balance are unconfirmed.
 
 - **Toolchain peer-range warnings (2026-11-20)** — Expo's optional DOM-webview peer resolves 56.0.5 while the SDK 57 log box requests 57.x; Expo's ESLint plugins still advertise support only through ESLint 9 while this repo uses 10. Security audit, lint, typecheck, and Android export pass. Align these through supported upstream updates; do not treat peer warnings as security findings.
 
@@ -50,7 +47,8 @@ still explicit in the acceptance plan. No server-free migration is approved.
 
 ## Release checks for implemented work
 
-- **Delivery batch rollout** — bulk-delivery results, failed-only retries, and grant traces are implemented on parent web/mobile. Verify the deployed controls and trace labels with a queued request on both surfaces. No schema change. 🧑 needs-human: owner rollout and device check.
+- **Delivery batch controls** — the owner deployed bulk-delivery results, failed-only retries, and grant traces. Verify the controls and trace labels with a queued request on parent web and mobile. 🧑 needs-human: device check.
+- **Stale-data indicator** — the parent dashboard preserves its last successful data and drafts after a refresh fails. Roll out the change and verify failure and retry on web/mobile. No schema change. 🧑 needs-human: owner rollout and device check.
 
 The previous bank-first/camera release is owner-accepted. Fresh backup metadata
 and restore/ledger reconciliation were verified November 23 (four users, 126
@@ -116,8 +114,6 @@ The owner accepted the November 24 pass on November 29; its original scope and f
 comparison are in the [shipped ledger](docs/ledger/ROADMAP_SHIPPED.md#parent-parity-pass-2026-11-24). Remaining rollout/device checks are in the [acceptance plan](docs/plans/feature-acceptance.md).
 
 ## Backlog (unscheduled)
-
-- **Stale-data indicator (approved 2026-11-24)** — after a failed refresh, show that displayed data is from the last successful refresh, with its time and a retry action on parent web/mobile. Retain existing rows and drafts; clear the indicator only after a successful refresh. Cover failed/recovered refreshes without implying a mutation failed when only its refresh did. ~1–2 hrs.
 
 - **Configurable compound interest (idea, 2026-11-23)** — let parents configure an interest-earning rate on eligible Grit balances so kids can see interest earn interest. Include settings on parent web/mobile and kid-visible interest history plus a simple growth example. Define the rate period, compounding frequency, eligible balance and rounding before implementation; credits must use the ledger and be retry-safe. 🧑 needs-human: settle those earning rules before implementation.
 

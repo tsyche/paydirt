@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { cpSync, mkdtempSync, rmSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,6 +7,8 @@ import { join, resolve } from "node:path";
 import { createServer } from "node:net";
 import PocketBase from "pocketbase";
 import { PaydirtClient } from "./client";
+import { createTrackedRefresh, initialRefreshStatus } from "./realtime";
+import type { Chore } from "./types";
 import { processFamilyLinkQueue } from "./familylinkQueue";
 
 describe("Parent settings and grant status (isolated PocketBase)", () => {
@@ -76,6 +78,32 @@ describe("Parent settings and grant status (isolated PocketBase)", () => {
       await exited;
     }
     rmSync(root, { recursive: true, force: true });
+  });
+
+  it("keeps a saved chore mutation successful when its dashboard read fails, then recovers", async () => {
+    const household = parent.currentUser!.household;
+    let rows: Chore[] = [];
+    let refreshStatus = initialRefreshStatus;
+    const refresh = createTrackedRefresh(async () => { rows = await parent.listChores(household); }, (status) => { refreshStatus = status; });
+    await refresh();
+    const lastSuccess = refreshStatus.lastSuccess;
+    const before = rows;
+    const chore = await parent.createChore({ household, name: "Refresh recovery fixture", type: "oneoff", reward: 5, active: true });
+    try {
+      const realFetch = globalThis.fetch;
+      const network = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) =>
+        String(input).includes("/api/collections/chores/records")
+          ? Promise.resolve(new Response(null, { status: 503 }))
+          : realFetch(input, init));
+      try {
+        await expect(refresh()).resolves.toBeUndefined();
+        expect(rows).toBe(before);
+        expect(refreshStatus).toMatchObject({ failed: true, lastSuccess });
+      } finally { network.mockRestore(); }
+      await refresh();
+      expect(rows.some(({ id }) => id === chore.id)).toBe(true);
+      expect(refreshStatus.failed).toBe(false);
+    } finally { await admin.collection("chores").delete(chore.id); }
   });
 
   it("previews expiry against live earnings and debits without changing the ledger", async () => {

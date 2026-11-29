@@ -4,6 +4,9 @@
 
 ## Shipped index
 
+- [x] 2026-11-29 — Parent dashboard stale-data indicator (local implementation)
+- [x] 2026-11-29 — Owner reconciled the production Grit balance cache
+
 - [x] 2026-11-29 — Owner accepted the parent parity, expiry preview, receipt refresh, and Grit payment rollout
 - [x] 2026-11-29 — Bulk-delivery results and grant trace links (local implementation)
 
@@ -209,6 +212,14 @@ Original requested scope:
 
 
 ## Archived entries
+
+### 2026-11-29 — Parent dashboard stale-data indicator
+
+Parent web and mobile report a failed dashboard refresh, show the last successful refresh time, and keep rows and drafts available. Retry refresh only reloads data, and the banner clears after a successful reload.
+
+### 2026-11-29 — Production Grit balance reconciliation
+
+The owner reconciled a cached balance of 2,105 Grit to the ledger total of 2,115 without altering ledger entries. A later read-only production check returned no mismatches. The original cause is unconfirmed.
 
 ### 2026-11-29 — Current batch rollout
 

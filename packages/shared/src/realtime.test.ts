@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createResumeScheduler,
   createRefreshQueue,
+  createTrackedRefresh,
+  initialRefreshStatus,
+  type RefreshStatus,
   pollGrantResults,
   resumeRealtime,
   type PbLike,
@@ -217,4 +220,42 @@ describe("queued grant polling", () => {
       expect(refresh).toHaveBeenCalledTimes(3);
     } finally { stop(); vi.useRealTimers(); }
   });
+});
+
+
+it("keeps the last good snapshot and a successful action separate from a failed read", async () => {
+  const snapshots: RefreshStatus[] = [];
+  let server = ["original row"];
+  let displayed: string[] = [];
+  let available = true;
+  const refresh = createTrackedRefresh(async () => {
+    if (!available) throw new Error("Read unavailable");
+    displayed = [...server];
+  }, (status) => snapshots.push(status));
+
+  await refresh();
+  const previous = snapshots.at(-1)!;
+  expect(previous).toMatchObject({ refreshing: false, failed: false });
+  expect(previous.lastSuccess).toEqual(expect.any(String));
+
+  server = ["original row", "saved action"];
+  available = false;
+  await expect(refresh()).resolves.toBeUndefined();
+  expect(displayed).toEqual(["original row"]);
+  expect(snapshots.at(-1)).toEqual({ ...previous, failed: true });
+  await refresh();
+  expect(snapshots.at(-2)).toEqual({ ...previous, failed: true, refreshing: true });
+  expect(snapshots.at(-1)).toEqual({ ...previous, failed: true });
+
+  available = true;
+  await refresh();
+  expect(displayed).toEqual(server);
+  expect(snapshots.at(-1)).toMatchObject({ failed: false, refreshing: false, lastSuccess: expect.any(String) });
+});
+
+it("does not show a last successful refresh before the first successful load", async () => {
+  const snapshots: RefreshStatus[] = [];
+  const refresh = createTrackedRefresh(async () => { throw new Error("Read unavailable"); }, (status) => snapshots.push(status));
+  await refresh();
+  expect(snapshots.at(-1)).toEqual({ ...initialRefreshStatus, failed: true });
 });

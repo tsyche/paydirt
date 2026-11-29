@@ -1,5 +1,5 @@
 import { useGrantStatusRefresh } from "../lib/useGrantStatusRefresh";
-import { createRefreshQueue } from "@paydirt/shared";
+import { createTrackedRefresh, initialRefreshStatus } from "@paydirt/shared";
 import { confirmApprove } from "../lib/confirmApprove";
 import { DeliverNowButton } from "../components/DeliverNowButton";
 import { timerEvidence } from "@paydirt/shared";
@@ -32,7 +32,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import type { Assignment, Chore, ChoreProposal, ChoreTemplate, Household, PayMode, RecentAssignmentRow, SpendRequest, TimeGrant, User } from "@paydirt/shared";
 import { kidsAtLimit, knownChoreNames, parseAssignDraft, serializeAssignDraft, currencyDisplayName, screenRate, effectiveGoodsRate, bankedTimeLabel, errorMessage, kidAccent, limitLabel, limitUnit, payLabel, payMode, validatePay, waitingActionCount } from "@paydirt/shared";
 import { client } from "../lib/client";
-import { isNetworkError } from "../lib/reachability";
 import { useRealtimeResume } from "../lib/useRealtimeResume";
 import { tabForNotificationType } from "../lib/deepLinks";
 import { Avatar } from "../components/Avatar";
@@ -127,7 +126,7 @@ export function ParentHome({
   const [chores, setChores] = useState<Chore[]>([]);
   const [archivedChores, setArchivedChores] = useState<Chore[]>([]);
   const [showArchivedChores, setShowArchivedChores] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
+  const [refreshStatus, setRefreshStatus] = useState(initialRefreshStatus);
   const [broadcastMsg, setBroadcastMsg] = useState("");
   const [broadcasting, setBroadcasting] = useState(false);
   const [snack, setSnack] = useState("");
@@ -228,42 +227,33 @@ export function ParentHome({
   const currencyName = currencyDisplayName(household);
   const goodsRate = household?.goods_rate ?? 0;
 
-  const reload = useMemo(() => createRefreshQueue(async () => {
-    setRefreshing(true);
+  const reload = useMemo(() => createTrackedRefresh(async () => {
+    const [hh, k, a, s, c, archived, p, grants, bonus, active, recent] = await Promise.all([
+      client.getHousehold(user.household),
+      client.listChildren(user.household),
+      client.listPendingApprovals(user.household),
+      client.listPendingSpendRequests(user.household),
+      client.listChores(user.household),
+      client.listArchivedChores(user.household),
+      client.listPendingProposals(user.household),
+      client.listScreenTimeGrants(user.household, 0),
+      client.listBonusGrants(user.household, 0),
+      client.listActiveAssignmentsForHousehold(user.household),
+      client.listRecentAssignmentsForHousehold(user.household),
+    ]);
+    setHousehold(hh);
+    setKids(k);
+    setApprovals(a as ExpandedAssignment[]);
+    setSpend(s as ExpandedSpend[]);
+    setScreenGrants(grants as ExpandedSpend[]);
+    setBonusGrants(bonus as ExpandedGrant[]);
+    setChores(c);
+    setArchivedChores(archived);
+    setHeldByChore(active.reduce<Record<string, Set<string>>>((m, x) => { (m[x.chore] ??= new Set()).add(x.child); return m; }, {}));
+    setRecentRows(recent);
+    setProposals(p as ExpandedProposal[]);
     setApprovedKey((k) => k + 1);
-    try {
-      const [hh, k, a, s, c, archived, p, grants, bonus, active, recent] = await Promise.all([
-        client.getHousehold(user.household),
-        client.listChildren(user.household),
-        client.listPendingApprovals(user.household),
-        client.listPendingSpendRequests(user.household),
-        client.listChores(user.household),
-        client.listArchivedChores(user.household),
-        client.listPendingProposals(user.household),
-        client.listScreenTimeGrants(user.household, 0),
-        client.listBonusGrants(user.household, 0),
-        client.listActiveAssignmentsForHousehold(user.household),
-        client.listRecentAssignmentsForHousehold(user.household),
-      ]);
-      setHousehold(hh);
-      setKids(k);
-      setApprovals(a as ExpandedAssignment[]);
-      setSpend(s as ExpandedSpend[]);
-      setScreenGrants(grants as ExpandedSpend[]);
-      setBonusGrants(bonus as ExpandedGrant[]);
-      setChores(c);
-      setArchivedChores(archived);
-      setHeldByChore(active.reduce<Record<string, Set<string>>>((m, x) => { (m[x.chore] ??= new Set()).add(x.child); return m; }, {}));
-      setRecentRows(recent);
-      setProposals(p as ExpandedProposal[]);
-    } catch (e) {
-      // Network failures already surface via the offline banner — an extra
-      // toast on top would just be noise. Anything else still gets one.
-      if (!isNetworkError(e)) setSnack(errorMessage(e));
-    } finally {
-      setRefreshing(false);
-    }
-  }), [user.household]);
+  }, setRefreshStatus), [user.household]);
 
   useGrantStatusRefresh(screenGrants.filter((grant) => grant.grant_status === "queued").length + bonusGrants.filter((grant) => grant.grant_status === "queued").length, reload);
 
@@ -698,6 +688,16 @@ export function ParentHome({
 
       <OfflineBanner />
 
+      {refreshStatus.failed && <Card mode="outlined" style={styles.bannerCard}>
+        <Card.Content style={styles.bannerContent}>
+          <Text accessibilityLiveRegion="polite">{refreshStatus.lastSuccess
+            ? `Dashboard refresh failed. Showing data from ${householdDateTime(refreshStatus.lastSuccess)}.`
+            : "Dashboard data could not load. No successful refresh yet."}</Text>
+          <Button compact disabled={refreshStatus.refreshing} onPress={() => void reload()}>Retry refresh</Button>
+        </Card.Content>
+      </Card>}
+
+
       {notificationSetupNeeded && onOpenNotificationSetup && (
         <Card style={[styles.broadcastCard, styles.bannerCard]}>
           <Card.Content style={styles.bannerContent}>
@@ -724,7 +724,7 @@ export function ParentHome({
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} />}
+        refreshControl={<RefreshControl refreshing={refreshStatus.refreshing} onRefresh={reload} />}
       >
         {/* Kids tab */}
         {tab === "kids" && kids.length > 0 && (

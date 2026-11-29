@@ -11,6 +11,27 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole("tab", { name: /Chores/ })).toBeVisible();
 });
 
+test("a failed dashboard refresh leaves rows and drafts visible until retry succeeds", async ({ page }) => {
+  await page.getByRole("tab", { name: /Chores/ }).click();
+  await expect(page.getByText("Take out trash", { exact: true })).toBeVisible();
+  await page.locator(".chore-form").getByRole("button", { name: "Add a chore" }).click();
+  const draft = page.getByPlaceholder("New chore name");
+  await draft.fill("Keep this draft");
+
+  const householdRead = "**/api/collections/households/records/*";
+  await page.route(householdRead, (route) => route.abort());
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  const notice = page.getByText(/Dashboard refresh failed\. Showing data from /);
+  await expect(notice).toBeVisible();
+  await expect(draft).toHaveValue("Keep this draft");
+  await expect(page.getByText("Take out trash", { exact: true })).toBeVisible();
+
+  await page.unroute(householdRead);
+  await page.getByRole("button", { name: "Retry refresh" }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(draft).toHaveValue("Keep this draft");
+});
+
 test("cancelled household edits reopen with saved values", async ({ page }) => {
   await page.getByRole("button", { name: /⚙️ Settings/ }).click();
   const group = page.locator(".settings-group").filter({ hasText: "Currency and reward defaults" });

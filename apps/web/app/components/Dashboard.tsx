@@ -3,7 +3,7 @@
 import { useGrantStatusRefresh } from "../lib/useGrantStatusRefresh";
 
 
-import { createRefreshQueue } from "@paydirt/shared";
+import { createTrackedRefresh, initialRefreshStatus } from "@paydirt/shared";
 
 import { DeliverNowButton } from "./DeliverNowButton";
 import { timerEvidence } from "@paydirt/shared";
@@ -115,6 +115,7 @@ export function Dashboard({
   const approvedHistory = useHistoryFeed(approvedPage, historyReloadKey + archiveVersion);
   const recentApproved = approvedHistory.items as Expanded<Assignment>[];
   const [error, setError] = useState("");
+  const [refreshStatus, setRefreshStatus] = useState(initialRefreshStatus);
   const [templateFill, setTemplateFill] = useState<ChoreTemplate | null>(null);
   const [proposalFill, setProposalFill] = useState<Expanded<ChoreProposal> | null>(null);
   const [tab, setTabState] = useState<TabKey>("approvals");
@@ -158,45 +159,44 @@ export function Dashboard({
   const goodsRate = household?.goods_rate ?? 0;
   const kidRate = (kid: User) => effectiveGoodsRate(kid.goods_rate, goodsRate);
 
-  const reload = useMemo(() => createRefreshQueue(async () => {
-    try {
-      const [hh, k, c, archived, a, s, p, grants, bonus, active, recent] = await Promise.all([
-        client.getHousehold(householdId),
-        client.listChildren(householdId),
-        client.listChores(householdId),
-        client.listArchivedChores(householdId),
-        client.listPendingApprovals(householdId),
-        client.listPendingSpendRequests(householdId),
-        client.listPendingProposals(householdId),
-        client.listScreenTimeGrants(householdId, 0),
-        client.listBonusGrants(householdId, 0),
-        client.listActiveAssignmentsForHousehold(householdId),
-        client.listRecentAssignmentsForHousehold(householdId),
-      ]);
-      const goals = await Promise.all(k.map((kid) => client.listGoals(kid.id)));
-      setHousehold(hh);
-      setKids(k);
-      setGoalsByKid(Object.fromEntries(k.map((kid, i) => [kid.id, goals[i]])));
-      setChores(c);
-      setArchivedChores(archived);
-      setActiveAssignments(active as Expanded<Assignment>[]);
-      setRecentAssignments(recent);
-      setApprovals(a as Expanded<Assignment>[]);
-      setSelectedApprovals(new Set());
-      setSpend(s as Expanded<SpendRequest>[]);
-      setScreenGrants(grants as Expanded<SpendRequest>[]);
-      setBonusGrants(bonus as Expanded<TimeGrant>[]);
-      setProposals(p as Expanded<ChoreProposal>[]);
-      setHistoryReloadKey((key) => key + 1);
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  }), [householdId]);
+  const reload = useMemo(() => createTrackedRefresh(async () => {
+    const [hh, k, c, archived, a, s, p, grants, bonus, active, recent] = await Promise.all([
+      client.getHousehold(householdId),
+      client.listChildren(householdId),
+      client.listChores(householdId),
+      client.listArchivedChores(householdId),
+      client.listPendingApprovals(householdId),
+      client.listPendingSpendRequests(householdId),
+      client.listPendingProposals(householdId),
+      client.listScreenTimeGrants(householdId, 0),
+      client.listBonusGrants(householdId, 0),
+      client.listActiveAssignmentsForHousehold(householdId),
+      client.listRecentAssignmentsForHousehold(householdId),
+    ]);
+    const goals = await Promise.all(k.map((kid) => client.listGoals(kid.id)));
+    setHousehold(hh);
+    setKids(k);
+    setGoalsByKid(Object.fromEntries(k.map((kid, i) => [kid.id, goals[i]])));
+    setChores(c);
+    setArchivedChores(archived);
+    setActiveAssignments(active as Expanded<Assignment>[]);
+    setRecentAssignments(recent);
+    setApprovals(a as Expanded<Assignment>[]);
+    const approvable = new Set(a.map(({ id }) => id));
+    setSelectedApprovals((selected) => new Set([...selected].filter((id) => approvable.has(id))));
+    setSpend(s as Expanded<SpendRequest>[]);
+    setScreenGrants(grants as Expanded<SpendRequest>[]);
+    setBonusGrants(bonus as Expanded<TimeGrant>[]);
+    setProposals(p as Expanded<ChoreProposal>[]);
+    setHistoryReloadKey((key) => key + 1);
+  }, setRefreshStatus), [householdId]);
 
   useGrantStatusRefresh(screenGrants.filter((grant) => grant.grant_status === "queued").length + bonusGrants.filter((grant) => grant.grant_status === "queued").length, reload);
 
   useEffect(() => {
     void reload();
+    const reconnect = () => { void reload(); };
+    window.addEventListener("online", reconnect);
     let unsub: (() => void) | undefined;
     let disposed = false;
     client
@@ -208,6 +208,7 @@ export function Dashboard({
       .catch(() => {});
     return () => {
       disposed = true;
+      window.removeEventListener("online", reconnect);
       unsub?.();
     };
   }, [reload, householdId]);
@@ -263,6 +264,13 @@ export function Dashboard({
 
       <main>
         {error && <p className="error" style={{ marginBottom: 12 }}>⚠️ {error}</p>}
+
+        {refreshStatus.failed && <div className="card row">
+          <p role="status">{refreshStatus.lastSuccess
+            ? `Dashboard refresh failed. Showing data from ${householdDateTime(refreshStatus.lastSuccess)}.`
+            : "Dashboard data could not load. No successful refresh yet."}</p>
+          <button className="outlined sm" disabled={refreshStatus.refreshing} onClick={() => void reload()}>Retry refresh</button>
+        </div>}
 
         <div className="tabs" role="tablist">
           {TABS.map((t) => (
