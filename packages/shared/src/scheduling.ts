@@ -10,6 +10,8 @@
 // for `new Date()`, which is what makes fire/no-fire assertable with a fake
 // clock in tests instead of only observable by waiting out a real cron.
 
+import type { TransactionType } from "./types";
+
 const HOUR_MS = 3600e3;
 const DAY_MS = 86400e3;
 
@@ -99,7 +101,7 @@ export function isCurrencyExpired(
 
 export interface LedgerRow {
   id: string;
-  type: "earn" | "spend" | "manual_adjustment" | "kudos";
+  type: TransactionType;
   amount: number;
   created: Date;
   reason?: string;

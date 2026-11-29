@@ -4,6 +4,8 @@
 
 ## Shipped index
 
+- [x] 2026-11-28 — Kid-to-kid Grit payments (local implementation)
+
 - [x] 2026-11-24 — Parent field/action parity verified on web and native components
 - [x] 2026-11-24 — Read-only expiry previews verified on parent web/mobile
 - [x] 2026-11-24 — Foreground delivery receipt refresh verified with cron recovery retained
@@ -204,6 +206,16 @@ Original requested scope:
 
 
 ## Archived entries
+
+### 2026-11-28 — Kid-to-kid Grit payments
+
+Both kid layouts can send Grit and show recent sent and received payments.
+Parents can see both entries in their existing web and mobile ledgers. The
+PocketBase endpoint settles both sides in one transaction and protects pending
+purchases. Isolated integration coverage verifies household boundaries,
+concurrent spending, retry deduplication, and rollback after a failed credit.
+[Owner rollout and device checks](../../ROADMAP.md#release-checks-for-implemented-work)
+remain open.
 
 ### 2026-11-08 — Recurring due-day rollout reconciliation
 

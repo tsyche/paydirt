@@ -251,7 +251,7 @@ export interface ChoreProposal extends BaseRecord {
 
 // ─── Currency ────────────────────────────────────────────────────────────────
 
-export type TransactionType = "earn" | "spend" | "manual_adjustment" | "kudos";
+export type TransactionType = "earn" | "spend" | "manual_adjustment" | "kudos" | "transfer";
 
 /**
  * Append-only ledger. Positive amount = earn, negative = spend.

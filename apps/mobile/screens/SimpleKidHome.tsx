@@ -1,4 +1,4 @@
-import { createRefreshQueue } from "@paydirt/shared";
+import { createRefreshQueue, kidBankSummary } from "@paydirt/shared";
 import { useGrantStatusRefresh } from "../lib/useGrantStatusRefresh";
 import { ConversationButton } from "../components/ChoreConversation";
 import { EarnedTimeBank } from "../components/EarnedTimeBank";
@@ -39,6 +39,7 @@ import { BroadcastReplies } from "../components/BroadcastReplies";
 import { Celebration } from "../components/Celebration";
 import { GritButton } from "../components/GritButton";
 import { HeaderMenu } from "../components/HeaderMenu";
+import { GritTransfers } from "../components/GritTransfers";
 import { KudosHistory } from "../components/KudosHistory";
 import { ChoreNotes } from "../components/ChoreNotes";
 import { MyBank } from "../components/MyBank";
@@ -268,6 +269,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
         </Surface>
 
         <KudosHistory awards={kudos} currencyName={currencyName} simple />
+        <GritTransfers user={me} available={kidBankSummary(balance, [], bankRequests).available} currency={currencyName} onSent={reload} />
         <MyBank earnedTime={<EarnedTimeBank childId={user.id} kidControl />} balance={balance} currency={currencyName} goodsRate={goodsRate} screenRate={rate} streak={me.streak_count ?? 0} assignments={assignments} goals={bankGoals} requests={bankRequests} grants={bankGrants} simple />
 
         <Surface style={styles.choreCard} elevation={2}>

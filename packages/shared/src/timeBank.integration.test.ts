@@ -1,3 +1,4 @@
+import { rollbackCount } from "./integration.fixtures";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
@@ -414,7 +415,7 @@ describe("Earned-time bank (isolated PocketBase)", () => {
     const fixture = new DatabaseSync(join(root, "data/data.db"));
     try { fixture.prepare("DELETE FROM chore_messages").run(); } finally { fixture.close(); }
     const binary = join(repo, "pocketbase/pocketbase");
-    execFileSync(binary, ["migrate", "down", "2", "--dir", join(root, "data"), "--migrationsDir", join(repo, "pocketbase/pb_migrations")], { input: "y\n", stdio: ["pipe", "ignore", "ignore"] });
+    execFileSync(binary, ["migrate", "down", rollbackCount(repo, 1717000045), "--dir", join(root, "data"), "--migrationsDir", join(repo, "pocketbase/pb_migrations")], { input: "y\n", stdio: ["pipe", "ignore", "ignore"] });
     expect(() => execFileSync(binary, ["migrate", "down", "1", "--dir", join(root, "data"),
       "--migrationsDir", join(repo, "pocketbase/pb_migrations")], { input: "y\n", stdio: ["pipe", "ignore", "ignore"] })).toThrow();
   });

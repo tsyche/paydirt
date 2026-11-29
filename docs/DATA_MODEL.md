@@ -153,22 +153,34 @@ notes are hidden from sibling assignment responses. Reassignment clears these
 legacy field copies while preserving the original kid's private timeline.
 
 ### `currency_transactions`
-Append-only ledger. `+` earn/kudos, `−` spend. Sum = balance. `just verify-ledger` recomputes and diffs this invariant against every user's cached `balance`.
+Append-only ledger. Credits are positive and debits are negative. Sum = balance. `just verify-ledger` recomputes and diffs this invariant against every user's cached `balance`.
 
 | Field | Type | Notes |
 |-------|------|-------|
 | user | relation → users | child; required |
 | amount | number | required (signed) |
-| type | select(`earn`,`spend`,`manual_adjustment`,`kudos`) | required; `kudos` credits never expire |
+| type | select(`earn`,`spend`,`manual_adjustment`,`kudos`,`transfer`) | required; `kudos` credits never expire |
 | reason | text | optional |
 | related_assignment | relation → assignments | optional |
 | related_spend_request | relation → spend_requests | optional |
 | related_kudos | relation → kudos | optional |
+| transfer_key | text | sender-scoped idempotency key stored on the transfer debit |
+| transfer_recipient | text | recipient ID on the debit, retained for retry matching |
 | expiry_processed | bool | set by daily cron once an earn row is past `expiry_days` (dedupe guard; processed lots count as gone for later spends) |
+
+`POST /api/paydirt/grit-transfers` derives the sender from child authentication.
+It accepts a positive amount with up to two decimals and an idempotency key.
+The recipient must be another child in the same household. The server checks
+available Grit after pending purchases and writes the matching debit, credit,
+and cached balance updates in one transaction. A retry with the same sender,
+key, recipient, and amount returns the original debit ID. Kids can read their
+own ledger entries. Parents can read both entries for their household.
 
 Parent settings use the shared `expiryLapse` against each child’s complete
 current ledger and balance to preview a proposed expiry period. Spent and
-already-processed earn lots are excluded; non-earn credits do not expire.
+already-processed earn lots are excluded. Transfer debits consume earn lots
+the same way as purchase debits. Transfer credits are non-earn credits and
+do not expire.
 This reads records only and does not mark lots processed or write adjustments.
 
 ### `kudos`
@@ -375,7 +387,7 @@ Migration rollback refuses while preferences remain; restore them first.
 
 Live in [pocketbase/pb_hooks/](../pocketbase/pb_hooks). PocketBase runs each handler in an isolated VM, so shared helpers are `require()`'d **inside** each handler (see [lib/ntfy.js](../pocketbase/pb_hooks/lib/ntfy.js)).
 
-1. **transaction → balance** ([currency.pb.js](../pocketbase/pb_hooks/currency.pb.js)): on `currency_transactions` create, increment `users.balance` by `amount`. Single point that maintains the cached balance.
+1. **transaction → balance** ([currency.pb.js](../pocketbase/pb_hooks/currency.pb.js)): on `currency_transactions` create, increment `users.balance` by `amount`. The ledger row and balance update commit together.
 2. **assignment approval → pay** ([currency.pb.js](../pocketbase/pb_hooks/currency.pb.js)): on `assignments` update to `approved`, pay by the chore's `pay_mode` ([lib/chorePay.js](../pocketbase/pb_hooks/lib/chorePay.js)): an `earn` transaction for `reward` (`bucks`/`both`) and/or an immutable `time_ledger` earn for `reward_minutes` (`time`/`both`). The assignment write transaction owns minute earning and reservations for stored legacy Use now choices; new API submissions are bank-only. A `time`-only approval has no earn row, so the streak is refreshed directly (`computeStreak` counts minute-earn days and legacy chore-grant days, excluding later redemptions and direct parent bonuses). Kid weekly recaps include chore-earned minutes from `time_ledger` earn rows and the approximate dollar value of positive Grit credits at the current effective goods rate. Known gap: the parent digest, `ActivityReport` and currency ledger views still total bucks only (chore counts, streaks and badges do count time chores).
 3. **spend approval → spend** ([currency.pb.js](../pocketbase/pb_hooks/currency.pb.js)): on `spend_requests` update to `approved`, guard the balance first, then create a `spend` transaction for `−amount`. On API create, a request is forced `pending` with a positive `amount`; screen-time requests are priced server-side (client `amount` ignored).
 4. **approval undo → reversal** ([currency.pb.js](../pocketbase/pb_hooks/currency.pb.js)): on `assignments` update *out of* `approved`, create a compensating `manual_adjustment` for the net of that assignment's own ledger rows (not the chore's current reward, which may have been edited). Undo is therefore a single status change; the ledger can't drift from the status. An assignment with a minute-earn ledger row or legacy `time_grants` row can't be undone (Family Link grants are additive); [guards.pb.js](../pocketbase/pb_hooks/guards.pb.js) blocks it by recorded earnings, not by the chore's current mode.

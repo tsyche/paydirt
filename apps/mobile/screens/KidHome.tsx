@@ -1,5 +1,5 @@
 import { useGrantStatusRefresh } from "../lib/useGrantStatusRefresh";
-import { createRefreshQueue } from "@paydirt/shared";
+import { createRefreshQueue, kidBankSummary } from "@paydirt/shared";
 import { ConversationButton } from "../components/ChoreConversation";
 import { EarnedTimeBank } from "../components/EarnedTimeBank";
 import { GoalTargetInput } from "../components/GoalTargetInput";
@@ -50,6 +50,7 @@ import { useRealtimeResume } from "../lib/useRealtimeResume";
 import { completeWithoutPhoto, takePhotoAndComplete } from "../lib/completeWithPhoto";
 import { Avatar } from "../components/Avatar";
 import { BadgeShelf } from "../components/BadgeShelf";
+import { GritTransfers } from "../components/GritTransfers";
 import { KudosHistory } from "../components/KudosHistory";
 import { ChoreNotes } from "../components/ChoreNotes";
 import { MyBank } from "../components/MyBank";
@@ -348,6 +349,7 @@ export function KidHome({
             />
             {!calm && <BadgeShelf badges={badges} kudosCount={kudos.length} />}
             <KudosHistory awards={kudos} currencyName={currencyName} />
+            <GritTransfers user={me} available={kidBankSummary(me.balance, [], bankRequests).available} currency={currencyName} onSent={reload} />
             <MyBank earnedTime={<EarnedTimeBank childId={user.id} kidControl />} balance={me.balance} currency={currencyName} goodsRate={goodsRate} screenRate={screenRate(household)} streak={me.streak_count ?? 0} assignments={assignments} goals={goals} requests={bankRequests} grants={bankGrants} />
 
         {swapsIn.length > 0 && (

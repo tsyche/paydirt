@@ -440,29 +440,31 @@ function runDaily(app) {
       const kidIds = {};
       for (const t of stale) kidIds[t.getString("user")] = true;
       for (const uid in kidIds) {
-        const all = app.findRecordsByFilter("currency_transactions", "user = {:u}", "created", 0, 0, { u: uid });
-        const rows = all.map((t) => ({
-          id: t.id,
-          type: t.getString("type"),
-          amount: t.getFloat("amount"),
-          created: new Date(t.getString("created").replace(" ", "T")),
-          reason: t.getString("reason"),
-          expiry_processed: t.getBool("expiry_processed"),
-        }));
-        const child = app.findRecordById("users", uid);
-        const res = expiryLapse(rows, now, expiryDays, child.getFloat("balance"));
-        for (const id of res.staleIds) {
-          const t = app.findRecordById("currency_transactions", id);
-          t.set("expiry_processed", true);
-          app.save(t);
-        }
-        if (res.lapse <= 0) continue;
-        const tx = new Record(app.findCollectionByNameOrId("currency_transactions"));
-        tx.set("user", uid);
-        tx.set("amount", -res.lapse);
-        tx.set("type", "manual_adjustment");
-        tx.set("reason", EXPIRED_REASON_PREFIX + " (older than " + expiryDays + " days)");
-        app.save(tx);
+        app.runInTransaction((db) => {
+          const all = db.findRecordsByFilter("currency_transactions", "user = {:u}", "created", 0, 0, { u: uid });
+          const rows = all.map((t) => ({
+            id: t.id,
+            type: t.getString("type"),
+            amount: t.getFloat("amount"),
+            created: new Date(t.getString("created").replace(" ", "T")),
+            reason: t.getString("reason"),
+            expiry_processed: t.getBool("expiry_processed"),
+          }));
+          const child = db.findRecordById("users", uid);
+          const res = expiryLapse(rows, now, expiryDays, child.getFloat("balance"));
+          for (const id of res.staleIds) {
+            const t = db.findRecordById("currency_transactions", id);
+            t.set("expiry_processed", true);
+            db.save(t);
+          }
+          if (res.lapse <= 0) return;
+          const tx = new Record(db.findCollectionByNameOrId("currency_transactions"));
+          tx.set("user", uid);
+          tx.set("amount", -res.lapse);
+          tx.set("type", "manual_adjustment");
+          tx.set("reason", EXPIRED_REASON_PREFIX + " (older than " + expiryDays + " days)");
+          db.save(tx);
+        });
       }
     }
   }

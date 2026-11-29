@@ -6,14 +6,35 @@
 // ── currency_transactions create → maintain cached user balance ──────────────
 // Single point where users.balance changes. Transactions are append-only so the
 // cache can't drift.
+onRecordCreate((e) => {
+  const app = e.app;
+  app.runInTransaction((tx) => {
+    e.app = tx;
+    try {
+      e.next();
+      const user = tx.findRecordById("users", e.record.getString("user"));
+      user.set("balance", user.getFloat("balance") + e.record.getFloat("amount"));
+      tx.save(user);
+    } finally { e.app = app; }
+  });
+}, "currency_transactions");
+
 onRecordAfterCreateSuccess((e) => {
-  const amount = e.record.getFloat("amount");
-  const user = e.app.findRecordById("users", e.record.getString("user"));
-  user.set("balance", user.getFloat("balance") + amount);
-  e.app.save(user);
-  // Run in this handler, after the save, so reactions always see the new balance.
-  const { runBalanceReactions } = require(`${__hooks}/lib/balanceReactions.js`);
-  runBalanceReactions(e.app, e.record);
+  try {
+    require(`${__hooks}/lib/balanceReactions.js`).runBalanceReactions(e.app, e.record);
+  } catch (err) {
+    if (e.record.getString("type") !== "transfer") throw err;
+    // The transfer is already committed. A side-effect failure must not make
+    // a successfully sent payment look rejected to the kid.
+    e.app.logger().error("Grit transfer reaction failed", "transaction", e.record.id, "error", String(err));
+  }
+  e.next();
+}, "currency_transactions");
+
+onRecordCreateRequest((e) => {
+  if (e.record.getString("type") === "transfer" || e.record.getString("transfer_key") || e.record.getString("transfer_recipient")) {
+    throw new ForbiddenError("Transfers must use the Grit payment endpoint.");
+  }
   e.next();
 }, "currency_transactions");
 
@@ -39,42 +60,25 @@ onRecordCreateRequest((e) => {
   } else if (!(r.getFloat("amount") > 0)) {
     throw new BadRequestError("Spend amount must be positive.");
   }
-  // Can't ask for more than the kid has left after their other pending
-  // requests. (Approval re-checks below; this stops doomed requests from ever
-  // reaching a parent.)
-  const kid = e.app.findRecordById("users", r.getString("child"));
-  const pending = e.app.findRecordsByFilter(
-    "spend_requests",
-    "child = {:child} && status = 'pending'",
-    "",
-    0,
-    0,
-    { child: kid.id },
-  );
-  let committed = 0;
-  for (const p of pending) committed += p.getFloat("amount");
-  const available = kid.getFloat("balance") - committed;
-  if (available < r.getFloat("amount")) {
-    throw new BadRequestError(
-      "Not enough balance: you have " + Math.max(available, 0) + " available" +
-        (committed > 0 ? " (" + committed + " already requested)." : "."),
-    );
-  }
   e.next();
 }, "spend_requests");
 
-// ── spend_requests → approved: guard sufficient balance (before save) ────────
-onRecordUpdate((e) => {
-  const becameApproved =
-    e.record.getString("status") === "approved" &&
-    e.record.original().getString("status") !== "approved";
-  if (becameApproved) {
-    const child = e.app.findRecordById("users", e.record.getString("child"));
-    if (child.getFloat("balance") < e.record.getFloat("amount")) {
-      throw new BadRequestError("Insufficient balance to approve this spend request.");
+// Serialize new reservations with transfers against the same write transaction.
+onRecordCreate((e) => {
+  if (e.record.getString("status") !== "pending") { e.next(); return; }
+  const app = e.app;
+  app.runInTransaction((tx) => {
+    const child = tx.findRecordById("users", e.record.getString("child"));
+    const { available, reserved } = require(`${__hooks}/lib/gritBalance.js`).availableGrit(tx, child);
+    if (available < e.record.getFloat("amount")) {
+      throw new BadRequestError(
+        "Not enough balance: you have " + Math.max(available, 0) + " available" +
+          (reserved > 0 ? " (" + reserved + " already requested)." : "."),
+      );
     }
-  }
-  e.next();
+    e.app = tx;
+    try { e.next(); } finally { e.app = app; }
+  });
 }, "spend_requests");
 
 // ── assignments → approved: pay the chore (bucks, screen time, or both) ──────
@@ -143,19 +147,33 @@ onRecordAfterUpdateSuccess((e) => {
   e.next();
 }, "assignments");
 
-// ── spend_requests → approved: create a spend transaction (negative) ─────────
-onRecordAfterUpdateSuccess((e) => {
-  const becameApproved =
-    e.record.getString("status") === "approved" &&
+// Approve and deduct in one transaction so a concurrent transfer cannot
+// spend the same balance between approval and the ledger debit.
+onRecordUpdate((e) => {
+  const becameApproved = e.record.getString("status") === "approved" &&
     e.record.original().getString("status") !== "approved";
-  if (becameApproved) {
-    const tx = new Record(e.app.findCollectionByNameOrId("currency_transactions"));
-    tx.set("user", e.record.getString("child"));
-    tx.set("amount", -e.record.getFloat("amount"));
-    tx.set("type", "spend");
-    tx.set("reason", e.record.getString("description"));
-    tx.set("related_spend_request", e.record.id);
-    e.app.save(tx);
-  }
-  e.next();
+  if (!becameApproved) { e.next(); return; }
+  const app = e.app;
+  app.runInTransaction((tx) => {
+    const current = tx.findRecordById("spend_requests", e.record.id);
+    if (current.getString("status") !== e.record.original().getString("status")) {
+      throw new BadRequestError("This purchase changed. Refresh and try again.");
+    }
+    const child = tx.findRecordById("users", e.record.getString("child"));
+    const amount = e.record.getFloat("amount");
+    if (child.getFloat("balance") < amount) {
+      throw new BadRequestError("Insufficient balance to approve this spend request.");
+    }
+    e.app = tx;
+    try {
+      e.next();
+      const debit = new Record(tx.findCollectionByNameOrId("currency_transactions"));
+      debit.set("user", child.id);
+      debit.set("amount", -amount);
+      debit.set("type", "spend");
+      debit.set("reason", e.record.getString("description"));
+      debit.set("related_spend_request", e.record.id);
+      tx.save(debit);
+    } finally { e.app = app; }
+  });
 }, "spend_requests");

@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { completionFormWithPhoto } from "./integration.fixtures";
+import { completionFormWithPhoto, rollbackCount } from "./integration.fixtures";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { cpSync, mkdtempSync, rmSync } from "node:fs";
@@ -269,8 +269,8 @@ describe("Chore conversations (isolated PocketBase)", () => {
     try { fixture.prepare("DELETE FROM chore_messages").run(); } finally { fixture.close(); }
     const binary = join(repo, "pocketbase/pocketbase");
     const args = ["--dir", join(root, "data"), "--migrationsDir", join(repo, "pocketbase/pb_migrations")];
-    // Remove optional grant metadata (46), then conversation storage (45).
-    execFileSync(binary, ["migrate", "down", "2", ...args], { input: "y\n", stdio: ["pipe", "ignore", "ignore"] });
+    // Roll back through conversation storage (45).
+    execFileSync(binary, ["migrate", "down", rollbackCount(repo, 1717000045), ...args], { input: "y\n", stdio: ["pipe", "ignore", "ignore"] });
     execFileSync(binary, ["migrate", "up", ...args], { stdio: "ignore" });
     const db = new DatabaseSync(dbPath);
     try {
@@ -281,7 +281,7 @@ describe("Chore conversations (isolated PocketBase)", () => {
       expect(rows[3]?.created).toBe(legacyDates.approved_at);
       expect(db.prepare("SELECT approval_comment, kid_response FROM assignments WHERE id = ?").get(a.id)).toMatchObject({ approval_comment: "Earlier approval praise", kid_response: "Earlier kid reply" });
     } finally { db.close(); }
-    expect(() => execFileSync(binary, ["migrate", "down", "2", ...args], { input: "y\n", stdio: ["pipe", "ignore", "ignore"] })).toThrow();
+    expect(() => execFileSync(binary, ["migrate", "down", rollbackCount(repo, 1717000045), ...args], { input: "y\n", stdio: ["pipe", "ignore", "ignore"] })).toThrow();
   });
 
 });

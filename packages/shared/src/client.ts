@@ -431,6 +431,20 @@ export class PaydirtClient {
     return user.balance;
   }
 
+  sendGrit(recipient: string, amount: number, requestKey: string): Promise<{ id: string }> {
+    return this.pb.send("/api/paydirt/grit-transfers", {
+      method: "POST", body: { recipient, amount, request_key: requestKey }, requestKey: null,
+    });
+  }
+
+  async listGritTransfers(userId: string): Promise<CurrencyTransaction[]> {
+    const page = await this.pb.collection(Collections.CurrencyTransactions).getList<CurrencyTransaction>(1, 10, {
+      filter: this.pb.filter("user = {:user} && type = 'transfer'", { user: userId }),
+      sort: "-created",
+    });
+    return page.items;
+  }
+
   listTransactions(userId: string): Promise<CurrencyTransaction[]> {
     return this.pb.collection(Collections.CurrencyTransactions).getFullList<CurrencyTransaction>({
       filter: this.pb.filter("user = {:u}", { u: userId }),

@@ -1,3 +1,6 @@
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+
 // Shared fixtures for the live integration suites.
 
 /** 1x1 px JPEG. */
@@ -14,4 +17,10 @@ export function completionFormWithPhoto(): FormData {
   formData.append("completed_at", new Date().toISOString());
   formData.append("photo", new Blob([TINY_JPEG], { type: "image/jpeg" }), "proof.jpg");
   return formData;
+}
+
+/** Number of app migrations to roll back, including the named timestamp. */
+export function rollbackCount(repo: string, from: number): string {
+  const files = readdirSync(join(repo, "pocketbase/pb_migrations"));
+  return String(files.filter((name) => /^\d+_.*\.js$/.test(name) && Number(name.split("_")[0]) >= from).length);
 }

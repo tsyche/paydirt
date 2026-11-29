@@ -53,6 +53,8 @@ still explicit in the acceptance plan. No server-free migration is approved.
 
 ## Release checks for implemented work
 
+- **Kid-to-kid Grit payments** — both kid layouts support direct, same-household payments and recent history. Deploy the PocketBase migration and updated APK together, then verify sending and receiving from two devices. 🧑 needs-human: owner rollout and device check.
+
 **Current batch:** parent parity fixes (including dollar goal entry), per-kid
 expiry previews and foreground receipt refresh pass automated native/API/browser
 checks and release builds. No schema migration is needed. Run `just ship`, then

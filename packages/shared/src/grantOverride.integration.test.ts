@@ -1,3 +1,4 @@
+import { rollbackCount } from "./integration.fixtures";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
@@ -229,7 +230,7 @@ describe("Parent delivery override (isolated PocketBase)", () => {
     server!.kill(); await stopped;
     const binary = join(repo, "pocketbase/pocketbase");
     const args = ["--dir", join(root, "data"), "--migrationsDir", join(repo, "pocketbase/pb_migrations")];
-    expect(() => execFileSync(binary, ["migrate", "down", "1", ...args], { input: "y\n", stdio: ["pipe", "ignore", "ignore"] })).toThrow();
+    expect(() => execFileSync(binary, ["migrate", "down", rollbackCount(repo, 1717000046), ...args], { input: "y\n", stdio: ["pipe", "ignore", "ignore"] })).toThrow();
     let db = new DatabaseSync(join(root, "data/data.db"));
     const before = db.prepare("SELECT id, balance FROM users ORDER BY id").all();
     const count = db.prepare("SELECT COUNT(*) AS n FROM currency_transactions").get();
@@ -237,7 +238,7 @@ describe("Parent delivery override (isolated PocketBase)", () => {
       expect(db.prepare("SELECT grant_window_override FROM time_grants WHERE id = ?").get(g.id)?.grant_window_override).toBe(1);
       db.prepare("UPDATE time_grants SET grant_window_override = 0 WHERE id = ?").run(g.id);
     } finally { db.close(); }
-    execFileSync(binary, ["migrate", "down", "1", ...args], { input: "y\n", stdio: ["pipe", "ignore", "ignore"] });
+    execFileSync(binary, ["migrate", "down", rollbackCount(repo, 1717000046), ...args], { input: "y\n", stdio: ["pipe", "ignore", "ignore"] });
     db = new DatabaseSync(join(root, "data/data.db"));
     try { expect(db.prepare("PRAGMA table_info(time_grants)").all().map((column) => column.name)).not.toContain("grant_window_override"); }
     finally { db.close(); }

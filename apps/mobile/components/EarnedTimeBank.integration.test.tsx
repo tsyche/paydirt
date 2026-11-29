@@ -33,6 +33,8 @@ vi.mock("react-native-paper", () => {
   return {
     Card: Object.assign(Container, { Content: Container }),
     Text: ({ children }: { children: ReactNode }) => createElement("span", null, children),
+    HelperText: Container,
+    TextInput: (props: object) => createElement("input", props),
     Button: (props: object) => createElement("button", props),
     Switch: (props: object) => createElement("input", props),
     Icon: () => null, ProgressBar: () => null,
@@ -154,6 +156,41 @@ describe("Native earned-time controls (real PocketBase)", () => {
     return view;
   }
   const button = (view: ReactTestRenderer, label: string) => view.root.findAllByType("button").find((b) => [b.props.children].flat().join("") === label)!;
+
+  it("sends Grit from the native payment card and shows incoming payments", async () => {
+    const { GritTransfers } = await import("./GritTransfers");
+    const sender = kid.currentUser!;
+    const receiver = (await kid.listChildren(sender.household)).find((child) => child.id !== sender.id)!;
+    const startingBalance = await kid.getBalance(sender.id);
+    let refreshed = false;
+    let view!: ReactTestRenderer;
+    await act(async () => {
+      view = create(createElement(GritTransfers, {
+        user: sender, available: startingBalance, currency: "Grit",
+        onSent: async () => { refreshed = true; },
+      }));
+    });
+    try {
+      await act(async () => { button(view, "Send Grit").props.onPress(); });
+      await settle(view, receiver.display_name);
+      await act(async () => { button(view, receiver.display_name).props.onPress(); });
+      await act(async () => { view.root.findByType("input").props.onChangeText("2.50"); });
+      await act(async () => { button(view, `Send 2.5 to ${receiver.display_name}`).props.onPress(); });
+      await settle(view, `Sent 2.5 Grit to ${receiver.display_name}.`);
+      expect(text(view)).toContain(`Sent to ${receiver.display_name}`);
+      expect(await kid.getBalance(sender.id)).toBe(startingBalance - 2.5);
+      expect(refreshed).toBe(true);
+      expect(storage.has(`paydirt-grit-transfer:${sender.id}`)).toBe(false);
+
+      const sibling = new PaydirtClient(url);
+      await sibling.login("child2@test.local", "password123");
+      await act(async () => { await sibling.sendGrit(sender.id, 0.5, "native-payment-reply"); });
+      await settle(view, `Received from ${receiver.display_name}`);
+      expect(await kid.getBalance(sender.id)).toBe(startingBalance - 2);
+    } finally {
+      await act(async () => view.unmount());
+    }
+  });
 
   it.each([false, true])("redeems in 15-minute steps and restores provably unstarted time (simple=%s)", async (simple) => {
     await earn();

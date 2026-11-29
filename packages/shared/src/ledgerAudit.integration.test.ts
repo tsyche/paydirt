@@ -1,3 +1,4 @@
+import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -90,4 +91,68 @@ it("is quiet when clean, alerts only household parents on drift and never repair
   const count = (await alerts()).length;
   await check();
   expect(await alerts()).toHaveLength(count);
+});
+
+it("settles sibling payments once, protects pending purchases and keeps transfers private", async () => {
+  const sibling = new PaydirtClient(parent.pb.baseURL);
+  await sibling.login("child2@test.local", "password123");
+  const sender = kid.currentUser!;
+  const recipient = sibling.currentUser!;
+  const priorAlerts = await admin.collection("inbox").getFullList({ filter: "type = 'ledger_drift'" });
+  const senderBefore = await kid.getBalance(sender.id);
+  const recipientBefore = await sibling.getBalance(recipient.id);
+  const purchase = await kid.submitSpendRequest(sender.id, senderBefore - 2, "Reserve Grit for a purchase");
+
+  const household = await admin.collection("households").create({ name: "Another household" });
+  const outsider = await admin.collection("users").create({
+    role: "child", household: household.id, display_name: "Another kid",
+    email: "outsider@test.local", password: "password123", passwordConfirm: "password123",
+  });
+  for (const target of [sender.id, parent.currentUser!.id, outsider.id]) {
+    await expect(kid.sendGrit(target, 1, "invalid-target")).rejects.toMatchObject({ status: 400 });
+  }
+  for (const amount of [0, -1, 1.005]) {
+    await expect(kid.sendGrit(recipient.id, amount, "invalid-amount")).rejects.toMatchObject({ status: 400 });
+  }
+  await expect(parent.sendGrit(recipient.id, 1, "not-a-kid")).rejects.toMatchObject({ status: 403 });
+  await expect(parent.pb.collection("currency_transactions").create({ user: sender.id, amount: -1, type: "transfer" })).rejects.toMatchObject({ status: 403 });
+  await expect(kid.sendGrit(recipient.id, 3, "over-reserve")).rejects.toMatchObject({ status: 400 });
+
+  // Fail the credit after the debit was written, using the real SQLite backend.
+  const fixture = new DatabaseSync(join(root, "data/data.db"));
+  try {
+    fixture.exec(`CREATE TRIGGER test_reject_transfer_credit BEFORE INSERT ON currency_transactions
+      WHEN NEW.type = 'transfer' AND NEW.amount > 0 BEGIN SELECT RAISE(ABORT, 'test credit failure'); END;`);
+    await expect(kid.sendGrit(recipient.id, 1, "credit-failure")).rejects.toBeDefined();
+    expect(await kid.getBalance(sender.id)).toBe(senderBefore);
+    expect(await sibling.getBalance(recipient.id)).toBe(recipientBefore);
+    expect(await kid.listGritTransfers(sender.id)).toEqual([]);
+  } finally {
+    fixture.exec("DROP TRIGGER IF EXISTS test_reject_transfer_credit");
+    fixture.close();
+  }
+
+  const [paid, retry] = await Promise.all([
+    kid.sendGrit(recipient.id, 0.75, "same-payment"),
+    kid.sendGrit(recipient.id, 0.75, "same-payment"),
+  ]);
+  expect(retry).toEqual(paid);
+  await expect(kid.sendGrit(recipient.id, 2, "same-payment")).rejects.toMatchObject({ status: 400 });
+  const competing = await Promise.allSettled([
+    kid.sendGrit(recipient.id, 1.25, "competing-payment-a"),
+    kid.sendGrit(recipient.id, 1.25, "competing-payment-b"),
+    parent.approveSpendRequest(purchase.id, parent.currentUser!.id),
+  ]);
+  expect(competing.slice(0, 2).filter((result) => result.status === "fulfilled")).toHaveLength(1);
+  expect(competing[2]?.status).toBe("fulfilled");
+  expect(await kid.getBalance(sender.id)).toBe(0);
+  expect(await sibling.getBalance(recipient.id)).toBe(recipientBefore + 2);
+  const sent = await kid.listGritTransfers(sender.id);
+  const received = await sibling.listGritTransfers(recipient.id);
+  expect(sent.map((row) => [row.amount, row.reason] as const).sort((a, b) => a[0] - b[0])).toEqual([[-1.25, `Sent to ${recipient.display_name}`], [-0.75, `Sent to ${recipient.display_name}`]]);
+  expect(received.map((row) => [row.amount, row.reason] as const).sort((a, b) => a[0] - b[0])).toEqual([[0.75, `Received from ${sender.display_name}`], [1.25, `Received from ${sender.display_name}`]]);
+  expect(await sibling.listGritTransfers(sender.id)).toEqual([]);
+  expect(await parent.listGritTransfers(sender.id)).toHaveLength(2);
+  await admin.send("/api/paydirt/cron/ledger", { method: "POST" });
+  expect(await admin.collection("inbox").getFullList({ filter: "type = 'ledger_drift'" })).toEqual(priorAlerts);
 });

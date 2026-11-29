@@ -65,6 +65,7 @@ const TX_LABEL: Record<string, string> = {
   spend: "Spent",
   manual_adjustment: "Adjustment",
   kudos: "Great work",
+  transfer: "Transfer",
 };
 
 
