@@ -4,6 +4,9 @@
 
 ## Shipped index
 
+- [x] 2026-11-29 — Owner accepted the parent parity, expiry preview, receipt refresh, and Grit payment rollout
+- [x] 2026-11-29 — Bulk-delivery results and grant trace links (local implementation)
+
 - [x] 2026-11-28 — Kid-to-kid Grit payments (local implementation)
 
 - [x] 2026-11-24 — Parent field/action parity verified on web and native components
@@ -206,6 +209,26 @@ Original requested scope:
 
 
 ## Archived entries
+
+### 2026-11-29 — Current batch rollout
+
+The owner confirmed the deployed batch looked good. The batch includes parent
+parity fixes, per-kid expiry previews, foreground delivery receipt refresh, and
+kid-to-kid Grit payments. No production ledger repair is implied by this acceptance.
+
+### 2026-11-29 — Bulk-delivery results and grant trace links
+
+Both parent views report individual override outcomes, keep later requests moving
+after a failure, and retry only failed entries. The delivery worker integration
+test proves an accepted grant is delivered once and accounting is unchanged.
+The parent bank links dated earning approvals, reservations, returns, and
+confirmed delivery events. Existing pooled history is attributed oldest first
+for display. Native integration covers the retry and trace controls.
+
+Original roadmap entries:
+
+- **Bulk-delivery results and retry coverage (approved 2026-11-24)** — parent web/mobile show which queued grants accepted the override and which failed, keeping the remaining batch visible. Add multi-grant tests with a failure mid-batch; retry only the remaining requests and prove no second delivery/accounting for successful ones. ~1–2 hrs.
+- **Grant trace links (approved 2026-11-24)** — let parents follow a specific approval into earned minutes, reservation/redemption and delivery history, with occurrence dates and timestamps on web/mobile. Preserve immutable accounting and distinguish saved earnings from delivered time; a parent should be able to identify today’s request without guessing from old history. ~2–3 hrs.
 
 ### 2026-11-28 — Kid-to-kid Grit payments
 

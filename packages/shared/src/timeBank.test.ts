@@ -1,3 +1,4 @@
+import { grantTraces } from "./grantTrace";
 import { bankedTimeLabel } from "./screenTime";
 import { describe, expect, it } from "vitest";
 import { canCancelTimeGrant, deliveryWindowLabel, timeBankTotals, timeDeliveryOutcome } from "./timeBank";
@@ -68,4 +69,22 @@ describe("deliveryWindowLabel", () => {
     expect(deliveryWindowLabel({ open: true, window: "", next: "" }, 0)).toBe("Allowed any time");
     expect(deliveryWindowLabel({ open: false, window: "none", next: "" }, 0)).toBe("No delivery today");
   });
+});
+
+it("attributes banked time oldest first and restores cancelled portions to their original earnings", () => {
+  const ledger = [
+    { id: "released", kind: "release", minutes: 15, redemption: "cancelled", created: "2026-11-29 01:04:00Z" },
+    { id: "used", kind: "reserve", minutes: 30, redemption: "new", created: "2026-11-29 01:05:00Z" },
+    { id: "recent", kind: "earn", minutes: 30, created: "2026-11-29 01:02:00Z" },
+    { id: "old", kind: "earn", minutes: 10, created: "2026-11-29 01:01:00Z" },
+    { id: "reserved", kind: "reserve", minutes: 15, redemption: "cancelled", created: "2026-11-29 01:03:00Z" },
+  ] as TimeLedgerEntry[];
+  const grants = [{ id: "old-grant", redemption: "cancelled" }, { id: "new-grant", redemption: "new" }] as TimeGrant[];
+  expect(grantTraces(ledger, grants).map((trace) => ({
+    sources: trace.sources.map(({ source, minutes }) => [source.id, minutes]),
+    events: trace.events.map(({ kind }) => kind),
+  }))).toEqual([
+    { sources: [["old", 10], ["recent", 5]], events: ["reserve", "release"] },
+    { sources: [["old", 10], ["recent", 20]], events: ["reserve"] },
+  ]);
 });

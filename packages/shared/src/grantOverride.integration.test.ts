@@ -125,6 +125,36 @@ describe("Parent delivery override (isolated PocketBase)", () => {
   const record = (g: { id: string; collection: string }) => parent.pb.collection(g.collection).getOne(g.id);
   const job = (id: string) => JSON.parse(readFileSync(join(queue, "pending", `${id}.json`), "utf8"));
 
+  it("continues a batch after a failed override and only retries its failed entry", async () => {
+    const first = await queued("bonus", 15);
+    const middle = await queued("bonus", 20);
+    const last = await queued("bonus", 25);
+    const bank = await parent.getTimeBank(child());
+    const items = [first, middle, last].map(({ id }) => bank.grants.find((grant) => grant.id === id)!);
+    const setMiddleStatus = (status: string) => {
+      const db = new DatabaseSync(join(root, "data/data.db"));
+      try { db.prepare("UPDATE time_grants SET grant_status = ? WHERE id = ?").run(status, middle.id); }
+      finally { db.close(); }
+    };
+    setMiddleStatus("manual");
+    const before = await kid.getBalance(child());
+    const results = await parent.deliverTimeGrantBatch(items);
+    expect(results.map(({ id, error }) => [id, !!error])).toEqual([[first.id, false], [middle.id, true], [last.id, false]]);
+    expect((await record(last)).grant_window_override).toBe(true);
+    const delivered: string[] = [];
+    await processFamilyLinkQueue(queue, async (job) => { delivered.push(job.id); return 0; }, true);
+    await tick();
+    setMiddleStatus("queued");
+    await expect(parent.deliverTimeGrantBatch(results.filter((result) => result.error))).resolves.toEqual([
+      { id: middle.id, minutes: 20, created: items[1]!.created },
+    ]);
+    await processFamilyLinkQueue(queue, async (job) => { delivered.push(job.id); return 0; }, true);
+    await tick();
+    expect(delivered.sort()).toEqual([first.id, middle.id, last.id].sort());
+    expect(await kid.getBalance(child())).toBe(before);
+    expect((await totals()).available).toBe(0);
+  });
+
   it.each(["bonus", "bank", "purchase"] as const)("delivers a queued %s outside windows exactly once without changing accounting or schedules", async (kind) => {
     const g = await queued(kind);
     expect((await record(g)).grant_window_override).toBe(false);

@@ -44,10 +44,16 @@ test("parent summary and detail update when a kid earns, reserves, and delivers 
   await expect(bank).toContainText(`${before.available + 15} min saved`);
   await expect(bank).toContainText(`${before.reserved} min reserved for review`);
   await expect(bank).toContainText("15 minutes requested · Delivered");
+  const traceButton = bank.getByRole("button", { name: "Delivery trace", exact: true }).first();
+  await traceButton.click();
+  await expect(traceButton).toHaveAttribute("aria-expanded", "true");
+  await expect(bank.getByText(/Reserved for delivery · 15 min/).first()).toBeVisible();
+  await expect(bank.getByText(/Delivered · 15 min/).first()).toBeVisible();
+  await expect(bank).toContainText("Approved");
   await page.reload();
   const reloaded = page.getByTestId(`kid-card-${child}`).getByRole("region", { name: "Saved earned time" });
-  await expect(reloaded.locator("summary")).toHaveText(`Banked time: ${before.available + 15} min`);
+  await expect(reloaded.locator("summary").first()).toHaveText(`Banked time: ${before.available + 15} min`);
   await expect(reloaded.getByText(/\d+ min reserved for review/)).not.toBeVisible();
-  await reloaded.locator("summary").click();
+  await reloaded.locator("summary").first().click();
   await expect(reloaded).toContainText("15 minutes requested · Delivered");
 });

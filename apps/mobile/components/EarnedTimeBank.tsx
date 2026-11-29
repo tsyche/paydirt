@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Button, Switch, Text } from "react-native-paper";
-import { canCancelTimeGrant, deliveryWindowLabel, errorMessage, householdDateTime, timeBankEventLabel, timeBankTotals, timeDeliveryOutcome } from "@paydirt/shared";
+import { createRefreshQueue, approvalTraceLabel, grantTraceLines, grantTraces, canCancelTimeGrant, deliveryWindowLabel, errorMessage, householdDateTime, timeBankEventLabel, timeBankTotals, timeDeliveryOutcome, type DeliveryBatchItem, type DeliveryBatchResult } from "@paydirt/shared";
 import { client } from "../lib/client";
 import { useRealtimeResume } from "../lib/useRealtimeResume";
 
@@ -14,6 +14,7 @@ export function EarnedTimeBank({ childId, kidControl = false, detail = true }: {
   childId: string; kidControl?: boolean; detail?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [traceId, setTraceId] = useState("");
   const [historyLimit, setHistoryLimit] = useState(5);
   const [deliveryLimit, setDeliveryLimit] = useState(5);
   const [bank, setBank] = useState<Bank | null>(null);
@@ -22,16 +23,18 @@ export function EarnedTimeBank({ childId, kidControl = false, detail = true }: {
   const [allowQueue, setAllowQueue] = useState(false);
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
+  const [batch, setBatch] = useState<DeliveryBatchResult[]>([]);
+  const failed = batch.filter((item) => item.error);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [ready, setReady] = useState(!kidControl);
   const running = useRef(false);
   const storageKey = `paydirt-time-redemption:${childId}`;
-  const reload = useCallback(async () => {
-    try { setBank(await client.getTimeBank(childId)); } catch (e) { setError(errorMessage(e)); }
+  const reload = useMemo(() => createRefreshQueue(async () => {
+    try { setBank(await client.getTimeBank(childId, !kidControl)); } catch (e) { setError(errorMessage(e)); }
     // Display-only; a failure here must not block the bank.
     try { setDeliveryWindow(await client.getDeliveryWindow(childId)); } catch { setDeliveryWindow(null); }
-  }, [childId]);
+  }), [childId, kidControl]);
   // The enclosing screen rebuilds SSE; this independent detail catches up too.
   useRealtimeResume(reload, false);
   useEffect(() => {
@@ -80,17 +83,28 @@ export function EarnedTimeBank({ childId, kidControl = false, detail = true }: {
   }
   const waiting = bank?.grants.filter((g) => g.grant_status === "queued" && !g.grant_window_override) ?? [];
   const queuedCount = bank?.grants.filter((g) => g.grant_status === "queued").length ?? 0;
-  function deliverAll() {
-    Alert.alert("Deliver all queued now", `Deliver ${waiting.length} queued grant${waiting.length === 1 ? "" : "s"} now, outside allowed hours? Your regular schedule stays the same. Family Link restrictions still apply.`, [
+  async function submitBatch(items: DeliveryBatchItem[], retry: boolean) {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    try {
+      const results = await client.deliverTimeGrantBatch(items);
+      setBatch((previous) => retry
+        ? previous.map((item) => results.find((result) => result.id === item.id) ?? item)
+        : results);
+      void reload();
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }
+  function deliverAll(items: DeliveryBatchItem[], retry = false) {
+    Alert.alert(retry ? "Retry failed grants" : "Deliver all queued now", `Request delivery now for ${items.length} queued grant(s)? Your regular schedule and Family Link restrictions still apply.`, [
       { text: "Cancel", style: "cancel" },
-      { text: "Deliver all", onPress: () => { void (async () => {
-        setBusy(true); setError("");
-        try { for (const grant of waiting) await client.deliverGrantNow("time_grants", grant.id); }
-        catch (e) { setError(errorMessage(e)); }
-        finally { setBusy(false); await reload(); }
-      })(); } },
+      { text: retry ? "Retry" : "Deliver all", onPress: () => { void submitBatch(items, retry); } },
     ]);
   }
+  const traces = useMemo(() => bank ? grantTraces(bank.ledger, bank.grants) : [], [bank]);
   const totals = bank ? timeBankTotals(bank.ledger, bank.grants, bank.purchases) : null;
   const maximum = Math.min(60, Math.floor((totals?.available || 0) / 15) * 15);
   const selected = pending?.minutes ?? Math.min(minutes, maximum || 15);
@@ -101,7 +115,12 @@ export function EarnedTimeBank({ childId, kidControl = false, detail = true }: {
     {(kidControl || expanded) && <>
     <Text variant="titleMedium" accessibilityRole="header">Saved earned time</Text>
     {!!deliveryWindow && <Text accessibilityLabel="Delivery window">{deliveryWindowLabel(deliveryWindow, queuedCount)}</Text>}
-    {!kidControl && waiting.length > 0 && <Button mode="outlined" disabled={busy} loading={busy} onPress={deliverAll}>Deliver all queued now</Button>}
+    {!kidControl && waiting.length > 0 && failed.length === 0 && <Button mode="outlined" disabled={busy} loading={busy} onPress={() => deliverAll(waiting)}>Deliver all queued now</Button>}
+    {!kidControl && batch.length > 0 && <View accessibilityLabel="Batch delivery results" accessibilityLiveRegion="polite">
+      {batch.map((item) => <Text key={item.id}>{item.minutes} min · {householdDateTime(item.created)} · {item.error ? `Failed: ${item.error}` : "Override accepted"}</Text>)}
+      {failed.length > 0 && <Button disabled={busy} onPress={() => deliverAll(failed, true)}>Retry failed grants ({failed.length})</Button>}
+      {failed.length > 0 && <Button disabled={busy} onPress={() => setBatch([])}>Dismiss batch results</Button>}
+    </View>}
     {totals && !kidControl ? <View style={{ gap: 4 }} accessibilityLabel="Earned time totals">
       <Text>{totals.available} min saved</Text>
       <Text>{totals.reserved} min reserved for review</Text>
@@ -139,10 +158,13 @@ export function EarnedTimeBank({ childId, kidControl = false, detail = true }: {
       <Text variant="titleSmall" accessibilityRole="header">Time delivery</Text>
       {bank.grants.slice(0, deliveryLimit).map((grant) => {
         const outcome = timeDeliveryOutcome(grant);
+        const trace = traces.find((item) => item.grant.id === grant.id)!;
         return <View key={grant.id} style={{ gap: 2 }}>
           <Text>{grant.minutes} minutes requested · {outcome.title}</Text>
           <Text>{outcome.detail}</Text>
           <Text>{householdDateTime(grant.created)}</Text>
+          {!kidControl && <Button accessibilityState={{ expanded: traceId === grant.id }} onPress={() => setTraceId(traceId === grant.id ? "" : grant.id)}>Delivery trace</Button>}
+          {!kidControl && traceId === grant.id && grantTraceLines(trace).map((line, index) => <Text key={index}>{line}</Text>)}
         </View>;
       })}
       {bank.grants.length > deliveryLimit && <Button onPress={() => setDeliveryLimit(deliveryLimit + 10)}>Show more time deliveries</Button>}
@@ -156,7 +178,16 @@ export function EarnedTimeBank({ childId, kidControl = false, detail = true }: {
     {!kidControl && !!error && <Text accessibilityRole="alert">{error}</Text>}
     {detail && (!kidControl || expanded) && bank && bank.ledger.length > 0 && <>
       <Text variant="titleSmall">Earned-time history</Text>
-      {bank.ledger.slice(0, historyLimit).map((row) => <Text key={row.id}>{householdDateTime(row.created)} · {timeBankEventLabel(row.kind)} · {row.minutes} min</Text>)}
+      {bank.ledger.slice(0, historyLimit).map((row) => <View key={row.id}>
+        <Text>{!kidControl && row.kind === "earn" ? approvalTraceLabel(row) : `${householdDateTime(row.created)} · ${timeBankEventLabel(row.kind)} · ${row.minutes} min`}</Text>
+        {!kidControl && row.kind === "earn" && traces.filter((trace) => trace.sources.some(({ source }) => source.id === row.id)).map((trace) => {
+          const key = `${row.id}:${trace.grant.id}`;
+          return <View key={key}>
+            <Button accessibilityState={{ expanded: traceId === key }} onPress={() => setTraceId(traceId === key ? "" : key)}>{householdDateTime(trace.grant.created)} · {timeDeliveryOutcome(trace.grant).title}</Button>
+            {traceId === key && grantTraceLines(trace).map((line, index) => <Text key={index}>{line}</Text>)}
+          </View>;
+        })}
+      </View>)}
       {bank.ledger.length > historyLimit && <Button onPress={() => setHistoryLimit(historyLimit + 10)}>Show more earned-time history</Button>}
     </>}
     </>}

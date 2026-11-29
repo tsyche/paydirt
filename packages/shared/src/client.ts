@@ -1,3 +1,6 @@
+import type { TraceGrant, TraceLedgerEntry } from "./grantTrace";
+import { errorMessage } from "./errors";
+import type { DeliveryBatchItem, DeliveryBatchResult } from "./timeBank";
 import PocketBase from "pocketbase";
 import { expiryLapse } from "./scheduling";
 import { Collections } from "./collections";
@@ -22,7 +25,6 @@ import type {
   SavingsGoal,
   SpendRequest,
   TimeGrant,
-  TimeLedgerEntry,
   TimeRedemption,
   User,
 } from "./types";
@@ -677,6 +679,7 @@ export class PaydirtClient {
     return this.pb.collection(Collections.SpendRequests).getFullList<SpendRequest>({
       filter: this.pb.filter("child = {:c}", { c: childId }),
       sort: "-created",
+      requestKey: null,
     });
   }
 
@@ -731,6 +734,19 @@ export class PaydirtClient {
     return this.pb.send(`/api/paydirt/grants/${collection}/${encodeURIComponent(id)}/deliver-now`, { method: "POST" });
   }
 
+  async deliverTimeGrantBatch(items: DeliveryBatchItem[]): Promise<DeliveryBatchResult[]> {
+    const results: DeliveryBatchResult[] = [];
+    for (const { id, minutes, created } of items) {
+      try {
+        await this.deliverGrantNow("time_grants", id);
+        results.push({ id, minutes, created });
+      } catch (error) {
+        results.push({ id, minutes, created, error: errorMessage(error) });
+      }
+    }
+    return results;
+  }
+
   /** Server-computed delivery window for today; "" or "all" means unrestricted. */
   getDeliveryWindow(childId: string): Promise<{ open: boolean; window: string; next: string; validUntil: string }> {
     return this.pb.send(`/api/paydirt/grants/window/${encodeURIComponent(childId)}`, { method: "GET" });
@@ -773,10 +789,10 @@ export class PaydirtClient {
     return this.grantRefresh;
   }
 
-  async getTimeBank(childId: string) {
+  async getTimeBank(childId: string, includeApproval = false) {
     const [ledger, grants, purchases] = await Promise.all([
-      this.pb.collection(Collections.TimeLedger).getFullList<TimeLedgerEntry>({ filter: this.pb.filter("child = {:c}", { c: childId }), sort: "-created,-id" }),
-      this.pb.collection(Collections.TimeGrants).getFullList<TimeGrant>({ filter: this.pb.filter("child = {:c}", { c: childId }), sort: "-created,-id" }),
+      this.pb.collection(Collections.TimeLedger).getFullList<TraceLedgerEntry>({ filter: this.pb.filter("child = {:c}", { c: childId }), sort: "-created,-id", requestKey: null, expand: includeApproval ? "assignment.chore" : undefined }),
+      this.pb.collection(Collections.TimeGrants).getFullList<TraceGrant>({ filter: this.pb.filter("child = {:c}", { c: childId }), sort: "-created,-id", requestKey: null, expand: includeApproval ? "assignment.chore" : undefined }),
       this.listSpendRequestsForChild(childId),
     ]);
     return { ledger, grants, purchases };

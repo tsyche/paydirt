@@ -21,7 +21,9 @@ vi.mock("@react-native-async-storage/async-storage", () => ({ default: {
   removeItem: async (key: string) => { storage.delete(key); },
 } }));
 vi.mock("react-native-sse", async () => ({ default: (await import("eventsource")).EventSource }));
-vi.mock("react-native", () => ({ AppState: {
+vi.mock("react-native", () => ({ Alert: {
+  alert: (_title: string, _message: string, buttons: { onPress?: () => void }[]) => buttons.at(-1)?.onPress?.(),
+}, AppState: {
   currentState: "active",
   addEventListener: (_event: string, listener: (state: string) => void) => {
     appStateListeners.add(listener);
@@ -347,6 +349,61 @@ describe("Native earned-time controls (real PocketBase)", () => {
     expect(button(view, "Use 15 minutes")).toBeUndefined();
     await act(async () => view.unmount());
   });
+  it("shows parent batch results, retries failures and opens the approval trace", async () => {
+    await parent.pb.collection("households").update(parent.currentUser!.household, { grant_weekday_window: "none", grant_weekend_window: "none" });
+    await kid.login("child2@test.local", "password123");
+    const childId = kid.currentUser!.id;
+    await parent.pb.collection("users").update(childId, { fl_child_id: "123456789012", fl_device_id: "b".repeat(30) });
+    await earn(30);
+    const bankRequest = await kid.redeemSavedTime(15, `native-trace-${Date.now()}`, true);
+    const linked = (await kid.getTimeBank(childId)).grants.find((grant) => grant.redemption === bankRequest.id)!;
+    const other = await parent.giveBonusMinutes(childId, 25, "Native batch retry", `native-batch-${Date.now()}`);
+    await kid.login("parent1@test.local", "password123");
+    let view!: ReactTestRenderer;
+    const calls: string[] = [];
+    const realFetch = globalThis.fetch;
+    const network = vi.spyOn(globalThis, "fetch").mockImplementation(async (...args) => {
+      const match = String(args[0]).match(/time_grants\/([^/]+)\/deliver-now/);
+      if (match) {
+        calls.push(match[1]!);
+        if (match[1] === other.id && calls.filter((id) => id === other.id).length === 1) throw new TypeError("Offline");
+      }
+      return realFetch(...args);
+    });
+    try {
+      await act(async () => { view = create(createElement(EarnedTimeBank, { childId })); });
+      await settle(view, "Banked time:");
+      await act(async () => { view.root.findAllByType("button").find((node) => node.props.accessibilityLabel === "Show bank details")!.props.onPress(); });
+      await settle(view, "Deliver all queued now");
+      await act(async () => {
+        view.root.findAllByType("button").find((node) => node.props.children === "Delivery trace" &&
+          node.parent?.parent?.findAllByType("span").some((span) => [span.props.children].flat().join("").includes("15 minutes requested")))!.props.onPress();
+      });
+      await settle(view, "Occurrence");
+      await act(async () => { button(view, "Deliver all queued now").props.onPress(); });
+      await settle(view, "Retry failed grants (");
+      expect(text(view)).toContain("Override accepted");
+      expect((await parent.pb.collection("time_grants").getOne(linked.id)).grant_window_override).toBe(true);
+      const retry = () => view.root.findAllByType("button").find((node) => [node.props.children].flat().join("").startsWith("Retry failed grants"));
+      for (let attempt = 0; attempt < 50 && retry()?.props.disabled; attempt++) {
+        await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
+      }
+      expect(retry()?.props.disabled).toBe(false);
+      await act(async () => { retry()!.props.onPress(); });
+      for (let attempt = 0; attempt < 50 && text(view).includes("Retry failed grants"); attempt++) {
+        await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
+      }
+      expect(text(view)).not.toContain("Retry failed grants");
+      expect((await parent.pb.collection("time_grants").getOne(other.id)).grant_window_override).toBe(true);
+      expect(calls.filter((id) => id === linked.id)).toHaveLength(1);
+      expect(calls.filter((id) => id === other.id)).toHaveLength(2);
+    } finally {
+      network.mockRestore();
+      if (view) await act(async () => view.unmount());
+      await kid.login("child1@test.local", "password123");
+    }
+  });
+
   it("shows only the held bank total on parent Kids cards", async () => {
     let view!: ReactTestRenderer;
     await act(async () => { view = create(createElement(EarnedTimeBank, { childId: kid.currentUser!.id, detail: false })); });

@@ -1,3 +1,4 @@
+import { grantTraceLines, grantTraces } from "./grantTrace";
 import { rollbackCount } from "./integration.fixtures";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -407,6 +408,28 @@ describe("Earned-time bank (isolated PocketBase)", () => {
     const bank = await kid.getTimeBank(child());
     expect(bank.grants.find((g) => g.assignment === assignment.id)?.minutes).toBe(60);
     expect((await totals()).available).toBe(before);
+  });
+
+  it("links a redemption and returned minutes to the original approval occurrence", async () => {
+    await parent.pb.collection("users").update(child(), { fl_child_id: "123456789012", fl_device_id: "a".repeat(30) });
+    await parent.pb.collection("households").update(hh(), { grant_weekday_window: "none", grant_weekend_window: "none" });
+    const before = await parent.getTimeBank(child());
+    const assignment = await earn(30);
+    const { id } = await kid.redeemSavedTime(15, `trace-${Date.now()}`, true);
+    const [basic, bank] = await Promise.all([parent.getTimeBank(child()), parent.getTimeBank(child(), true)]);
+    expect(basic.ledger.map((row) => row.id)).toEqual(bank.ledger.map((row) => row.id));
+    const trace = grantTraces(bank.ledger, bank.grants).find((entry) => entry.grant.redemption === id)!;
+    const approval = bank.ledger.find((row) => row.assignment === assignment.id)!;
+    expect(approval.expand?.assignment?.expand?.chore?.name).toBe("Bank test chore");
+    expect(trace.events.map((row) => row.kind)).toEqual(["reserve"]);
+    expect(trace.sources.reduce((total, part) => total + part.minutes, 0)).toBe(15);
+    expect(grantTraceLines(trace).join(" ")).toContain("Occurrence");
+    await kid.cancelSavedTime(id);
+    const after = await parent.getTimeBank(child(), true);
+    const returned = grantTraces(after.ledger, after.grants).find((entry) => entry.grant.redemption === id)!;
+    expect(returned.events.map((row) => row.kind)).toEqual(["reserve", "release"]);
+    expect(returned.sources).toEqual(trace.sources);
+    expect(timeBankTotals(after.ledger, after.grants).available).toBe(timeBankTotals(before.ledger, before.grants).available + 30);
   });
 
   it("refuses rollback when it would destroy a populated saved-minute ledger", async () => {

@@ -2,7 +2,7 @@
 
 ## TL;DR
 
-PayDirt is live on bb; the owner accepted camera recovery, bank-first rewards and delivery visibility on November 24. Parent parity fixes, expiry previews and foreground delivery-receipt refresh are verified locally and await owner rollout. The server-free spike and public monetization work remain deferred; no architecture migration is approved.
+PayDirt is live on bb; the owner accepted camera recovery, bank-first rewards and delivery visibility on November 24. The owner accepted the parent parity, expiry preview, receipt refresh, and Grit payment rollout on November 29. Bulk-delivery results and grant traces are implemented locally. The server-free spike and public monetization work remain deferred; no architecture migration is approved.
 
 Scope checklist: [FEATURES.md](./FEATURES.md). **This file is the authoritative
 status tracker.**
@@ -16,16 +16,13 @@ Development ports remain 3110–3119. Production was not changed during this aud
 
 ## Recommended Next 3
 
-1. [**Current batch rollout**](#release-checks-for-implemented-work) — ship the verified parity/expiry/receipt-refresh changes, then confirm the new controls and delivery latency on devices. ~15–30 min. 🧑 needs-human: owner-run deployment and device observation.
-2. [**Bulk-delivery results and retry coverage**](#backlog-unscheduled) — make partial batch outcomes explicit and prove retries do not replay successful grants. ~1–2 hrs.
-3. [**Grant trace links**](#backlog-unscheduled) — connect approval, saved earnings, redemption and delivery so old history cannot be mistaken for a new request. ~2–3 hrs.
-
-Finish release reliability and traceability before expanding the product. The
-owner approved the three audit proposals below as backlog only; implementation
-of those proposals has not started. Older physical-device checks remain in the
-[acceptance plan](docs/plans/feature-acceptance.md).
+1. [**Review the Grit ledger alert**](#known-issues) — reconcile the current production balance against the ledger before making an adjustment. 🧑 needs-human: read access to the production database on bb.
+2. [**Delivery batch rollout**](#release-checks-for-implemented-work) — deploy and verify the batch retry and trace controls on web and mobile. 🧑 needs-human: owner rollout and device check.
+3. [**Stale-data indicator**](#backlog-unscheduled) — distinguish refresh failures from failed actions and show the last successful refresh. ~1–2 hrs.
 
 ## Known Issues
+
+- **Reported Grit ledger alert (2026-11-29)** — the owner saw a balance difference of about −10 Grit. The alert reports cached balance minus ledger total at check time. A current production comparison requires an authorized read on bb. The cause and current balance are unconfirmed.
 
 - **Toolchain peer-range warnings (2026-11-20)** — Expo's optional DOM-webview peer resolves 56.0.5 while the SDK 57 log box requests 57.x; Expo's ESLint plugins still advertise support only through ESLint 9 while this repo uses 10. Security audit, lint, typecheck, and Android export pass. Align these through supported upstream updates; do not treat peer warnings as security findings.
 
@@ -53,14 +50,7 @@ still explicit in the acceptance plan. No server-free migration is approved.
 
 ## Release checks for implemented work
 
-- **Kid-to-kid Grit payments** — both kid layouts support direct, same-household payments and recent history. Deploy the PocketBase migration and updated APK together, then verify sending and receiving from two devices. 🧑 needs-human: owner rollout and device check.
-
-**Current batch:** parent parity fixes (including dollar goal entry), per-kid
-expiry previews and foreground receipt refresh pass automated native/API/browser
-checks and release builds. No schema migration is needed. Run `just ship`, then
-check preserved deadline times, cancelled drafts, goal units, preview → Cancel,
-and status updates after actual Family Link delivery. Do not enable production
-expiry merely to test the preview. 🧑 needs-human: owner deployment and devices.
+- **Delivery batch rollout** — bulk-delivery results, failed-only retries, and grant traces are implemented on parent web/mobile. Verify the deployed controls and trace labels with a queued request on both surfaces. No schema change. 🧑 needs-human: owner rollout and device check.
 
 The previous bank-first/camera release is owner-accepted. Fresh backup metadata
 and restore/ledger reconciliation were verified November 23 (four users, 126
@@ -122,14 +112,10 @@ The API grant path and manual fallback are implemented; historical milestones ar
 
 **Rule (2026-11-01):** every parent-facing capability ships on both web and mobile in the same change, or the gap is logged here with a reason. Kid-only surfaces are mobile-only by design. Acceptance for any parent feature: the same fields, validation and confirmations on both, and shared logic in [packages/shared](packages/shared).
 
-The November 24 pass is verified locally; its original scope and field/action
+The owner accepted the November 24 pass on November 29; its original scope and field/action
 comparison are in the [shipped ledger](docs/ledger/ROADMAP_SHIPPED.md#parent-parity-pass-2026-11-24). Remaining rollout/device checks are in the [acceptance plan](docs/plans/feature-acceptance.md).
 
 ## Backlog (unscheduled)
-
-- **Bulk-delivery results and retry coverage (approved 2026-11-24)** — parent web/mobile show which queued grants accepted the override and which failed, keeping the remaining batch visible. Add multi-grant tests with a failure mid-batch; retry only the remaining requests and prove no second delivery/accounting for successful ones. ~1–2 hrs.
-
-- **Grant trace links (approved 2026-11-24)** — let parents follow a specific approval into earned minutes, reservation/redemption and delivery history, with occurrence dates and timestamps on web/mobile. Preserve immutable accounting and distinguish saved earnings from delivered time; a parent should be able to identify today’s request without guessing from old history. ~2–3 hrs.
 
 - **Stale-data indicator (approved 2026-11-24)** — after a failed refresh, show that displayed data is from the last successful refresh, with its time and a retry action on parent web/mobile. Retain existing rows and drafts; clear the indicator only after a successful refresh. Cover failed/recovered refreshes without implying a mutation failed when only its refresh did. ~1–2 hrs.
 

@@ -37,6 +37,27 @@ test("a parent confirms Deliver now for holiday time without changing the regula
     expect((await parent.getHousehold(household.id)).grant_weekday_window).toBe("none");
     await page.reload();
     await expect(page.locator(".card.row").filter({ hasText: title }).getByRole("button", { name: "Delivery override enabled", exact: true })).toBeDisabled();
+
+    const first = await parent.giveBonusMinutes(kid.id, 20, "Batch accepted", `batch_accepted_${Date.now()}`);
+    const second = await parent.giveBonusMinutes(kid.id, 25, "Batch retry", `batch_retry_${Date.now()}`);
+    let attempts = 0;
+    await page.route(`**/api/paydirt/grants/time_grants/${second.id}/deliver-now`, async (route) => {
+      if (++attempts === 1) await route.abort();
+      else await route.continue();
+    });
+    await page.getByRole("tab", { name: /Kids/ }).click();
+    const bank = page.getByTestId(`kid-card-${kid.id}`).getByRole("region", { name: "Saved earned time" });
+    await bank.locator("summary").first().click();
+    page.once("dialog", (dialog) => dialog.accept());
+    await bank.getByRole("button", { name: "Deliver all queued now" }).click();
+    const results = bank.getByRole("region", { name: "Batch delivery results" });
+    await expect(results).toContainText(/20 min.*Override accepted/);
+    await expect(results).toContainText(/25 min.*Failed/);
+    page.once("dialog", (dialog) => dialog.accept());
+    await results.getByRole("button", { name: "Retry failed grants (1)" }).click();
+    await expect(results).toContainText(/25 min.*Override accepted/);
+    expect(attempts).toBe(2);
+    expect((await parent.pb.collection("time_grants").getOne(first.id)).grant_window_override).toBe(true);
   } finally {
     await parent.pb.collection("households").update(household.id, { grant_weekday_window: household.grant_weekday_window, grant_weekend_window: household.grant_weekend_window, grant_day_windows: household.grant_day_windows });
     await parent.pb.collection("users").update(kid.id, { fl_child_id: kid.fl_child_id, fl_device_id: kid.fl_device_id, grant_weekday_window: kid.grant_weekday_window, grant_weekend_window: kid.grant_weekend_window, grant_day_windows: kid.grant_day_windows });

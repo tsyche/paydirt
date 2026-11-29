@@ -45,3 +45,13 @@ export function deliveryWindowLabel(w: { open: boolean; window: string; next: st
   const queue = queuedGrants ? ` · ${queuedGrants} queued${w.open ? "" : w.next ? `, ${w.next.replace(/^Banked — /, "")}` : ""}` : "";
   return hours + queue;
 }
+
+export interface DeliveryBatchItem {
+  id: string;
+  minutes: number;
+  created: string;
+}
+
+export interface DeliveryBatchResult extends DeliveryBatchItem {
+  error?: string;
+}
