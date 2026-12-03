@@ -21,6 +21,8 @@ Development ports remain 3110–3119. Production was not changed during this aud
 
 ## Known Issues
 
+- **No UI test for sibling stats (2026-12-02)** — nothing covers the web or mobile `kids_see_stats` switch or the mobile leaderboard gating; server enforcement is covered by integration tests. ~1-2 hrs.
+- **Two browser tests unreliable on the Mac (2026-12-02)** — `server-free-spike.spec.ts` timed out waiting for its WebRTC peer connection in every run (also alone). `parent-parity.spec.ts` "pending delivery disappears" timed out once in three full runs and passed on rerun. Neither was root-caused. ~1-2 hrs.
 - **Toolchain peer-range warnings (2026-11-20)** — Expo's optional DOM-webview peer resolves 56.0.5 while the SDK 57 log box requests 57.x; Expo's ESLint plugins still advertise support only through ESLint 9 while this repo uses 10. Security audit, lint, typecheck, and Android export pass. Align these through supported upstream updates; do not treat peer warnings as security findings.
 
 - **Native notification setup confirmation** — direct Paper Dialog children and system-default channel sound are fixed with fail-before/pass-after regression checks. Confirm warning-free setup and actual sound on the updated native app; production notification delivery remains a separate acceptance check.
@@ -48,6 +50,7 @@ still explicit in the acceptance plan. No server-free migration is approved.
 ## Release checks for implemented work
 
 - **Delivery batch controls** — the owner deployed bulk-delivery results, failed-only retries, and grant traces. Verify the controls and trace labels with a queued request on parent web and mobile. 🧑 needs-human: device check.
+- **Sibling stats setting** — implemented with migration `1717000048`; needs a backend and web deploy plus a new APK. The leaderboard is hidden until a parent switches it on. Check both settings screens and the kid app on-device. 🧑 needs-human: owner rollout and device check.
 - **Stale-data indicator** — the parent dashboard preserves its last successful data and drafts after a refresh fails. Roll out the change and verify failure and retry on web/mobile. No schema change. 🧑 needs-human: owner rollout and device check.
 
 The previous bank-first/camera release is owner-accepted. Fresh backup metadata

@@ -42,6 +42,8 @@ export interface Household extends BaseRecord {
   allowance_last_paid?: string;
   /** Kids may see their siblings' balances. Unset/false = private between kids (enforced server-side). */
   kids_see_balances?: boolean;
+  /** Kids may see siblings' streaks and chores. Unset/false = private (enforced server-side). */
+  kids_see_stats?: boolean;
   /** parentBucks per minute of screen time. 0/unset = DEFAULT_SCREEN_RATE. */
   screen_rate?: number;
   /** Suggested amount for a parent "Great work" kudos award. */

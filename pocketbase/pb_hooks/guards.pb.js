@@ -93,12 +93,25 @@ onRecordUpdateRequest((e) => {
   e.next();
 }, "assignments");
 
+// The cached balance is owned by the ledger: no household member may write it.
+// Superusers are exempt from both user guards so they can repair a drifted cache.
+onRecordCreateRequest((e) => {
+  if (!e.hasSuperuserAuth() && e.record.getFloat("balance") !== 0) {
+    throw new ForbiddenError("Balances change through the ledger only.");
+  }
+  e.next();
+}, "users");
+
 // User self-edits. The update rule lets a user PATCH their own record (the
 // app syncs push settings on login), but a child must not touch anything
 // else — balance, role, household, Family Link IDs, parent-set UI toggles.
 // Allowlist, so new fields are parent-only by default.
 onRecordUpdateRequest((e) => {
+  if (e.hasSuperuserAuth()) { e.next(); return; }
   const isParent = e.auth && e.auth.getString("role") === "parent";
+  if (isParent && e.record.getFloat("balance") !== e.record.original().getFloat("balance")) {
+    throw new ForbiddenError("Balances change through the ledger only.");
+  }
   if (!isParent) {
     const selfEditable = ["up_endpoint", "ntfy_topic", "avatar"];
     const prev = e.record.original();
@@ -181,18 +194,47 @@ for (const collection of ["chores", "chore_templates"]) {
   }, collection);
 }
 
-// Sibling balance privacy. The users list/view rules let any household member
-// read any other member, so strip `balance` from other kids' records unless the
-// household opted in (kids_see_balances). Parents, superusers and the kid
-// themselves always see it. Runs on API serialization only.
+// Sibling privacy. The users list/view rules let any household member read any
+// other member, so strip `balance` and `streak_count` from other kids' records
+// unless the household opted in to each. Parents, superusers and the kid
+// themselves always see them. Runs on API serialization only.
 onRecordEnrich((e) => {
   const info = e.requestInfo;
   if (!info || info.hasSuperuserAuth()) return;
   const auth = info.auth;
   if (!auth || auth.id === e.record.id || auth.getString("role") === "parent") return;
+  let household = null;
   try {
-    const hh = e.app.findRecordById("households", e.record.getString("household"));
-    if (hh.getBool("kids_see_balances")) return;
+    household = e.app.findRecordById("households", e.record.getString("household"));
   } catch (_) { /* no household: hide */ }
-  e.record.hide("balance");
+  if (!household || !household.getBool("kids_see_balances")) e.record.hide("balance");
+  if (!household || !household.getBool("kids_see_stats")) e.record.hide("streak_count");
 }, "users");
+
+// Hidden fields can still be probed by filtering or sorting on them (directly,
+// through a relation, or in a realtime subscription), so refuse a kid's query
+// that names one the household has not shared.
+routerUse((e) => {
+  const auth = e.auth;
+  if (auth && auth.getString("role") === "child") {
+    const info = e.requestInfo();
+    // PocketBase URL-decodes and then JSON-decodes subscription options, and
+    // binds body keys case-insensitively. So read the whole realtime body and
+    // undo both encodings one escape at a time (this never throws).
+    const char = (_, hex) => String.fromCharCode(parseInt(hex, 16));
+    const realtime = e.request.url.path.indexOf("/api/realtime") === 0;
+    const subscriptions = (realtime ? JSON.stringify(info.body) : "")
+      .replace(/%([0-9a-f]{2})/gi, char)
+      .replace(/\\+u([0-9a-f]{4})/gi, char);
+    const asked = [info.query.filter, info.query.sort, subscriptions].join(" ");
+    const wanted = [["balance", "kids_see_balances"], ["streak_count", "kids_see_stats"]]
+      .filter((pair) => asked.indexOf(pair[0]) !== -1);
+    if (wanted.length) {
+      const household = e.app.findRecordById("households", auth.getString("household"));
+      if (wanted.some((pair) => !household.getBool(pair[1]))) {
+        throw new ForbiddenError("That information is private in this household.");
+      }
+    }
+  }
+  return e.next();
+});

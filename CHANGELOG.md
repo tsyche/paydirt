@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### Added
+- Household setting "Kids see each other's stats" (web and mobile, migration `1717000048`), off by default: gates the sibling leaderboard, streaks and approved chores. Households must switch it on to keep the leaderboard.
 - Per-chore repeat limits (`max_per_period`, migration `1717000024`): assigning a kid past a chore's limit prompts "assign anyway?" in web and mobile (advisory); every starter chore carries a limit and is priced for `screen_rate` 3.
 - `just ship` — one command to deploy the backend, publish the APK for in-app update, and adb-install where reachable.
 - Settings ⓘ tips on the web dashboard now show instantly on hover/focus.
@@ -20,6 +21,8 @@
 - CI pipeline (GitHub Actions): lint + typecheck + unit tests on pushes to `main` and PRs; integration + e2e via `workflow_dispatch` against a self-contained ephemeral PocketBase.
 
 ### Fixed
+- Kids could work out a hidden sibling balance by filtering or sorting on it; the server now refuses those queries.
+- Grit balances could drift below the ledger: saving a user record loaded before a ledger entry (push registration, avatar or settings edit, streak or digest update) wrote the old balance back. Parents can also no longer set `balance` directly.
 - Goal, bank-threshold and streak checks intermittently read the balance before it was updated (two hook files had no guaranteed order), so a crossed savings goal could stay un-achieved. They now run inside the balance-update handler ([lib/balanceReactions.js](pocketbase/pb_hooks/lib/balanceReactions.js)); the flaky savings-goal integration test was this bug.
 - Web Ledger and Alerts tabs rendered outside `<main>` and ran edge to edge; they are now centered like the other tabs.
 - Duplicate notification while the app is open: UnifiedPush messages no longer raise a system notification when PayDirt is foregrounded — the screen already updates live. Silent-while-open is decided by a pure-Kotlin `ForegroundCounter` fed from `ActivityLifecycleCallbacks` (JUnit-tested; run via `./gradlew :app:testDebugUnitTest`). Phase 2's `spend_approved` Family Link broadcast is unaffected — it still fires regardless.

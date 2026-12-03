@@ -232,7 +232,7 @@ export function KidHome({
   }, [user.id, reload]);
 
   useEffect(() => {
-    if (!leaderboardOpen || siblings.length === 0) return;
+    if (!leaderboardOpen || !household?.kids_see_stats || siblings.length === 0) return;
     void Promise.all(
       siblings.map((s) =>
         client.listApprovedHistory(s.id, 3).then((wins) => ({ id: s.id, wins }))
@@ -242,7 +242,7 @@ export function KidHome({
       for (const { id, wins } of results) map[id] = wins;
       setSiblingWins(map);
     });
-  }, [leaderboardOpen, siblings]);
+  }, [leaderboardOpen, siblings, household?.kids_see_stats]);
 
   const act = (fn: () => Promise<unknown>, okMessage?: string) => async () => {
     try {
@@ -520,7 +520,7 @@ export function KidHome({
           </>
         )}
 
-        {siblings.length > 0 && (
+        {household?.kids_see_stats && siblings.length > 0 && (
           <List.Accordion
             title="🏆 Sibling leaderboard"
             expanded={leaderboardOpen}

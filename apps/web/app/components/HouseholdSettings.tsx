@@ -93,6 +93,7 @@ export function HouseholdSettings({
     nudge_hours: household.nudge_hours ?? 0,
     paused: household.paused ?? false,
     kids_see_balances: household.kids_see_balances ?? false,
+    kids_see_stats: household.kids_see_stats ?? false,
     quiet_start: household.quiet_start ?? "",
     quiet_end: household.quiet_end ?? "",
     streak_bonus_3: household.streak_bonus_3 ?? 0,
@@ -290,6 +291,14 @@ export function HouseholdSettings({
             type="checkbox"
             checked={form.paused}
             onChange={(e) => setForm({ ...form, paused: e.target.checked })}
+          />
+        </div>
+        <div className="settings-row">
+          <label>🏆 Kids see each other's stats <Tip k="kids_see_stats" /></label>
+          <input
+            type="checkbox"
+            checked={form.kids_see_stats}
+            onChange={(e) => setForm({ ...form, kids_see_stats: e.target.checked })}
           />
         </div>
         <div className="settings-row">

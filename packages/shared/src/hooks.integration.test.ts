@@ -650,4 +650,69 @@ describe("PocketBase hooks & guards (live)", () => {
       await parent.updateHousehold(householdId, { kids_see_balances: false });
     }
   });
+
+  it("sibling stats are hidden from kids unless the household opts in", async () => {
+    const sibling = (await parent.listChildren(householdId)).find((k) => k.id !== kidUser.id)!;
+    const chore = await createTestChore(1, `sibling stats ${Date.now()}`);
+    const assignment = await parent.assignChore(chore.id, sibling.id);
+    await parent.pb.collection(Collections.Assignments).update(assignment.id, { status: "approved" });
+    const readUser = () => kid.pb.collection(Collections.Users).getOne<User>(sibling.id);
+    try {
+      await parent.updateHousehold(householdId, { kids_see_stats: false });
+      expect((await readUser()).streak_count).toBeUndefined();
+      expect(await kid.listApprovedHistory(sibling.id, 3)).toEqual([]);
+      await expect(kid.pb.collection(Collections.Assignments).getOne(assignment.id)).rejects.toMatchObject({ status: 404 });
+      expect((await parent.listApprovedHistory(sibling.id, 3)).map((a) => a.id)).toContain(assignment.id);
+
+      await parent.updateHousehold(householdId, { kids_see_stats: true });
+      expect((await readUser()).streak_count).toBeTypeOf("number");
+      expect((await kid.listApprovedHistory(sibling.id, 3)).map((a) => a.id)).toContain(assignment.id);
+    } finally {
+      await parent.updateHousehold(householdId, { kids_see_stats: false });
+    }
+  });
+
+  // Hiding a field in the response is not enough: a filter on it answers
+  // yes/no questions about the value.
+  it("kids cannot probe hidden sibling values through filters or sorts", async () => {
+    const users = () => kid.pb.collection(Collections.Users);
+    await parent.updateHousehold(householdId, { kids_see_balances: false, kids_see_stats: false });
+    for (const query of [{ filter: "balance > 0" }, { sort: "-balance" }, { filter: "streak_count > 0" }, { sort: "streak_count" }]) {
+      await expect(users().getList(1, 5, query)).rejects.toMatchObject({ status: 403 });
+    }
+    await expect(kid.pb.collection(Collections.Users).subscribe("*", () => {}, { filter: "balance > 0" })).rejects.toMatchObject({ status: 403 });
+    await expect(parent.pb.collection(Collections.Users).getList(1, 5, { filter: "balance > 0" })).resolves.toBeDefined();
+  });
+
+  // PocketBase decodes each subscription's URL encoding and then its JSON, so a
+  // guard that matches the raw text can be walked around.
+  it("kids cannot probe hidden values through encoded realtime subscriptions", async () => {
+    await parent.updateHousehold(householdId, { kids_see_balances: false, kids_see_stats: false });
+    // A fresh client: the SDK re-sends the refused subscription from the test above.
+    const probe = new PaydirtClient(PB_URL);
+    await probe.login("child2@test.local", PW);
+    await probe.pb.collection(Collections.Users).subscribe(kidUser.id, () => {});
+    const send = (...subscriptions: string[]) =>
+      probe.pb.send("/api/realtime", { method: "POST", body: { clientId: probe.pb.realtime.clientId, subscriptions } });
+    const topic = (json: string) => `users/*?options=${encodeURIComponent(json)}`;
+    const jsonEscaped = topic(String.raw`{"query":{"filter":"\u0062alance > 0"}}`);
+    const percentEncoded = "users/*?options=%7B%22query%22%3A%7B%22filter%22%3A%22%62alance%20%3E%200%22%7D%7D";
+    try {
+      await expect.soft(send(jsonEscaped), "JSON escape").rejects.toMatchObject({ status: 403 });
+      await expect.soft(send("x%", percentEncoded), "undecodable neighbour").rejects.toMatchObject({ status: 403 });
+      await expect.soft(send(topic(String.raw`{"query":{"sort":"\u0073treak_count"}}`)), "sort").rejects.toMatchObject({ status: 403 });
+      // Go binds JSON keys case-insensitively.
+      await expect.soft(
+        probe.pb.send("/api/realtime", {
+          method: "POST",
+          body: { clientId: probe.pb.realtime.clientId, Subscriptions: [topic('{"query":{"filter":"balance > 0"}}')] },
+        }),
+        "capitalised body key",
+      ).rejects.toMatchObject({ status: 403 });
+      // An ordinary filtered subscription still works.
+      await expect.soft(send(topic('{"query":{"filter":"role = \'child\'"}}'))).resolves.toBeDefined();
+    } finally {
+      await probe.pb.realtime.unsubscribe();
+    }
+  });
 });

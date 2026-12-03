@@ -19,6 +19,21 @@ onRecordCreate((e) => {
   });
 }, "currency_transactions");
 
+// A save writes every column, so a user record loaded before a ledger entry
+// committed (a push-token sync, an avatar change, a streak or digest update)
+// would put the old balance back. Unless this save changes the balance itself,
+// keep the stored value, read inside the same write transaction.
+onRecordUpdate((e) => {
+  const app = e.app;
+  app.runInTransaction((tx) => {
+    if (e.record.getFloat("balance") === e.record.original().getFloat("balance")) {
+      e.record.set("balance", tx.findRecordById("users", e.record.id).getFloat("balance"));
+    }
+    e.app = tx;
+    try { e.next(); } finally { e.app = app; }
+  });
+}, "users");
+
 onRecordAfterCreateSuccess((e) => {
   try {
     require(`${__hooks}/lib/balanceReactions.js`).runBalanceReactions(e.app, e.record);

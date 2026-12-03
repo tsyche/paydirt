@@ -185,7 +185,10 @@ describe("Chore conversations (isolated PocketBase)", () => {
     await parent.rejectAssignment(a.id, "Private parent feedback");
     await kid.respondToRejection(a.id, "Private kid reply");
     const sibling = new PaydirtClient(url); await sibling.login("child2@test.local", "password123");
+    // Siblings only see the row at all when the household shares stats.
+    await parent.updateHousehold(parent.currentUser!.household, { kids_see_stats: true });
     const visible = await sibling.pb.collection("assignments").getOne(a.id);
+    await parent.updateHousehold(parent.currentUser!.household, { kids_see_stats: false });
     expect(visible).not.toHaveProperty("rejection_message");
     expect(visible).not.toHaveProperty("kid_response");
     expect((await kid.getConversationAssignment(a.id)).rejection_message).toBe("Private parent feedback");

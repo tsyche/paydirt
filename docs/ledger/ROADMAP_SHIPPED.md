@@ -4,6 +4,8 @@
 
 ## Shipped index
 
+- [x] 2026-12-02 — Sibling stats household setting and hidden-value query fix (local implementation)
+- [x] 2026-12-02 — Fixed stale user saves overwriting cached Grit balances; owner deployed and repaired production
 - [x] 2026-11-29 — Parent dashboard stale-data indicator (local implementation)
 - [x] 2026-11-29 — Owner reconciled the production Grit balance cache
 
@@ -212,6 +214,14 @@ Original requested scope:
 
 
 ## Archived entries
+
+### 2026-12-02 — Sibling stats household setting
+
+"Kids see each other's stats" ships on parent web and mobile, off by default. Off hides sibling streaks, approved chores and the leaderboard, enforced by assignment rules and user serialization. Kid filters, sorts and subscriptions naming an unshared balance or streak are refused, closing a leak in the earlier balance setting.
+
+### 2026-12-02 — Stale user saves overwriting Grit balances
+
+A second production drift led to reproducing a lost update: saving a user record loaded before a ledger entry wrote the old balance back. Saves that do not change the balance now keep the stored value, household members cannot set it, and superusers can repair it. The owner deployed the fix and repaired the production cache from the ledger. That this caused either production drift is inferred, not proven.
 
 ### 2026-11-29 — Parent dashboard stale-data indicator
 

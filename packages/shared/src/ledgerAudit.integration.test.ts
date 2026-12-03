@@ -70,8 +70,8 @@ it("is quiet when clean, alerts only household parents on drift and never repair
   expect(await alerts()).toHaveLength(0);
   const child = await admin.collection("users").getOne(kid.currentUser!.id);
   const ledger = await admin.collection("currency_transactions").getFullList();
-  // Simulate a historical failed cache update through the parent-only field.
-  await parent.pb.collection("users").update(child.id, { balance: child.balance + 0.25 });
+  // Simulate a historical failed cache update; only a superuser can write it.
+  await admin.collection("users").update(child.id, { balance: child.balance + 0.25 });
   try {
     await check();
     const notifications = await alerts();
@@ -86,7 +86,7 @@ it("is quiet when clean, alerts only household parents on drift and never repair
     expect(await admin.collection("currency_transactions").getFullList()).toEqual(ledger);
     expect(await kid.pb.collection("inbox").getFullList({ filter: "type = 'ledger_drift'" })).toHaveLength(0);
   } finally {
-    await parent.pb.collection("users").update(child.id, { balance: child.balance });
+    await admin.collection("users").update(child.id, { balance: child.balance });
   }
   const count = (await alerts()).length;
   await check();

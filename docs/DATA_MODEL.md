@@ -30,6 +30,7 @@ declare them in their own creation migration. Omitting them previously caused
 | streak_bonus_3 / _7 / _14 / _30 | number | bonus granted at each streak milestone; 0 = default |
 | allowance_amount / allowance_cadence / allowance_last_paid | number / select(`daily`,`weekly`) / date | scheduled allowance; paid by the daily cron, `allowance_last_paid` is the dedupe marker |
 | kids_see_balances | bool | parent-controlled sibling balance visibility; default false |
+| kids_see_stats | bool | parent-controlled sibling streak and chore visibility; default false. Off limits a kid to their own assignments and swap offers to them |
 | kudos_default_bucks | number | default amount for a parent "Great work" bonus; unset = 100 |
 | grant_weekday_window / grant_weekend_window | text | comma-separated HH:MM-HH:MM ranges in delivery timezone; blank or `all` = all day, `none` = no delivery; overnight allowed; checked before publishing |
 | grant_timezone / grant_expiry_days | text / number | household IANA timezone for dates, daily limits, schedules, reminders, streaks, and reports (blank = `America/Los_Angeles`); queued expiry after N elapsed days (0 = never), routed to manual review |
@@ -42,7 +43,7 @@ declare them in their own creation migration. Omitting them previously caused
 | display_name | text | required |
 | household | relation → households | required |
 | ntfy_topic | text | optional; server fallback when `up_endpoint` is empty (setup no longer asks for it) |
-| balance | number | cached parentBucks; maintained by hook (children) |
+| balance | number | cached parentBucks; maintained by hook (children). Household members cannot write it; superusers can, for repair |
 | simplified_mode | bool | default false; on for youngest child |
 | calm_mode | bool | default false; parent dial-back silences playful extras (badges, confetti, count-up) |
 | digest_weekday / digest_weekend | text | "HH:MM" household time for the kid's once-a-day "Chores today" summary push on weekdays / Sat-Sun; blank = off. Parent-only (guards allowlist) |
@@ -387,7 +388,7 @@ Migration rollback refuses while preferences remain; restore them first.
 
 Live in [pocketbase/pb_hooks/](../pocketbase/pb_hooks). PocketBase runs each handler in an isolated VM, so shared helpers are `require()`'d **inside** each handler (see [lib/ntfy.js](../pocketbase/pb_hooks/lib/ntfy.js)).
 
-1. **transaction → balance** ([currency.pb.js](../pocketbase/pb_hooks/currency.pb.js)): on `currency_transactions` create, increment `users.balance` by `amount`. The ledger row and balance update commit together.
+1. **transaction → balance** ([currency.pb.js](../pocketbase/pb_hooks/currency.pb.js)): on `currency_transactions` create, increment `users.balance` by `amount`. The ledger row and balance update commit together. A `users` update that does not change `balance` re-reads the stored value in its write transaction, so a stale record cannot overwrite a newer balance.
 2. **assignment approval → pay** ([currency.pb.js](../pocketbase/pb_hooks/currency.pb.js)): on `assignments` update to `approved`, pay by the chore's `pay_mode` ([lib/chorePay.js](../pocketbase/pb_hooks/lib/chorePay.js)): an `earn` transaction for `reward` (`bucks`/`both`) and/or an immutable `time_ledger` earn for `reward_minutes` (`time`/`both`). The assignment write transaction owns minute earning and reservations for stored legacy Use now choices; new API submissions are bank-only. A `time`-only approval has no earn row, so the streak is refreshed directly (`computeStreak` counts minute-earn days and legacy chore-grant days, excluding later redemptions and direct parent bonuses). Kid weekly recaps include chore-earned minutes from `time_ledger` earn rows and the approximate dollar value of positive Grit credits at the current effective goods rate. Known gap: the parent digest, `ActivityReport` and currency ledger views still total bucks only (chore counts, streaks and badges do count time chores).
 3. **spend approval → spend** ([currency.pb.js](../pocketbase/pb_hooks/currency.pb.js)): on `spend_requests` update to `approved`, guard the balance first, then create a `spend` transaction for `−amount`. On API create, a request is forced `pending` with a positive `amount`; screen-time requests are priced server-side (client `amount` ignored).
 4. **approval undo → reversal** ([currency.pb.js](../pocketbase/pb_hooks/currency.pb.js)): on `assignments` update *out of* `approved`, create a compensating `manual_adjustment` for the net of that assignment's own ledger rows (not the chore's current reward, which may have been edited). Undo is therefore a single status change; the ledger can't drift from the status. An assignment with a minute-earn ledger row or legacy `time_grants` row can't be undone (Family Link grants are additive); [guards.pb.js](../pocketbase/pb_hooks/guards.pb.js) blocks it by recorded earnings, not by the chore's current mode.

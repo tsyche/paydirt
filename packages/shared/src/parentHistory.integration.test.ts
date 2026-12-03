@@ -146,7 +146,10 @@ describe("parent history and approval feedback (isolated PocketBase)", () => {
       item.title === "Chore approved! ✅" && item.body?.includes("Thanks for sticking with it!"))).toBe(true);
     expect((await kid.listApprovedHistory(kid.currentUser!.id)).find((item) => item.id === assignment.id)?.approval_comment)
       .toBe("Thanks for sticking with it!");
+    // Siblings only see the row at all when the household shares stats.
+    await parent.updateHousehold(parent.currentUser!.household, { kids_see_stats: true });
     const siblingHistory = await sibling.listApprovedHistory(kid.currentUser!.id);
+    await parent.updateHousehold(parent.currentUser!.household, { kids_see_stats: false });
     const siblingRow = siblingHistory.find((item) => item.id === assignment.id);
     expect(siblingRow).toBeDefined();
     expect(siblingRow?.approval_comment).toBeUndefined();
