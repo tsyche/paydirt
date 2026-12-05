@@ -4,6 +4,7 @@
 **Status:** Building
 
 **Current scope:** Per-chore pay mode shipped; earned-time banking is implemented with rollout checks in the roadmap. The ask button, suggestions, nudges and caps stay deferred.
+**Last updated:** 2026-11-10
 **Fold into:** [DATA_MODEL.md](../DATA_MODEL.md), [FEATURES.md](../../FEATURES.md), [DEPLOYMENT.md](../DEPLOYMENT.md#family-link-grants)
 
 

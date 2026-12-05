@@ -4,6 +4,8 @@
 
 **Status:** Building
 
+**Last updated:** 2026-11-24
+
 **Fold into:** [FEATURES.md](../../FEATURES.md), [DEVICE_TESTING.md](../DEVICE_TESTING.md)
 
 ## Contents
