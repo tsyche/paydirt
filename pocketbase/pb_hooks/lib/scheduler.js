@@ -303,6 +303,18 @@ function runRecurring(app, now) {
   app.runInTransaction((tx) => assignRecurring(tx, now));
 }
 
+// When a kid last actually used an occurrence of a chore: creation,
+// completion, or approval, whichever is newest. Approval matters — a parent
+// approving a week-old submission must not instantly mint the next one.
+function assignmentActivityMs(record) {
+  let t = new Date(record.getString("created").replace(" ", "T")).getTime();
+  for (const field of ["completed_at", "approved_at"]) {
+    const v = record.getString(field);
+    if (v) t = Math.max(t, new Date(v.replace(" ", "T")).getTime());
+  }
+  return t;
+}
+
 function assignRecurring(app, now) {
   const calendar = require(__hooks + "/lib/calendar.js");
   for (const hh of listHouseholds(app)) {
@@ -310,7 +322,9 @@ function assignRecurring(app, now) {
       // Recurring chore auto-assignment: re-create an assignment when a
       // recurring chore has no open assignment for a kid who's done it before.
       // "daily" cadence: one automatic occurrence per local calendar day.
-      // "weekly" cadence: re-assign only after 7 days since the last was created.
+      // "weekly"/"monthly": re-assign only after that many days since the
+      // kid's last occurrence was used (created, completed, or approved —
+      // approval counts so a late approval can't mint the next one instantly).
       const recurringChores = app.findRecordsByFilter(
         "chores",
         "household = {:hh} && active = true && type = 'recurring'",
@@ -341,6 +355,18 @@ function assignRecurring(app, now) {
         const today = calendar.midnight(hh, now);
         const daily = cadence === "daily";
         if (daily) limitCutoff.setTime(today.getTime());
+        // A race is decided by the first approval. When today's occurrence
+        // itself has been decided (a row created today, approved today),
+        // the day's race is over: nobody gets a fresh occurrence until
+        // tomorrow (races.pb.js already closed the losers' rows). Approving
+        // an older row still opens today's race — the daily gate keeps the
+        // winner from doing today's work twice.
+        if (chore.getBool("race") && history.some((a) =>
+          a.getString("status") === "approved" &&
+          a.getString("approved_at") && a.getString("created") &&
+          new Date(a.getString("approved_at").replace(" ", "T")) >= today &&
+          new Date(a.getString("created").replace(" ", "T")) >= today,
+        )) continue;
         for (const childId in lastByChild) {
           // A daily occurrence nobody touched today (never started, or rejected
           // and abandoned) must not freeze the chore. Close it; the timeline
@@ -386,14 +412,16 @@ function assignRecurring(app, now) {
             new Date(a.getString("created").replace(" ", "T")) >= limitCutoff,
           ).length >= limit) continue;
           // Weekly/monthly cadence: only re-assign after that many days since
-          // the last was created. Daily recurrence uses the calendar day above.
+          // the kid's last occurrence was used (see assignmentActivityMs).
+          // Rows that predate a due_time added later fall back to this gate
+          // too (their due_at is empty, so the deadline check above is moot).
           const cadenceDays = cadence === "weekly" ? 7 : cadence === "monthly" ? 30 : 0;
           const lastDeadline = lastByChild[childId].getString("due_at");
           if (!daily && chore.getString("due_time") && lastDeadline &&
               now < new Date(lastDeadline.replace(" ", "T"))) continue;
-          if (cadenceDays > 0 && !chore.getString("due_time")) {
-            const lastCreated = new Date(lastByChild[childId].getString("created").replace(" ", "T"));
-            if ((now.getTime() - lastCreated.getTime()) < cadenceDays * 86400e3) continue;
+          if (cadenceDays > 0 && (!chore.getString("due_time") || !lastDeadline)) {
+            const lastUsed = assignmentActivityMs(lastByChild[childId]);
+            if ((now.getTime() - lastUsed) < cadenceDays * 86400e3) continue;
           }
           const a = new Record(app.findCollectionByNameOrId("assignments"));
           a.set("chore", chore.id);

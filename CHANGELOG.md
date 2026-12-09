@@ -5,6 +5,7 @@
 ## [Unreleased]
 
 ### Added
+- Chore list filter (web and mobile): a "Filter chores" search box narrows the parent chore list by name (case-insensitive, shared `filterChoresByName` in [packages/shared/src/choreFilter.ts](packages/shared/src/choreFilter.ts)); a "No chores match" note appears when nothing fits.
 - Household setting "Kids see each other's stats" (web and mobile, migration `1717000048`), off by default: gates the sibling leaderboard, streaks and approved chores. Households must switch it on to keep the leaderboard.
 - Per-chore repeat limits (`max_per_period`, migration `1717000024`): assigning a kid past a chore's limit prompts "assign anyway?" in web and mobile (advisory); every starter chore carries a limit and is priced for `screen_rate` 3.
 - `just ship` — one command to deploy the backend, publish the APK for in-app update, and adb-install where reachable.
@@ -21,6 +22,8 @@
 - CI pipeline (GitHub Actions): lint + typecheck + unit tests on pushes to `main` and PRs; integration + e2e via `workflow_dispatch` against a self-contained ephemeral PocketBase.
 
 ### Fixed
+- Race chores reopened the same day the race was decided: [races.pb.js](pocketbase/pb_hooks/races.pb.js) closes the losers' rows, but the recurring scheduler skips `closed` rows in its daily gates, so the loser got a fresh `assigned` row within a minute of the winner's approval. An approval that decides today's occurrence (row created today, approved today) now suppresses fresh occurrences for every kid until the next household midnight; approving an older row still opens today's race.
+- Approving a late weekly/monthly submission instantly re-assigned the chore: the cadence and repeat-limit gates anchored only on row `created`, so an approval of a week-old row passed both gates and the every-minute cron minted the next occurrence immediately (prod "Tidy your room": created 2026-11-16, approved 2026-11-23 19:05, re-assigned 19:06). The cadence gate now anchors on the kid's last used occurrence (creation, completion, or approval — whichever is newest) and also covers rows whose `due_at` is empty because a `due_time` was added after they were created.
 - Kids could work out a hidden sibling balance by filtering or sorting on it; the server now refuses those queries.
 - Grit balances could drift below the ledger: saving a user record loaded before a ledger entry (push registration, avatar or settings edit, streak or digest update) wrote the old balance back. Parents can also no longer set `balance` directly.
 - Goal, bank-threshold and streak checks intermittently read the balance before it was updated (two hook files had no guaranteed order), so a crossed savings goal could stay un-achieved. They now run inside the balance-update handler ([lib/balanceReactions.js](pocketbase/pb_hooks/lib/balanceReactions.js)); the flaky savings-goal integration test was this bug.

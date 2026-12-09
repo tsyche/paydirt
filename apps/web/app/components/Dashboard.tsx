@@ -28,7 +28,7 @@ import type {
   SpendRequest,
   User,
 } from "@paydirt/shared";
-import { kidsAtLimit, knownChoreNames, GOAL_NAME_MAX, GOAL_DETAILS_MAX, parseAssignDraft, serializeAssignDraft, AVATAR_COLORS, REACTIONS, undoApprovalPrompt, avatarUrl, currencyDisplayName, effectiveGoodsRate, kidAccent, kudosDefaultBucks, KUDOS_REASON_MAX, parseGoodsRateOverride, featureTip, bankedTimeLabel, errorMessage, limitLabel, limitUnit, payLabel, approveTimePrompt, summarizeMonthActivity, waitingActionCount, payMode, validatePay, MINUTES_STEP, MAX_REWARD_MINUTES, validateAdjustBonus, submitAdjustBonus, partialBonusMessage } from "@paydirt/shared";
+import { kidsAtLimit, knownChoreNames, GOAL_NAME_MAX, GOAL_DETAILS_MAX, parseAssignDraft, serializeAssignDraft, AVATAR_COLORS, REACTIONS, undoApprovalPrompt, avatarUrl, currencyDisplayName, effectiveGoodsRate, kidAccent, kudosDefaultBucks, KUDOS_REASON_MAX, parseGoodsRateOverride, featureTip, bankedTimeLabel, errorMessage, limitLabel, limitUnit, payLabel, approveTimePrompt, summarizeMonthActivity, waitingActionCount, payMode, validatePay, MINUTES_STEP, MAX_REWARD_MINUTES, validateAdjustBonus, submitAdjustBonus, partialBonusMessage, filterChoresByName } from "@paydirt/shared";
 import { adjustmentToGrit, goalTargetToGrit, type AdjustmentUnit, type BonusMode } from "@paydirt/shared";
 import { client } from "../lib/client";
 import { HouseholdSettings } from "./HouseholdSettings";
@@ -101,6 +101,8 @@ export function Dashboard({
   const [goalsByKid, setGoalsByKid] = useState<Record<string, SavingsGoal[]>>({});
   const [chores, setChores] = useState<Chore[]>([]);
   const [archivedChores, setArchivedChores] = useState<Chore[]>([]);
+  const [choreQuery, setChoreQuery] = useState("");
+  const visibleChores = filterChoresByName(chores, choreQuery);
   const [approvals, setApprovals] = useState<Expanded<Assignment>[]>([]);
   const [selectedApprovals, setSelectedApprovals] = useState<Set<string>>(new Set());
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
@@ -696,10 +698,20 @@ export function Dashboard({
           proposal={proposalFill}
           onProposalClear={() => setProposalFill(null)}
         />
-        {chores.length > 0 && <div className="chore-grid-header" aria-hidden="true">
+        {chores.length > 0 && (
+          <input
+            type="search"
+            className="chore-filter"
+            placeholder="Filter chores"
+            aria-label="Filter chores"
+            value={choreQuery}
+            onChange={(e) => setChoreQuery(e.target.value)}
+          />
+        )}
+        {visibleChores.length > 0 && <div className="chore-grid-header" aria-hidden="true">
           <span>Chore</span><span>Reward / schedule</span><span>Assign to kids</span><span />
         </div>}
-        {chores.map((c) => (
+        {visibleChores.map((c) => (
           <ChoreRow
             key={c.id}
             chore={c}
@@ -710,6 +722,9 @@ export function Dashboard({
             onChanged={reload}
           />
         ))}
+        {chores.length > 0 && visibleChores.length === 0 && (
+          <p className="muted">No chores match “{choreQuery.trim()}”.</p>
+        )}
         <ArchivedChores chores={archivedChores} onRestored={reload} />
         </>)}
 

@@ -17,6 +17,7 @@ export * from "./errors";
 export * from "./starterChores";
 export * from "./choreLimit";
 export * from "./chorePay";
+export * from "./choreFilter";
 export * from "./adjustBonus";
 export * from "./goalTarget";
 export * from "./activity";

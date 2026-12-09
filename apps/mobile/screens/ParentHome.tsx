@@ -30,7 +30,7 @@ import {
 import { TextInput } from "../components/TextInput";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { Assignment, Chore, ChoreProposal, ChoreTemplate, Household, PayMode, RecentAssignmentRow, SpendRequest, TimeGrant, User } from "@paydirt/shared";
-import { kidsAtLimit, knownChoreNames, parseAssignDraft, serializeAssignDraft, currencyDisplayName, screenRate, effectiveGoodsRate, bankedTimeLabel, errorMessage, kidAccent, limitLabel, limitUnit, payLabel, payMode, validatePay, waitingActionCount } from "@paydirt/shared";
+import { kidsAtLimit, knownChoreNames, parseAssignDraft, serializeAssignDraft, currencyDisplayName, screenRate, effectiveGoodsRate, bankedTimeLabel, errorMessage, kidAccent, limitLabel, limitUnit, payLabel, payMode, validatePay, waitingActionCount, filterChoresByName } from "@paydirt/shared";
 import { client } from "../lib/client";
 import { useRealtimeResume } from "../lib/useRealtimeResume";
 import { tabForNotificationType } from "../lib/deepLinks";
@@ -125,6 +125,8 @@ export function ParentHome({
   const [proposals, setProposals] = useState<ExpandedProposal[]>([]);
   const [chores, setChores] = useState<Chore[]>([]);
   const [archivedChores, setArchivedChores] = useState<Chore[]>([]);
+  const [choreQuery, setChoreQuery] = useState("");
+  const visibleChores = filterChoresByName(chores, choreQuery);
   const [showArchivedChores, setShowArchivedChores] = useState(false);
   const [refreshStatus, setRefreshStatus] = useState(initialRefreshStatus);
   const [broadcastMsg, setBroadcastMsg] = useState("");
@@ -1349,13 +1351,32 @@ export function ParentHome({
 
         {tab === "chores" && (
           <>
+        {chores.length > 0 && (
+          <TextInput
+            mode="outlined"
+            label="Filter chores"
+            value={choreQuery}
+            onChangeText={setChoreQuery}
+            dense
+            autoCapitalize="none"
+            autoCorrect={false}
+            left={<TextInput.Icon icon="magnify" />}
+            style={{ marginBottom: 8 }}
+            testID="chore-filter"
+          />
+        )}
         {chores.length === 0 && !showCreateChore && (
           <Text style={[styles.emptyNote, { color: theme.colors.onSurfaceVariant }]}>
             No active chores. Tap Add to create one.
           </Text>
         )}
+        {chores.length > 0 && visibleChores.length === 0 && (
+          <Text style={[styles.emptyNote, { color: theme.colors.onSurfaceVariant }]}>
+            No chores match “{choreQuery.trim()}”.
+          </Text>
+        )}
 
-        {chores.map((chore) => {
+        {visibleChores.map((chore) => {
           const sel = assignSelections[chore.id] ?? new Set<string>();
           const held = heldByChore[chore.id] ?? new Set<string>();
           const atLimit = kidsAtLimit(chore, recentRows);

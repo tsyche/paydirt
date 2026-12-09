@@ -1068,6 +1068,7 @@ button.danger-filled:disabled { box-shadow: none; }
 .ico-ok { color: #2e7d32; font-weight: 700; }
 .ico-warn { color: #f9a825; font-weight: 700; }
 .assign-key { display: flex; flex-direction: column; gap: 2px; font-size: 13px; margin-bottom: 8px; }
+.chore-filter { max-width: 320px; width: 100%; box-sizing: border-box; margin-bottom: 8px; }
 /* Chore list row: table-like grid on wide screens, stacks on narrow ones. */
 .chore-row, .chore-grid-header { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.4fr) 36px; gap: 12px 24px; align-items: start; }
 .chore-grid-header { padding: 8px 16px; font-size: 12px; font-weight: 700; color: var(--md-on-surface-variant); }
