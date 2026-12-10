@@ -354,7 +354,7 @@ export function Dashboard({
               }}
             />
             <div className="inline kid-toolbar">
-              <AvatarControl kid={kid} onSaved={reload} />
+              <AvatarControl kid={kid} household={household} onSaved={reload} />
               <LedgerToggle kidId={kid.id} kidName={kid.display_name} />
             </div>
           </div>
@@ -2169,7 +2169,7 @@ function EditHeader({
   );
 }
 
-function AvatarControl({ kid, onSaved }: { kid: User; onSaved: () => void }) {
+function AvatarControl({ kid, household, onSaved }: { kid: User; household: Household | null; onSaved: () => void }) {
   const [open, setOpen] = useState(false);
   const [avatar, setAvatar] = useState(kid.avatar_emoji ?? "");
   const [color, setColor] = useState(kidAccent(kid.color, AVATAR_COLORS[0]));
@@ -2277,7 +2277,7 @@ function AvatarControl({ kid, onSaved }: { kid: User; onSaved: () => void }) {
       />
       </div>
       <div className="kid-settings-title">Time delivery</div>
-      <DeliveryOverrides kid={kid} onSaved={onSaved} />
+      <DeliveryOverrides kid={kid} household={household} onSaved={onSaved} />
       <div className="kid-settings-title">Chore summary push</div>
       <div className="kid-settings-row">
       <label className="muted" style={{ fontSize: 13 }} title={featureTip("chore_digest")}>

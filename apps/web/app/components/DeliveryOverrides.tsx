@@ -1,27 +1,41 @@
 import { useState } from "react";
-import { errorMessage, type User } from "@paydirt/shared";
+import { changedWindows, DELIVERY_DAYS, deliveryDayDescription, errorMessage, type Household, type User } from "@paydirt/shared";
 import { client } from "../lib/client";
 import { DeliverySchedule } from "./DeliverySchedule";
-export function DeliveryOverrides({ kid, onSaved }: { kid: User; onSaved: () => void }) {
-  const [weekday, setWeekday] = useState(kid.grant_weekday_window ?? "");
-  const [weekend, setWeekend] = useState(kid.grant_weekend_window ?? "");
-  const [days, setDays] = useState(kid.grant_day_windows ?? "");
+export function DeliveryOverrides({ kid, household, onSaved }: { kid: User; household: Household | null; onSaved: () => void }) {
+  const stored = () => ({ grant_weekday_window: kid.grant_weekday_window ?? "", grant_weekend_window: kid.grant_weekend_window ?? "", grant_day_windows: kid.grant_day_windows ?? "" });
+  // `before` is what the editor opened with; null means the read-only view.
+  const [before, setBefore] = useState<ReturnType<typeof stored> | null>(null);
+  const [draft, setDraft] = useState(stored);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const edit = () => { setBefore(stored()); setDraft(stored()); setMessage(""); };
+  const lines = [1, 2, 3, 4, 5, 6, 0].map((day) => `${DELIVERY_DAYS[day]}: ${deliveryDayDescription(day, stored(), household ?? {})}`);
+  async function save() {
+    setBusy(true);
+    setMessage("");
+    try {
+      const changes = changedWindows(before!, draft);
+      if (Object.keys(changes).length) await client.pb.collection("users").update(kid.id, changes);
+      onSaved();
+      setBefore(null);
+      setMessage("Delivery windows saved.");
+    } catch (e) { setMessage(errorMessage(e)); }
+    finally { setBusy(false); }
+  }
   return <details><summary>Time delivery overrides</summary>
-    <div className="edit-header">
-    <strong>Editing {kid.display_name}'s delivery windows</strong>
-    <button disabled={busy} onClick={async () => {
-      setBusy(true);
-      try {
-        await client.pb.collection("users").update(kid.id, { grant_weekday_window: weekday.trim(), grant_weekend_window: weekend.trim(), grant_day_windows: days });
-        onSaved(); setMessage("Delivery windows saved.");
-      } catch (e) { setMessage(errorMessage(e)); }
-      finally { setBusy(false); }
-    }}>Save delivery windows</button>
-    <button disabled={busy} onClick={() => { setWeekday(kid.grant_weekday_window ?? ""); setWeekend(kid.grant_weekend_window ?? ""); setDays(kid.grant_day_windows ?? ""); setMessage(""); }}>Cancel</button>
-    </div>
-    <DeliverySchedule kid value={{ grant_weekday_window: weekday, grant_weekend_window: weekend, grant_day_windows: days }} onChange={(schedule) => { setWeekday(schedule.grant_weekday_window); setWeekend(schedule.grant_weekend_window); setDays(schedule.grant_day_windows); }} />
-    <p role="status">{message}</p>
+    {!before ? <>
+      <ul>{lines.map((line) => <li key={line}>{line}</li>)}</ul>
+      <p role="status">{message}</p>
+      <button type="button" onClick={edit}>Edit delivery windows</button>
+    </> : <>
+      <div className="edit-header">
+        <strong>Editing {kid.display_name}'s delivery windows</strong>
+        <button disabled={busy} onClick={save}>Save delivery windows</button>
+        <button disabled={busy} onClick={() => { setBefore(null); setMessage(""); }}>Cancel</button>
+      </div>
+      <p role="status">{message}</p>
+      <DeliverySchedule kid household={household ?? undefined} value={draft} onChange={setDraft} />
+    </>}
   </details>;
 }

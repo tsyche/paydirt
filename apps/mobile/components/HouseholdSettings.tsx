@@ -11,7 +11,7 @@ import {
   Text,
   } from "react-native-paper";
 import { TextInput } from "./TextInput";
-import type { Household } from "@paydirt/shared";
+import { sortSchedule, type Household } from "@paydirt/shared";
 import { CURRENCY_PRESETS, DEFAULT_CURRENCY_NAME, currencyDisplayName, screenRate, errorMessage, featureTip, kudosDefaultBucks } from "@paydirt/shared";
 import { client } from "../lib/client";
 
@@ -106,9 +106,11 @@ export function HouseholdSettings({
         currency_name: form.currency_name.trim(),
         bank_threshold: num(form.bank_threshold),
         kudos_default_bucks: Math.max(1, num(form.kudos_default_bucks)),
-        grant_weekday_window: form.grant_weekday_window.trim(),
-        grant_day_windows: form.grant_day_windows,
-        grant_weekend_window: form.grant_weekend_window.trim(),
+        ...sortSchedule({
+          grant_weekday_window: form.grant_weekday_window.trim(),
+          grant_day_windows: form.grant_day_windows,
+          grant_weekend_window: form.grant_weekend_window.trim(),
+        }),
         grant_timezone: form.grant_timezone.trim(),
         grant_expiry_days: num(form.grant_expiry_days),
         expiry_days: num(form.expiry_days),

@@ -5,7 +5,7 @@ import { DeliverySchedule } from "./DeliverySchedule";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Household } from "@paydirt/shared";
-import { CURRENCY_PRESETS, DEFAULT_CURRENCY_NAME, currencyDisplayName, featureTip, kudosDefaultBucks, screenRate } from "@paydirt/shared";
+import { CURRENCY_PRESETS, DEFAULT_CURRENCY_NAME, currencyDisplayName, featureTip, kudosDefaultBucks, screenRate, sortSchedule } from "@paydirt/shared";
 import { client } from "../lib/client";
 
 function Tip({ k }: { k: string }) {
@@ -115,7 +115,7 @@ export function HouseholdSettings({
     setError("");
     try {
       await client.updateHousehold(household.id, {
-        ...form,
+        ...sortSchedule(form),
         currency_name: form.currency_name.trim(),
       });
       setOpen(false);

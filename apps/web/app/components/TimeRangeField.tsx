@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { formatTimeRange, parseTimeRange, timeRangeError } from "@paydirt/shared";
+import { formatTimeRange, parseTimeRange, timeRangeError, sortWindows } from "@paydirt/shared";
 
 /**
  * Start/end time pickers (native clock UI) that read and write "HH:MM-HH:MM".
@@ -59,8 +59,10 @@ function SingleTimeRangeField({
 }
 
 export function TimeRangeField({ value, onChange, ...props }: { label: string; value: string; onChange: (value: string) => void; allowAll?: boolean }) {
-  const [rows, setRows] = useState(value ? value.split(",") : []);
-  useEffect(() => { setRows(value ? value.split(",") : []); }, [value]);
+  // Time order on load and outside changes only, so a row being edited never jumps.
+  const ordered = () => value ? sortWindows(value).split(",") : [];
+  const [rows, setRows] = useState(ordered);
+  useEffect(() => { setRows((current) => current.join(",") === value ? current : ordered()); }, [value]);
   function update(next: string[]) {
     setRows(next);
     onChange(next.join(","));

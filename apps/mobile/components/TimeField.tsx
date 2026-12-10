@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { Button, Text } from "react-native-paper";
 import { TextInput } from "./TextInput";
-import { formatTime12, formatTimeRange, isTime, parseTimeRange, timeRangeError } from "@paydirt/shared";
+import { formatTime12, formatTimeRange, isTime, parseTimeRange, timeRangeError, sortWindows } from "@paydirt/shared";
 
 function toDate(value: string): Date {
   const d = new Date();
@@ -110,8 +110,10 @@ function SingleTimeRangeField({
 }
 
 export function TimeRangeField({ value, onChange, ...props }: { label: string; value: string; onChange: (value: string) => void; allowAll?: boolean }) {
-  const [rows, setRows] = useState(value ? value.split(",") : []);
-  useEffect(() => { setRows(value ? value.split(",") : []); }, [value]);
+  // Time order on load and outside changes only, so a row being edited never jumps.
+  const ordered = () => value ? sortWindows(value).split(",") : [];
+  const [rows, setRows] = useState(ordered);
+  useEffect(() => { setRows((current) => current.join(",") === value ? current : ordered()); }, [value]);
   function update(next: string[]) {
     setRows(next);
     onChange(next.join(","));

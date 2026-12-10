@@ -17,7 +17,7 @@ describe("mobile approval layout", () => {
     expect(source).toContain('mode="outlined" icon="plus"');
     expect(source).toContain("index === rows.length - 1");
     expect(source).toContain("rows.slice(0, -1)");
-    expect(source).toContain('value ? value.split(",") : []');
+    expect(source).toContain('value ? sortWindows(value).split(",") : []');
   });
   it("places spend requests before manual, queued, and historical grants", () => {
     const source = readFileSync(new URL("../screens/ParentHome.tsx", import.meta.url), "utf8");

@@ -81,4 +81,4 @@ function validate(record) {
   const zone = record.getString("grant_timezone");
   if (zone) { try { new Timezone(zone); } catch (_) { throw new BadRequestError("Choose a valid timezone, such as America/Los_Angeles."); } }
 }
-module.exports = { windowState, todayWindow, validate };
+module.exports = { windowFor, windowState, todayWindow, validate };

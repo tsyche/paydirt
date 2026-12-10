@@ -467,7 +467,7 @@ export function KidDetail({
         {kid && (
           <Card style={styles.card}>
             <Card.Content style={{ gap: 8 }}>
-              <DeliveryOverrides key={`delivery-${kid.id}`} kid={kid} onSaved={reload} />
+              <DeliveryOverrides key={`delivery-${kid.id}`} kid={kid} household={household} onSaved={reload} />
             </Card.Content>
           </Card>
         )}
