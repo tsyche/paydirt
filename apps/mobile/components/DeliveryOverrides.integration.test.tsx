@@ -125,7 +125,7 @@ describe("Native delivery window editor (isolated PocketBase)", () => {
     await act(async () => {
       screen = create(createElement(DeliveryOverrides, { kid, household: null, onSaved: async () => {} }));
     });
-    await press(screen, "Edit delivery windows");
+    await press(screen, "Edit delivery hours");
     return screen;
   }
   const text = (node: { children: unknown[] }): string =>
@@ -149,7 +149,7 @@ describe("Native delivery window editor (isolated PocketBase)", () => {
     const ends = screen.root.findAll((node) => node.type === "button" && String(node.props.accessibilityLabel).startsWith("Until:"));
     picks.push("20:30");
     await act(async () => { ends[1]!.props.onPress(); });
-    await press(screen, "Save delivery windows");
+    await press(screen, "Save delivery hours");
     expect((await stored()).grant_weekday_window).toBe("05:30-08:50,16:30-20:30");
     await act(async () => screen.unmount());
 
@@ -166,7 +166,7 @@ describe("Native delivery window editor (isolated PocketBase)", () => {
       screen = create(createElement(DeliveryOverrides, { kid, household: null, onSaved: async () => {} }));
     });
     expect(text(screen.root)).toContain("Monday: 5:30 AM – 8:50 AM, 4:30 PM – 8:30 PM · own weekday hours");
-    expect(button(screen, "Save delivery windows")).toBeUndefined();
+    expect(button(screen, "Save delivery hours")).toBeUndefined();
     await act(async () => screen.unmount());
   });
 
@@ -177,7 +177,7 @@ describe("Native delivery window editor (isolated PocketBase)", () => {
     const from = screen.root.findAll((node) => node.type === "button" && String(node.props.accessibilityLabel).startsWith("From:"));
     picks.push("16:30");
     await act(async () => { from[1]!.props.onPress(); });
-    await press(screen, "Save delivery windows");
+    await press(screen, "Save delivery hours");
     expect((await stored()).grant_weekday_window).toBe("05:30-08:50");
     const page = text(screen.root);
     expect(page).toContain("Choose a start and end");
@@ -185,11 +185,36 @@ describe("Native delivery window editor (isolated PocketBase)", () => {
     await act(async () => screen.unmount());
   });
 
+  it("asks before discarding unsaved hours, and not when nothing changed", async () => {
+    await reset("05:30-08:50");
+    const { Alert } = await import("react-native");
+    const alert = vi.mocked(Alert.alert);
+    alert.mockClear();
+    const screen = await openEditor();
+    await press(screen, "Cancel");
+    expect(alert).not.toHaveBeenCalled();
+    expect(button(screen, "Save delivery hours")).toBeUndefined();
+
+    await press(screen, "Edit delivery hours");
+    await press(screen, "Add window");
+    const from = screen.root.findAll((node) => node.type === "button" && String(node.props.accessibilityLabel).startsWith("From:"));
+    picks.push("16:30"); // a blank row is nothing to lose; a picked time is
+    await act(async () => { from[1]!.props.onPress(); });
+    await press(screen, "Cancel");
+    const [keep, discard] = alert.mock.calls.at(-1)![2]!;
+    expect(keep!.text).toBe("Keep editing");
+    expect(button(screen, "Save delivery hours")).toBeDefined(); // still open
+    await act(async () => discard!.onPress!());
+    expect(button(screen, "Save delivery hours")).toBeUndefined();
+    expect((await stored()).grant_weekday_window).toBe("05:30-08:50");
+    await act(async () => screen.unmount());
+  });
+
   it("does not overwrite newer hours when saving a screen that was left open", async () => {
     await reset("05:30-08:50");
     const stale = await openEditor();
     await reset("05:30-08:50,16:30-20:30"); // saved from another device meanwhile
-    await press(stale, "Save delivery windows");
+    await press(stale, "Save delivery hours");
     expect((await stored()).grant_weekday_window).toBe("05:30-08:50,16:30-20:30");
     await act(async () => stale.unmount());
   });

@@ -5,9 +5,11 @@
 ## [Unreleased]
 
 ### Changed
+- Kid settings (web and mobile) are rows showing their current value, edited one at a time with a Save named for what it saves; leaving with unsaved changes asks first. Mobile editors are full screen; calm and simplified switches save on tap.
 - Kid delivery windows (web and mobile) open read-only, one line per day, with an Edit button. Editing shows weekdays and weekends first; single days sit under "Advanced" and lock the two basics while any are set (household settings use the same layout).
 
 ### Fixed
+- Web: sticky edit headers stay below the app bar and tabs, so Save and Cancel are no longer covered after scrolling.
 - Saving delivery windows now writes only what you changed, so a screen left open can no longer restore old hours, and a failed save shows its reason next to the Save button.
 - Delivery windows are listed in time order on web and mobile (editors, day summaries, kid's allowed line), and saved that way.
 - Delivery windows (web and mobile): each day now says where its hours come from (this day only, own weekday/weekend hours, or household, with the actual times). A kid's own override was labelled "default", so it looked inherited and "Use default hours" appeared to do nothing.

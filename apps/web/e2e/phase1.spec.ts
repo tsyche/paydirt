@@ -376,10 +376,10 @@ test("kid card order: chores, goals, earnings, then settings; twisty works; ledg
   await chores.locator(".twisty").click();
   await expect(chores).toHaveAttribute("aria-expanded", "true");
 
-  // Settings: modes sit together; Family Link is collapsed behind a twisty.
+  // Settings: modes sit together; Family Link IDs only show while editing that section.
   await card.getByRole("button", { name: /Edit avatar & settings/ }).click();
   await expect(card.getByLabel("Family Link child ID")).toHaveCount(0);
-  await card.locator(".goal-section-toggle", { hasText: "Family Link" }).locator(".twisty").click();
+  await card.getByRole("button", { name: "Edit Family Link" }).click();
   await expect(card.getByLabel("Family Link child ID")).toBeVisible();
 
   // "More in ledger" opens the Ledger tab on this kid; the dropdown offers All kids.
@@ -541,6 +541,7 @@ test("clicking a kid's picture uploads a new photo; no separate Photo field in s
     const card = page.locator(".card").filter({ hasText: "Kid 1" }).first();
     await card.getByRole("button", { name: /Edit avatar & settings/ }).click();
     await expect(card.getByText("Photo", { exact: true })).toHaveCount(0);
+    await card.getByRole("button", { name: "Edit avatar & rate" }).click();
     await expect(card.getByLabel("Emoji")).toBeVisible();
   } finally {
     await api.pb.collection("users").update(kid1.id, { avatar: null });

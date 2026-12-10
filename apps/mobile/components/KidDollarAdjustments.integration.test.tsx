@@ -175,12 +175,15 @@ describe("Native parent controls (isolated PocketBase)", () => {
   it("cancels native avatar/rate edits without saving the draft", async () => {
     const user = await parent.pb.collection("users").getOne<import("@paydirt/shared").User>(target);
     let view!: ReactTestRenderer;
-    await act(async () => { view = create(createElement(KidAppearanceCard, { kid: user, onSaved() {}, onMessage() {} })); });
+    await act(async () => { view = create(createElement(KidAppearanceCard, { kid: user, onSaved() {} })); });
     try {
       const input = () => view.root.findAllByType("input").find((n) => n.props.label === "Goods rate (per $1)")!;
+      await act(async () => button(view, "Edit avatar & rate").props.onPress());
       await act(async () => input().props.onChangeText("999"));
-      expect(button(view, "Cancel")).toBeDefined();
       await act(async () => button(view, "Cancel").props.onPress());
+      const alert = (await import("react-native")).Alert.alert;
+      await act(async () => vi.mocked(alert).mock.calls.at(-1)![2]![1]!.onPress!());
+      await act(async () => button(view, "Edit avatar & rate").props.onPress());
       expect(input().props.value).toBe(String(user.goods_rate));
       expect((await parent.pb.collection("users").getOne(target)).goods_rate).toBe(user.goods_rate);
     } finally { await act(async () => view.unmount()); }

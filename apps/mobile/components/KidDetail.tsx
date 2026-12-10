@@ -22,13 +22,14 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import type { Assignment, Chore, Household, SavingsGoal, User, BonusMode } from "@paydirt/shared";
 import { adjustmentToGrit, type AdjustmentUnit } from "@paydirt/shared";
 import { GoalTargetInput } from "./GoalTargetInput";
-import { GOAL_NAME_MAX, GOAL_DETAILS_MAX, KUDOS_REASON_MAX, avatarUrl, currencyDisplayName, featureTip, errorMessage, kidAccent, kudosDefaultBucks, payLabel, householdDateTime, effectiveGoodsRate, validateAdjustBonus, submitAdjustBonus, partialBonusMessage } from "@paydirt/shared";
+import { GOAL_NAME_MAX, GOAL_DETAILS_MAX, KUDOS_REASON_MAX, avatarUrl, currencyDisplayName, featureTip, errorMessage, kidAccent, kudosDefaultBucks, payLabel, householdDateTime, effectiveGoodsRate, formatTime12, validateAdjustBonus, submitAdjustBonus, partialBonusMessage } from "@paydirt/shared";
 import { client } from "../lib/client";
 import { isNetworkError } from "../lib/reachability";
 import { useReachability } from "../lib/useReachability";
 import { ClaimHero } from "./ClaimHero";
 import { DeliveryOverrides } from "./DeliveryOverrides";
 import { ChunkyButton } from "./ChunkyButton";
+import { SettingsSection } from "./SettingsSection";
 import { KidAppearanceCard } from "./KidAppearanceCard";
 import { changeAvatar } from "../lib/uploadAvatar";
 import { OfflineBanner } from "./OfflineBanner";
@@ -396,20 +397,11 @@ export function KidDetail({
         {settingsOpen && <>
 
         {kid && (
-          <KidAppearanceCard key={`${kid.id}-${kid.avatar ?? ""}`} kid={kid} onSaved={() => void reload()} onMessage={setSnack} />
+          <KidAppearanceCard key={`${kid.id}-${kid.avatar ?? ""}`} kid={kid} onSaved={() => void reload()} />
         )}
 
         {kid && (
-          <DigestCard
-            key={`digest-${kid.id}`}
-            kid={kid}
-            onTip={() => setTipKey("chore_digest")}
-            onSaved={() => {
-              setSnack("Chore summary times saved");
-              void reload();
-            }}
-            onError={(e) => setSnack(e)}
-          />
+          <DigestCard key={`digest-${kid.id}`} kid={kid} onSaved={() => void reload()} />
         )}
 
         {kid && (
@@ -421,7 +413,7 @@ export function KidDetail({
                   <IconButton icon="information-outline" size={16} onPress={() => setTipKey("calm_mode")} style={{ margin: 0 }} />
                 </View>
                 <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-                  Quieter home screen: no badge shelf, confetti, or count-up.
+                  Quieter home screen: no badge shelf, confetti, or count-up. Saved as soon as you tap.
                 </Text>
               </View>
               <Switch
@@ -447,7 +439,7 @@ export function KidDetail({
                   <IconButton icon="information-outline" size={16} onPress={() => setTipKey("simplified_mode")} style={{ margin: 0 }} />
                 </View>
                 <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-                  Bigger buttons and icons, minimal reading.
+                  Bigger buttons and icons, minimal reading. Saved as soon as you tap.
                 </Text>
               </View>
               <Switch
@@ -465,24 +457,11 @@ export function KidDetail({
         )}
 
         {kid && (
-          <Card style={styles.card}>
-            <Card.Content style={{ gap: 8 }}>
-              <DeliveryOverrides key={`delivery-${kid.id}`} kid={kid} household={household} onSaved={reload} />
-            </Card.Content>
-          </Card>
+          <DeliveryOverrides key={`delivery-${kid.id}`} kid={kid} household={household} onSaved={reload} />
         )}
 
         {kid && (
-          <FamilyLinkCard
-            key={kid.id}
-            kid={kid}
-            onTip={() => setTipKey("fl_ids")}
-            onSaved={() => {
-              setSnack("Family Link IDs saved");
-              void reload();
-            }}
-            onError={(e) => setSnack(e)}
-          />
+          <FamilyLinkCard key={kid.id} kid={kid} onSaved={() => void reload()} />
         )}
         </>}
       </ScrollView>
@@ -638,127 +617,57 @@ export function KidDetail({
 }
 
 /** Per-kid daily "chores today" summary push times (weekday / weekend, HH:MM; blank = off). */
-function DigestCard({
-  kid,
-  onTip,
-  onSaved,
-  onError,
-}: {
-  kid: User;
-  onTip: () => void;
-  onSaved: () => void;
-  onError: (e: string) => void;
-}) {
-  const [weekday, setWeekday] = useState(kid.digest_weekday ?? "");
-  const [weekend, setWeekend] = useState(kid.digest_weekend ?? "");
-  const [busy, setBusy] = useState(false);
+function DigestCard({ kid, onSaved }: { kid: User; onSaved: () => void }) {
+  const stored = () => ({ digest_weekday: kid.digest_weekday ?? "", digest_weekend: kid.digest_weekend ?? "" });
+  const [before, setBefore] = useState(stored);
+  const [draft, setDraft] = useState(stored);
   const valid = (v: string) => v === "" || /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
-
-  async function save() {
-    if (!valid(weekday) || !valid(weekend)) {
-      onError("Use 24-hour HH:MM, like 14:45 (or leave blank)");
-      return;
-    }
-    setBusy(true);
-    try {
-      await client.pb
-        .collection("users")
-        .update(kid.id, { digest_weekday: weekday, digest_weekend: weekend });
-      onSaved();
-    } catch (e) {
-      onError(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const shown = (v: string) => (v ? formatTime12(v) : "not set");
 
   return (
-    <Card style={styles.card}>
-      <Card.Content>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-          <Text variant="titleSmall">Editing {kid.display_name}'s chore summary</Text>
-          <IconButton icon="information-outline" size={16} onPress={onTip} style={{ margin: 0 }} />
-        </View>
-        <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
-          <Button onPress={() => void save()} disabled={busy}>Save</Button>
-          <Button disabled={busy} onPress={() => { setWeekday(kid.digest_weekday ?? ""); setWeekend(kid.digest_weekend ?? ""); }}>Cancel</Button>
-        </View>
-        <View style={{ gap: 8, marginTop: 4 }}>
-          <TimeField label="Weekdays" value={weekday} onChange={setWeekday} />
-          <TimeField label="Weekends" value={weekend} onChange={setWeekend} />
-        </View>
-
-      </Card.Content>
-    </Card>
+    <SettingsSection
+      kidName={kid.display_name}
+      title="Chore summary"
+      name="chore summary"
+      summary={<Text>{`Weekdays ${shown(stored().digest_weekday)} · Weekends ${shown(stored().digest_weekend)}`}</Text>}
+      dirty={JSON.stringify(before) !== JSON.stringify(draft)}
+      onOpen={() => { setBefore(stored()); setDraft(stored()); }}
+      onSave={async () => {
+        if (!valid(draft.digest_weekday) || !valid(draft.digest_weekend)) throw new Error("Use 24-hour HH:MM, like 14:45 (or leave blank)");
+        await client.pb.collection("users").update(kid.id, draft);
+        onSaved();
+      }}
+    >
+      <Text variant="bodySmall">{featureTip("chore_digest")}</Text>
+      <TimeField label="Weekdays" value={draft.digest_weekday} onChange={(v) => setDraft((d) => ({ ...d, digest_weekday: v }))} />
+      <TimeField label="Weekends" value={draft.digest_weekend} onChange={(v) => setDraft((d) => ({ ...d, digest_weekend: v }))} />
+    </SettingsSection>
   );
 }
 
 /** Per-kid Family Link target for automatic screen-time grants. */
-function FamilyLinkCard({
-  kid,
-  onTip,
-  onSaved,
-  onError,
-}: {
-  kid: User;
-  onTip: () => void;
-  onSaved: () => void;
-  onError: (e: string) => void;
-}) {
-  const [childId, setChildId] = useState(kid.fl_child_id ?? "");
-  const [deviceId, setDeviceId] = useState(kid.fl_device_id ?? "");
-  const [open, setOpen] = useState(false); // collapsed so the IDs aren't edited by accident
-  const [busy, setBusy] = useState(false);
-
-  async function save() {
-    setBusy(true);
-    try {
-      await client.pb
-        .collection("users")
-        .update(kid.id, { fl_child_id: childId.trim(), fl_device_id: deviceId.trim() });
-      onSaved();
-    } catch (e) {
-      onError(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  }
+function FamilyLinkCard({ kid, onSaved }: { kid: User; onSaved: () => void }) {
+  const stored = () => ({ fl_child_id: kid.fl_child_id ?? "", fl_device_id: kid.fl_device_id ?? "" });
+  const [before, setBefore] = useState(stored);
+  const [draft, setDraft] = useState(stored);
 
   return (
-    <Card style={styles.card}>
-      <Card.Content>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-          <Text variant="titleSmall" style={styles.flex}>Family Link</Text>
-          <IconButton icon="information-outline" size={16} onPress={onTip} style={{ margin: 0 }} />
-          <IconButton
-            icon={open ? "chevron-up" : "chevron-down"}
-            size={20}
-            accessibilityLabel={open ? "Collapse Family Link" : "Expand Family Link"}
-            onPress={() => setOpen((v) => !v)}
-            style={{ margin: 0 }}
-          />
-        </View>
-        {open && (
-          <>
-            <Text variant="titleSmall">Editing {kid.display_name}'s Family Link settings</Text>
-            <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
-              <Button onPress={() => void save()} disabled={busy}>Save</Button>
-              <Button disabled={busy} onPress={() => { setChildId(kid.fl_child_id ?? ""); setDeviceId(kid.fl_device_id ?? ""); setOpen(false); }}>Cancel</Button>
-            </View>
-            <TextInput dense label="Child ID" value={childId} onChangeText={setChildId} autoCapitalize="none" />
-            <TextInput
-              dense
-              label="Device ID"
-              value={deviceId}
-              onChangeText={setDeviceId}
-              autoCapitalize="none"
-              style={{ marginTop: 8 }}
-            />
-
-          </>
-        )}
-      </Card.Content>
-    </Card>
+    <SettingsSection
+      kidName={kid.display_name}
+      title="Family Link"
+      name="Family Link"
+      summary={<Text>{stored().fl_child_id && stored().fl_device_id ? "Connected" : "Not set"}</Text>}
+      dirty={JSON.stringify(before) !== JSON.stringify(draft)}
+      onOpen={() => { setBefore(stored()); setDraft(stored()); }}
+      onSave={async () => {
+        await client.pb.collection("users").update(kid.id, { fl_child_id: draft.fl_child_id.trim(), fl_device_id: draft.fl_device_id.trim() });
+        onSaved();
+      }}
+    >
+      <Text variant="bodySmall">{featureTip("fl_ids")}</Text>
+      <TextInput dense label="Child ID" value={draft.fl_child_id} onChangeText={(v) => setDraft((d) => ({ ...d, fl_child_id: v }))} autoCapitalize="none" />
+      <TextInput dense label="Device ID" value={draft.fl_device_id} onChangeText={(v) => setDraft((d) => ({ ...d, fl_device_id: v }))} autoCapitalize="none" />
+    </SettingsSection>
   );
 }
 

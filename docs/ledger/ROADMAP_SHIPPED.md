@@ -4,6 +4,7 @@
 
 ## Shipped index
 
+- [x] 2026-12-10 — Kid settings edited one section at a time, with discard warning and sticky-header fix (local implementation)
 - [x] 2026-12-02 — Sibling stats household setting and hidden-value query fix (local implementation)
 - [x] 2026-12-02 — Fixed stale user saves overwriting cached Grit balances; owner deployed and repaired production
 - [x] 2026-11-29 — Parent dashboard stale-data indicator (local implementation)
@@ -104,6 +105,18 @@
 - [x] 2026-06-28 — ntfy onboarding flow
 - [x] 2026-06-10 — MVP, Phase 1, and Phase 1.5 (migrated 2026-10-21)
 
+
+## Kid settings one-editor redesign (2026-12-10)
+
+Local implementation; not yet deployed. Device acceptance remains under
+*Edit-panel native acceptance* in the [roadmap](../../ROADMAP.md#known-issues).
+
+- Kid settings on web and mobile show current values and open one editor at a
+  time, with a named Save and a warning before unsaved changes are discarded.
+- Web sticky edit headers now sit below the app bar and tabs (was a known issue);
+  Playwright hit-tests Save after scrolling and checks the editor stacks.
+- Verification: `just test-all`, web screenshots at 1280 and 390 px, and the
+  delivery-hours editor on the emulator against a local backend.
 
 ## Saved-time selection, reactions, and icon refresh (2026-11-09)
 

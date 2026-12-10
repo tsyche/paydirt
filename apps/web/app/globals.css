@@ -1250,3 +1250,7 @@ button.danger-filled:disabled { box-shadow: none; }
 .resubmission-message p { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .child-reply { border-left-color: var(--md-primary); }
 .archive-notice { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 100; display: flex; align-items: center; gap: 12px; padding: 12px 16px; border-radius: 12px; max-width: calc(100vw - 32px); background: var(--md-on-surface); color: var(--md-surface); box-shadow: var(--md-elevation-3); }
+/* Kid settings: one row per section, each saved on its own. */
+.kid-section { border: 1px solid var(--md-outline-variant); border-radius: 10px; padding: 10px 12px; margin-top: 8px; }
+.kid-section ul { margin: 4px 0 0; padding-left: 18px; }
+.settings-row-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }

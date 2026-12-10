@@ -48,11 +48,13 @@ test("cancelled household edits reopen with saved values", async ({ page }) => {
 test("cancelled kid edits reopen with saved values", async ({ page }) => {
   await page.getByRole("tab", { name: /Kids/ }).click();
   await page.getByRole("button", { name: /Edit avatar & settings/ }).first().click();
+  await page.getByRole("button", { name: "Edit avatar & rate" }).click();
   const emoji = page.getByRole("textbox", { name: "Emoji", exact: true });
   const saved = await emoji.inputValue();
   await emoji.fill("🐉");
-  await page.locator(".kid-settings").getByRole("button", { name: "Cancel", exact: true }).first().click();
-  await page.getByRole("button", { name: /Edit avatar & settings/ }).first().click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.locator(".kid-settings").getByRole("button", { name: "Cancel", exact: true }).click();
+  await page.getByRole("button", { name: "Edit avatar & rate" }).click();
   await expect(emoji).toHaveValue(saved);
 });
 

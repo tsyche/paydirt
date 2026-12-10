@@ -28,7 +28,7 @@ import type {
   SpendRequest,
   User,
 } from "@paydirt/shared";
-import { kidsAtLimit, knownChoreNames, GOAL_NAME_MAX, GOAL_DETAILS_MAX, parseAssignDraft, serializeAssignDraft, AVATAR_COLORS, REACTIONS, undoApprovalPrompt, avatarUrl, currencyDisplayName, effectiveGoodsRate, kidAccent, kudosDefaultBucks, KUDOS_REASON_MAX, parseGoodsRateOverride, featureTip, bankedTimeLabel, errorMessage, limitLabel, limitUnit, payLabel, approveTimePrompt, summarizeMonthActivity, waitingActionCount, payMode, validatePay, MINUTES_STEP, MAX_REWARD_MINUTES, validateAdjustBonus, submitAdjustBonus, partialBonusMessage, filterChoresByName } from "@paydirt/shared";
+import { kidsAtLimit, knownChoreNames, GOAL_NAME_MAX, GOAL_DETAILS_MAX, parseAssignDraft, serializeAssignDraft, AVATAR_COLORS, REACTIONS, undoApprovalPrompt, avatarUrl, currencyDisplayName, effectiveGoodsRate, kidAccent, kudosDefaultBucks, KUDOS_REASON_MAX, bankedTimeLabel, errorMessage, limitLabel, limitUnit, payLabel, approveTimePrompt, summarizeMonthActivity, waitingActionCount, payMode, validatePay, MINUTES_STEP, MAX_REWARD_MINUTES, validateAdjustBonus, submitAdjustBonus, partialBonusMessage, filterChoresByName } from "@paydirt/shared";
 import { adjustmentToGrit, goalTargetToGrit, type AdjustmentUnit, type BonusMode } from "@paydirt/shared";
 import { client } from "../lib/client";
 import { HouseholdSettings } from "./HouseholdSettings";
@@ -38,7 +38,8 @@ import { PartialCredit } from "./PartialCredit";
 import { ConversationButton } from "./ChoreConversation";
 import { PastScreenGrants } from "./PastScreenGrants";
 import { useHistoryFeed } from "../lib/useHistoryFeed";
-import { DeliveryOverrides } from "./DeliveryOverrides";
+import { KidSettings } from "./KidSettings";
+import { leaveSettingsEditor, useStickyTop } from "./SettingsSection";
 import { AppearanceControls } from "./AppearanceControls";
 import { GritChip } from "./GritChip";
 import { OverviewModalButton } from "./OverviewView";
@@ -281,7 +282,7 @@ export function Dashboard({
               role="tab"
               aria-selected={tab === t.key}
               className={`tab${tab === t.key ? " tab-active" : ""}`}
-              onClick={() => setTab(t.key)}
+              onClick={() => { if (leaveSettingsEditor()) setTab(t.key); }}
             >
               {t.label}
               {t.key === "approvals" && waitingCount > 0 && (
@@ -349,12 +350,13 @@ export function Dashboard({
               kid={kid}
               currencyName={currencyName}
               onMore={() => {
+                if (!leaveSettingsEditor()) return;
                 setLedgerKid(kid.id);
                 setTab("ledger");
               }}
             />
             <div className="inline kid-toolbar">
-              <AvatarControl kid={kid} household={household} onSaved={reload} />
+              <KidSettings kid={kid} household={household} colors={AVATAR_COLORS} onSaved={reload} />
               <LedgerToggle kidId={kid.id} kidName={kid.display_name} />
             </div>
           </div>
@@ -2155,8 +2157,9 @@ function EditHeader({
   onSave: () => void;
   onCancel: () => void;
 }) {
+  const stickyTop = useStickyTop();
   return (
-    <div className="edit-header">
+    <div className="edit-header" style={{ top: stickyTop }}>
       <div className="edit-header-bar">
         <strong>{title}</strong>
         <span className="edit-header-actions">
@@ -2165,184 +2168,6 @@ function EditHeader({
         </span>
       </div>
       {error && <p className="error" style={{ margin: "6px 0 0" }}>{error}</p>}
-    </div>
-  );
-}
-
-function AvatarControl({ kid, household, onSaved }: { kid: User; household: Household | null; onSaved: () => void }) {
-  const [open, setOpen] = useState(false);
-  const [avatar, setAvatar] = useState(kid.avatar_emoji ?? "");
-  const [color, setColor] = useState(kidAccent(kid.color, AVATAR_COLORS[0]));
-  const [goodsRateOverride, setGoodsRateOverride] = useState(String(kid.goods_rate ?? ""));
-  const [calmMode, setCalmMode] = useState(!!kid.calm_mode);
-  const [simplified, setSimplified] = useState(!!kid.simplified_mode);
-  const [flChildId, setFlChildId] = useState(kid.fl_child_id ?? "");
-  const [flDeviceId, setFlDeviceId] = useState(kid.fl_device_id ?? "");
-  const [digestWeekday, setDigestWeekday] = useState(kid.digest_weekday ?? "");
-  const [digestWeekend, setDigestWeekend] = useState(kid.digest_weekend ?? "");
-  const [flOpen, setFlOpen] = useState(false);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  function openEditor() {
-    setAvatar(kid.avatar_emoji ?? "");
-    setColor(kidAccent(kid.color, AVATAR_COLORS[0]));
-    setGoodsRateOverride(String(kid.goods_rate ?? ""));
-    setCalmMode(!!kid.calm_mode);
-    setSimplified(!!kid.simplified_mode);
-    setFlChildId(kid.fl_child_id ?? "");
-    setFlDeviceId(kid.fl_device_id ?? "");
-    setDigestWeekday(kid.digest_weekday ?? "");
-    setDigestWeekend(kid.digest_weekend ?? "");
-    setError("");
-    setOpen(true);
-  }
-
-  async function save() {
-    setBusy(true);
-    setError("");
-    try {
-      await client.pb.collection("users").update(kid.id, {
-        avatar_emoji: avatar.trim(),
-        color,
-        goods_rate: parseGoodsRateOverride(goodsRateOverride),
-        calm_mode: calmMode,
-        simplified_mode: simplified,
-        fl_child_id: flChildId.trim(),
-        fl_device_id: flDeviceId.trim(),
-        digest_weekday: digestWeekday,
-        digest_weekend: digestWeekend,
-      });
-      setOpen(false);
-      onSaved();
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (!open) {
-    return (
-      <button className="sm" style={{ fontSize: 13 }} onClick={openEditor}>
-        ⚙️ Edit avatar & settings
-      </button>
-    );
-  }
-
-  return (
-    <div className="panel-full kid-settings">
-      <EditHeader
-        title={`Editing ${kid.display_name}'s settings`}
-        busy={busy}
-        error={error}
-        onSave={() => void save()}
-        onCancel={() => setOpen(false)}
-      />
-      <div className="kid-settings-title">Avatar & rates</div>
-      <div className="kid-settings-row">
-      <input
-        placeholder="Emoji (e.g. 🦊)"
-        aria-label="Emoji"
-        value={avatar}
-        onChange={(e) => setAvatar(e.target.value)}
-        style={{ width: 190 }}
-        title="Click the picture at the top of the card to use a photo instead"
-      />
-      <div className="inline" style={{ gap: 4 }}>
-        {AVATAR_COLORS.map((c) => (
-          <button
-            key={c}
-            title={c}
-            onClick={() => setColor(c)}
-            style={{
-              width: 24,
-              height: 24,
-              borderRadius: "50%",
-              backgroundColor: c,
-              border: color === c ? "3px solid var(--md-on-surface)" : "2px solid transparent",
-              padding: 0,
-              boxShadow: color === c ? "0 0 0 2px var(--md-surface)" : "none",
-            }}
-          />
-        ))}
-      </div>
-      <input
-        type="number"
-        placeholder="Goods rate (per $1)"
-        value={goodsRateOverride}
-        onChange={(e) => setGoodsRateOverride(e.target.value)}
-        style={{ width: 150 }}
-        min={0}
-      />
-      </div>
-      <div className="kid-settings-title">Time delivery</div>
-      <DeliveryOverrides kid={kid} household={household} onSaved={onSaved} />
-      <div className="kid-settings-title">Chore summary push</div>
-      <div className="kid-settings-row">
-      <label className="muted" style={{ fontSize: 13 }} title={featureTip("chore_digest")}>
-        weekdays{" "}
-        <input
-          type="time"
-          aria-label="Chore summary weekday time"
-          value={digestWeekday}
-          onChange={(e) => setDigestWeekday(e.target.value)}
-        />{" "}
-        weekends{" "}
-        <input
-          type="time"
-          aria-label="Chore summary weekend time"
-          value={digestWeekend}
-          onChange={(e) => setDigestWeekend(e.target.value)}
-        />
-      </label>
-      </div>
-      <div className="kid-settings-title">Modes</div>
-      <div className="kid-settings-row">
-      <label
-        style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 13, cursor: "pointer" }}
-        title="Quieter kid home: no badge shelf, confetti, or count-up"
-      >
-        <input type="checkbox" checked={calmMode} onChange={(e) => setCalmMode(e.target.checked)} />
-        Calm mode
-      </label>
-      <label
-        style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 13, cursor: "pointer" }}
-        title={featureTip("simplified_mode")}
-      >
-        <input type="checkbox" checked={simplified} onChange={(e) => setSimplified(e.target.checked)} />
-        Simplified mode
-      </label>
-      </div>
-      <button
-        type="button"
-        className="goal-section-toggle"
-        aria-expanded={flOpen}
-        onClick={() => setFlOpen((v) => !v)}
-      >
-        <span className="twisty" aria-hidden="true">{flOpen ? "▾" : "▸"}</span>
-        Family Link
-      </button>
-      {flOpen && (
-        <div className="kid-settings-row">
-      <input
-        placeholder="Family Link child ID"
-        aria-label="Family Link child ID"
-        title={featureTip("fl_ids")}
-        value={flChildId}
-        onChange={(e) => setFlChildId(e.target.value)}
-        style={{ width: 190 }}
-      />
-      <input
-        placeholder="Family Link device ID"
-        aria-label="Family Link device ID"
-        title={featureTip("fl_ids")}
-        value={flDeviceId}
-        onChange={(e) => setFlDeviceId(e.target.value)}
-        style={{ width: 190 }}
-      />
-        </div>
-      )}
     </div>
   );
 }
