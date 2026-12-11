@@ -13,11 +13,21 @@ export interface BadgeStats {
   balance: number;
 }
 
+export interface EarnedBadge {
+  badge: string;
+  earned_at: string;
+  reward: number;
+  currency: string;
+}
+
 export interface Badge {
   id: string;
   icon: string;
   label: string;
   earned: boolean;
+  description: string;
+  earnedAt?: string;
+  reward?: string;
   /** Progress toward the next tier, e.g. "3/10" — null when earned or no cap. */
   progress: string | null;
 }
@@ -37,6 +47,7 @@ const DEFS: BadgeDef[] = [
   { id: "fifty_chores", icon: "🏆", label: "50 chores", threshold: 50, stat: "approvedCount" },
   { id: "streak_3", icon: "🔥", label: "3-day streak", threshold: 3, stat: "streakDays" },
   { id: "streak_7", icon: "⚡", label: "7-day streak", threshold: 7, stat: "streakDays" },
+  { id: "streak_14", icon: "🌠", label: "14-day streak", threshold: 14, stat: "streakDays" },
   { id: "streak_30", icon: "🚀", label: "30-day streak", threshold: 30, stat: "streakDays" },
   { id: "first_goal", icon: "🎯", label: "First goal", threshold: 1, stat: "goalsAchieved" },
   { id: "three_goals", icon: "🏅", label: "3 goals", threshold: 3, stat: "goalsAchieved" },
@@ -49,15 +60,25 @@ const DEFS: BadgeDef[] = [
  * (current/threshold) so the UI can show how close they are; earned ones
  * drop progress to null.
  */
-export function computeBadges(stats: BadgeStats): Badge[] {
+export function computeBadges(stats: BadgeStats, history: EarnedBadge[] = []): Badge[] {
   return DEFS.map((def) => {
     const value = stats[def.stat];
-    const earned = value >= def.threshold;
+    const record = history.find((row) => row.badge === def.id);
+    const earned = !!record || value >= def.threshold;
+    const requirement = {
+      approvedCount: `Get ${def.threshold} ${def.threshold === 1 ? "chore" : "chores"} approved.`,
+      streakDays: `Earn rewards on ${def.threshold} consecutive days.`,
+      goalsAchieved: `Reach ${def.threshold} savings ${def.threshold === 1 ? "goal" : "goals"}.`,
+      balance: `Build your balance to ${def.threshold}.`,
+    }[def.stat];
     return {
       id: def.id,
       icon: def.icon,
       label: def.label,
       earned,
+      description: requirement,
+      earnedAt: record?.earned_at,
+      reward: record && record.reward > 0 ? `${record.reward} ${record.currency}` : undefined,
       progress: earned ? null : `${value}/${def.threshold}`,
     };
   });

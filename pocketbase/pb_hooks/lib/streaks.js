@@ -37,7 +37,7 @@ function computeStreakFromDays(now, days) {
 
 // Count consecutive days, ending today (server-local), on which the child earned from
 // a chore (Grit earns, held-minute earns, or legacy chore grants).
-function computeStreak(app, childId) {
+function getStreakRange(app, childId) {
   const calendar = require(__hooks + "/lib/calendar.js");
   const child = app.findRecordById("users", childId);
   const household = app.findRecordById("households", child.getString("household"));
@@ -62,7 +62,38 @@ function computeStreak(app, childId) {
   for (const g of grants) {
     days[calendar.day(household, new Date(g.getString("created").replace(" ", "T")))] = true;
   }
-  return computeStreakFromDays(calendar.wall(household, new Date()), days);
+  const end = calendar.wall(household, new Date());
+  const length = computeStreakFromDays(end, days);
+  if (!length) return null;
+  if (!days[localDay(end)]) end.setDate(end.getDate() - 1);
+  const start = new Date(end.getTime());
+  start.setDate(start.getDate() - length + 1);
+  return { firstDay: localDay(start), lastDay: localDay(end), length };
+}
+
+function computeStreak(app, childId) {
+  return getStreakRange(app, childId)?.length || 0;
+}
+
+function recordStreak(app, child, range, bonus, currency) {
+  if (!range) return;
+  app.runInTransaction((tx) => {
+    const [existing] = tx.findRecordsByFilter("streak_history", "child = {:child} && first_day = {:first}", "", 1, 0, { child, first: range.firstDay });
+    if (existing && existing.getInt("days") >= range.length && !bonus) return;
+    const row = existing || new Record(tx.findCollectionByNameOrId("streak_history"));
+    row.set("child", child);
+    row.set("first_day", range.firstDay);
+    if (!existing || row.getInt("days") < range.length) {
+      row.set("last_day", range.lastDay);
+      row.set("days", range.length);
+    }
+    if (bonus) {
+      const rewards = JSON.parse(row.getString("milestones") || "null") || {};
+      rewards[range.length] = { amount: bonus, currency };
+      row.set("milestones", JSON.stringify(rewards));
+    }
+    tx.save(row);
+  });
 }
 
 // Pure: the bonus to grant when a streak refresh crosses a milestone, or
@@ -75,4 +106,4 @@ function getMilestoneBonus(streak, prevStreak, milestones) {
   return milestones[streak] || undefined;
 }
 
-module.exports = { STREAK_MILESTONES, computeStreak, computeStreakFromDays, getMilestoneBonus };
+module.exports = { STREAK_MILESTONES, computeStreak, computeStreakFromDays, getMilestoneBonus, getStreakRange, recordStreak };

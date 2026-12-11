@@ -5,6 +5,7 @@ import { useGrantStatusRefresh } from "../lib/useGrantStatusRefresh";
 
 import { createTrackedRefresh, initialRefreshStatus } from "@paydirt/shared";
 
+import { StreakHistory } from "./StreakHistory";
 import { DeliverNowButton } from "./DeliverNowButton";
 import { timerEvidence } from "@paydirt/shared";
 
@@ -333,6 +334,7 @@ export function Dashboard({
                 )}
               </div>
             </div>
+            <StreakHistory child={kid.id} />
             <EarnedTimeBank childId={kid.id} />
             <div className="inline kid-toolbar">
               <AdjustControl kid={kid} goodsRate={kidRate(kid)} onAdjusted={reload} />

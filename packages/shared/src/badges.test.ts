@@ -38,6 +38,15 @@ describe("computeBadges", () => {
     expect(badges.find((b) => b.id === "half_k")!.progress).toBe("150/500");
   });
 
+  it("keeps a recorded streak badge and its reward after the streak breaks", () => {
+    const earnedAt = "2026-12-11 12:00:00.000Z";
+    const badges = computeBadges(EMPTY, [{ badge: "streak_3", earned_at: earnedAt, reward: 5, currency: "Grit" }]);
+    expect(badges.find((badge) => badge.id === "streak_3")).toMatchObject({
+      earned: true, progress: null, earnedAt, reward: "5 Grit",
+    });
+    expect(badges.find((badge) => badge.id === "streak_7")?.earned).toBe(false);
+  });
+
   it("earnedBadges filters to wins only", () => {
     const earned = earnedBadges({ approvedCount: 3, streakDays: 3, goalsAchieved: 0, balance: 0 });
     expect(earned.map((b) => b.id).sort()).toEqual(["first_chore", "streak_3"]);

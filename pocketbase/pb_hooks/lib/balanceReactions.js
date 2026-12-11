@@ -75,34 +75,39 @@ function runBalanceReactions(app, record) {
 // earn row, and directly for chores paid only in screen time (no earn row).
 function refreshStreak(app, child, household) {
   const { notifyUser } = require(`${__hooks}/lib/ntfy.js`);
-  const { STREAK_MILESTONES, computeStreak, getMilestoneBonus } = require(`${__hooks}/lib/streaks.js`);
+  const { STREAK_MILESTONES, getStreakRange, getMilestoneBonus, recordStreak } = require(`${__hooks}/lib/streaks.js`);
   const currency = household.getString("currency_name") || "Grit";
-  const streak = computeStreak(app, child.id);
-  const prevStreak = child.getFloat("streak_count");
-  if (streak !== prevStreak) {
-    child.set("streak_count", streak);
-    app.save(child);
-  }
-  // Per-household overrides; fall back to hardcoded defaults when 0/unset.
+  const { recordEarned } = require(`${__hooks}/lib/badges.js`);
   const milestones = {};
-  for (const [days, def] of Object.entries(STREAK_MILESTONES)) {
+  for (const [days, fallback] of Object.entries(STREAK_MILESTONES)) {
     const override = household.getFloat(`streak_bonus_${days}`);
-    milestones[days] = override > 0 ? override : def;
+    milestones[days] = override > 0 ? override : fallback;
   }
-  const bonus = getMilestoneBonus(streak, prevStreak, milestones);
+  let streak = 0;
+  let bonus;
+  app.runInTransaction((db) => {
+    const current = db.findRecordById("users", child.id);
+    const range = getStreakRange(db, child.id);
+    streak = range?.length || 0;
+    const previous = current.getFloat("streak_count");
+    if (streak !== previous) {
+      current.set("streak_count", streak);
+      db.save(current);
+    }
+    bonus = getMilestoneBonus(streak, previous, milestones);
+    if (bonus) {
+      const tx = new Record(db.findCollectionByNameOrId("currency_transactions"));
+      tx.set("user", child.id);
+      tx.set("amount", bonus);
+      tx.set("type", "manual_adjustment");
+      tx.set("reason", "Streak bonus: " + streak + " days in a row! 🔥");
+      db.save(tx);
+    }
+    recordEarned(db, child.id, "streak", streak, bonus, currency);
+    recordStreak(db, child.id, range, bonus, currency);
+  });
   if (bonus) {
-    const tx = new Record(app.findCollectionByNameOrId("currency_transactions"));
-    tx.set("user", child.id);
-    tx.set("amount", bonus);
-    tx.set("type", "manual_adjustment");
-    tx.set("reason", "Streak bonus: " + streak + " days in a row! 🔥");
-    app.save(tx);
-    notifyUser(
-      app,
-      child.id,
-      streak + "-day streak! 🔥",
-      "+" + bonus + " " + currency + " bonus — keep it going!",
-    );
+    notifyUser(app, child.id, `${streak}-day streak! 🔥`, `+${bonus} ${currency} bonus — keep it going!`);
   }
 }
 

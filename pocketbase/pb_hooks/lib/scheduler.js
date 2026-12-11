@@ -438,7 +438,7 @@ function assignRecurring(app, now) {
 }
 
 function runDaily(app) {
-  const { computeStreak } = require(`${__hooks}/lib/streaks.js`);
+  const { getStreakRange, recordStreak } = require(`${__hooks}/lib/streaks.js`);
   const now = new Date();
   runRecurring(app, now);
   // Keep ordinary inbox history for 30 days; personal archives remain restorable.
@@ -500,7 +500,9 @@ function runDaily(app) {
   // Streak refresh: zero out streaks that broke (no earn yesterday or today).
   const kids = app.findRecordsByFilter("users", "role = 'child'", "", 0, 0, {});
   for (const kid of kids) {
-    const streak = computeStreak(app, kid.id);
+    const range = getStreakRange(app, kid.id);
+    const streak = range?.length || 0;
+    recordStreak(app, kid.id, range);
     if (streak !== kid.getFloat("streak_count")) {
       kid.set("streak_count", streak);
       app.save(kid);

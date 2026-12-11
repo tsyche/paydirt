@@ -24,7 +24,7 @@ vi.mock("react-native-paper", () => {
 import { MyBank } from "./MyBank";
 
 const props = {
-  balance: 100, currency: "Grit", goodsRate: 10, screenRate: 2, streak: 3,
+  balance: 100, currency: "Grit", goodsRate: 10, screenRate: 2,
   assignments: [{ id: "a", status: "completed", expand: { chore: { reward: 20, pay_mode: "bucks" } } }],
   goals: [{ id: "goal", name: "New bike", target: 150, achieved: false }],
   requests: [{ id: "spend", amount: 30, status: "pending" }],

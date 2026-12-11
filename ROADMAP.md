@@ -2,7 +2,7 @@
 
 ## TL;DR
 
-PayDirt is live on bb; the owner accepted camera recovery, bank-first rewards and delivery visibility on November 24. The owner accepted the parent parity, expiry preview, receipt refresh, and Grit payment rollout on November 29. Bulk-delivery results and grant traces are deployed. The owner confirmed the Grit ledger reconciles. The parent dashboard stale-data indicator is implemented locally. The server-free spike and public monetization work remain deferred; no architecture migration is approved.
+PayDirt is live on bb; the owner accepted camera recovery, bank-first rewards and delivery visibility on November 24. The owner accepted the parent parity, expiry preview, receipt refresh, and Grit payment rollout on November 29. Bulk-delivery results and grant traces are deployed. The owner confirmed the Grit ledger reconciles. The owner accepted the delivery batch controls, stale-data indicator, and sibling stats as complete on December 11. The server-free spike and public monetization work remain deferred; no architecture migration is approved.
 
 Scope checklist: [FEATURES.md](./FEATURES.md). **This file is the authoritative
 status tracker.**
@@ -16,12 +16,11 @@ Development ports remain 3110–3119. Production was not changed during this aud
 
 ## Recommended Next 3
 
-1. [**Verify delivery batch controls**](#release-checks-for-implemented-work) — check the deployed batch results and grant traces on parent web and mobile. 🧑 needs-human: device check.
-2. [**Roll out the stale-data indicator**](#release-checks-for-implemented-work) — deploy and verify that a failed dashboard read preserves rows and drafts. 🧑 needs-human: owner rollout and device check.
+1. **Expiry warnings for kids** — notify kids before earned Grit lapses. ~2–4 hrs.
+2. **Household shopping list** — let kids and parents flag items the household needs and track them on one shared list. ~4–6 hrs.
 
 ## Known Issues
 
-- **No UI test for sibling stats (2026-12-02)** — nothing covers the web or mobile `kids_see_stats` switch or the mobile leaderboard gating; server enforcement is covered by integration tests. ~1-2 hrs.
 - **Two browser tests unreliable on the Mac (2026-12-02)** — `server-free-spike.spec.ts` timed out waiting for its WebRTC peer connection in every run (also alone). `parent-parity.spec.ts` "pending delivery disappears" timed out once in three full runs and passed on rerun, and failed once more then passed on rerun (seen again 2026-12-10). Neither was root-caused. ~1-2 hrs.
 - **`KidDollarAdjustments.integration` flake (2026-12-10)** — the mobile "Native fresh receipt" case failed once, then passed on rerun. Not root-caused. ~1 hr.
 - **Toolchain peer-range warnings (2026-11-20)** — Expo's optional DOM-webview peer resolves 56.0.5 while the SDK 57 log box requests 57.x; Expo's ESLint plugins still advertise support only through ESLint 9 while this repo uses 10. Security audit, lint, typecheck, and Android export pass. Align these through supported upstream updates; do not treat peer warnings as security findings.
@@ -49,10 +48,6 @@ are confirmed retired. Broader offline, large-text and recovery checks are
 still explicit in the acceptance plan. No server-free migration is approved.
 
 ## Release checks for implemented work
-
-- **Delivery batch controls** — the owner deployed bulk-delivery results, failed-only retries, and grant traces. Verify the controls and trace labels with a queued request on parent web and mobile. 🧑 needs-human: device check.
-- **Sibling stats setting** — implemented with migration `1717000048`; needs a backend and web deploy plus a new APK. The leaderboard is hidden until a parent switches it on. Check both settings screens and the kid app on-device. 🧑 needs-human: owner rollout and device check.
-- **Stale-data indicator** — the parent dashboard preserves its last successful data and drafts after a refresh fails. Roll out the change and verify failure and retry on web/mobile. No schema change. 🧑 needs-human: owner rollout and device check.
 
 The previous bank-first/camera release is owner-accepted. Fresh backup metadata
 and restore/ledger reconciliation were verified November 23 (four users, 126
@@ -122,7 +117,10 @@ comparison are in the [shipped ledger](docs/ledger/ROADMAP_SHIPPED.md#parent-par
 - **Configurable compound interest (idea, 2026-11-23)** — let parents configure an interest-earning rate on eligible Grit balances so kids can see interest earn interest. Include settings on parent web/mobile and kid-visible interest history plus a simple growth example. Define the rate period, compounding frequency, eligible balance and rounding before implementation; credits must use the ledger and be retry-safe. 🧑 needs-human: settle those earning rules before implementation.
   - Added 2026-12-10: the rate should be able to track real current market rates (for example a published savings or Treasury rate), so the lesson matches real life. Pick the source, refresh cadence, what shows when the source is unreachable, and whether a parent can override it. Show the rate's source and date to the kid.
 - **PD savings with real-money transfer tracking (idea, 2026-12-10)** — a savings section in PayDirt that parents can turn on or off. A kid moves Grit or dollars into it, with a before-and-after visual. It keeps two totals: red "saved in PayDirt, not yet moved" and green "confirmed in the real savings account". The parent moves the real money outside the app, then marks the amount they approve as moved, which shifts it from red to green. Needs ledger-backed, retry-safe moves, partial approval, kid and parent history, and web/mobile parity. Settle how this relates to savings goals and compound interest (which total earns, and no double counting). 🧑 needs-human: decide units, reversal rules and whether red money is still spendable.
-- **Parent view of the kid screens (idea, 2026-12-10)** — in the mobile app, let a parent see what each kid sees without logging out and signing in as the kid. Read-only by default, with a clear "viewing as" banner and an exit. Render from the parent's own session, not stored kid credentials, and check that kid-private data stays as private as it is today.
+- **Configurable denial penalty (idea, 2026-12-11)** — optional penalty when a parent sends a chore back for not being done right. Configurable per child or for the whole household (household default, per-kid override), **off by default**. When it's on, the parent's denial confirmation ("Send chore back" on web + mobile) gets an optional apply-penalty control, and the denial alert the kid receives shows the penalty alongside the rejection message. The penalty writes a negative ledger adjustment (retry-safe, reason naming the assignment) — never a direct balance edit. Open: penalty units (grit or dollars), whether a later approval of the resubmission refunds it, floor-at-zero behavior, and interaction with streaks/expiry. Parity: the setting and the confirmation control ship on web and mobile together. ~4–6 hrs after those rules are settled.
+  - 🧑 needs-human: decide the default amount, refund-on-approval behavior, and floor-at-zero policy.
+- **Denial proof photos (idea, 2026-12-11)** — when denying, the parent can attach photo(s) showing what "done right" looks like (e.g. the folded pile, the clean sink), and the child views them on the rejected chore. Builds on the rejection flow (`rejection_message` + the chore conversation thread, which is text-only today): pick where the photos live (thread attachments vs. assignment fields), keep the current audience rules (assigned kid + household parents only, hidden from siblings), and ship attach on parent web/mobile plus view on both kid layouts. ~3–5 hrs after the storage choice.
+  - 🧑 needs-human: settle attachment storage, size/count limits, and retention.
 
 Reviewed 2026-11-10. Reliability and release acceptance come first; the server-free spike is explicitly deferred. Shipped items live in the ledger, not here.
 
@@ -145,7 +143,6 @@ Reviewed 2026-11-10. Reliability and release acceptance come first; the server-f
 
 - **Expiry warnings for kids (2026-11-02)** — when `expiry_days` is on, ntfy the kid a week and a day before grit lapses ("40 Grit expires in 7 days; spend it or lose it"). Expiry is tracked per earn row by its `created` date, so each chore's grit has its own clock. The daily cron computes what will actually lapse in the next 7 days and 1 day, and dedupes (a warned-at marker per kid and window) so it never repeats. Reuse the existing `expiryLapse` for the lot-remaining data: share one pure function in `packages/shared` for the cron, the warning and a "expiring soon" line in the kid bank card. Suppressed during vacation mode. Kudos grit is excluded. ~2–4 hrs.
 
-- **Tappable badges with details (2026-11-02)** — badges on the kid shelf aren't tappable today. Tap for what the badge is, how it was earned (or progress toward it) and when. Mobile kid surface only; small and independent of kudos, though the kudos badge would use it. ~1–2 hrs.
 
 - **Household shopping list / "we're out of X" requests** (2026-11-02) — kids and parents flag missing household items; parents get one de-duplicated list with Bought / Dismiss and the kid gets a push back. No grit reward. Draft: [docs/plans/shopping-list.md](docs/plans/shopping-list.md). Parent list must ship on web and mobile together. ~4–6 hrs.
 

@@ -4,9 +4,9 @@ import { Card, Icon, ProgressBar, Text, useTheme } from "react-native-paper";
 import { bankView, bankedTimeLabel, kidBankSummary, type Assignment, type Chore, type SavingsGoal, type SpendRequest, type TimeGrant } from "@paydirt/shared";
 
 /** Private bank detail for both kid homes. Goals share the same balance. */
-export function MyBank({ earnedTime, balance, currency, goodsRate, screenRate, streak, assignments, goals, requests, grants = [], simple = false }: {
+export function MyBank({ earnedTime, balance, currency, goodsRate, screenRate, assignments, goals, requests, grants = [], simple = false }: {
   earnedTime?: ReactNode;
-  balance: number; currency: string; goodsRate: number; screenRate: number; streak: number;
+  balance: number; currency: string; goodsRate: number; screenRate: number;
   assignments: (Assignment & { expand?: { chore?: Chore } })[];
   goals: SavingsGoal[]; requests: SpendRequest[]; simple?: boolean;
   grants?: TimeGrant[];
@@ -26,10 +26,6 @@ export function MyBank({ earnedTime, balance, currency, goodsRate, screenRate, s
           <View style={styles.title}>
             <Icon source="wallet-outline" size={26} color={colors.primary} />
             <Text variant={simple ? "headlineSmall" : "titleLarge"} accessibilityRole="header">My Bank</Text>
-          </View>
-          <View style={[styles.streak, { backgroundColor: colors.surfaceVariant }]}>
-            <Icon source="fire" size={18} color={colors.primary} />
-            <Text variant="labelMedium">{streak} day streak</Text>
           </View>
         </View>
 
@@ -129,7 +125,6 @@ const styles = StyleSheet.create({
   content: { padding: 20, gap: 24 },
   heading: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 },
   title: { flexDirection: "row", alignItems: "center", gap: 10, flexShrink: 1 },
-  streak: { flexDirection: "row", alignItems: "center", gap: 4, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 20 },
   balance: { padding: 20, borderRadius: 20, gap: 8 },
   amount: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", gap: 8 },
   balanceDetails: { flexDirection: "row", flexWrap: "wrap", gap: 16, paddingTop: 16, marginTop: 8, borderTopWidth: StyleSheet.hairlineWidth },

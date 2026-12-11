@@ -21,7 +21,18 @@ vi.mock("@react-native-async-storage/async-storage", () => ({ default: {
   removeItem: async (key: string) => { storage.delete(key); },
 } }));
 vi.mock("react-native-sse", async () => ({ default: (await import("eventsource")).EventSource }));
-vi.mock("react-native", () => ({ Alert: {
+vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: ({ children }: { children: ReactNode }) => createElement("main", null, children) }));
+vi.mock("@expo/vector-icons", () => ({ MaterialCommunityIcons: () => null }));
+vi.mock("react-native", () => ({
+  ScrollView: ({ children }: { children: ReactNode }) => createElement("div", null, children),
+  Pressable: (props: object) => createElement("button", props),
+  TouchableOpacity: (props: object) => createElement("button", props),
+  Image: () => null,
+  Text: ({ children }: { children: ReactNode }) => createElement("span", null, children),
+  Animated: { Value: class { setValue() {} } },
+  AccessibilityInfo: { isReduceMotionEnabled: async () => false },
+  BackHandler: { addEventListener: () => ({ remove() {} }) },
+  Alert: {
   alert: (_title: string, _message: string, buttons: { onPress?: () => void }[]) => buttons.at(-1)?.onPress?.(),
 }, AppState: {
   currentState: "active",
@@ -33,6 +44,17 @@ vi.mock("react-native", () => ({ Alert: {
 vi.mock("react-native-paper", () => {
   const Container = ({ children }: { children: ReactNode }) => createElement("section", null, children);
   return {
+    Appbar: {
+      Header: Container,
+      BackAction: (props: object) => createElement("button", props),
+      Content: ({ title }: { title: string }) => createElement("h1", null, title),
+    },
+    Banner: Container,
+    Surface: Container,
+    Portal: Container,
+    Dialog: Object.assign(({ visible, children }: { visible: boolean; children: ReactNode }) => visible ? createElement("section", null, children) : null, {
+      Title: Container, Content: Container, ScrollArea: Container, Actions: Container,
+    }),
     Card: Object.assign(Container, { Content: Container }),
     Text: ({ children }: { children: ReactNode }) => createElement("span", null, children),
     HelperText: Container,
@@ -140,6 +162,37 @@ describe("Native earned-time controls (real PocketBase)", () => {
     }
     expect(text(view)).toContain(expected);
   }
+  it("renders the kid preview under the parent session without kid actions", async () => {
+    const { KidPreview } = await import("../screens/KidPreview");
+    const previewKid = await parent.pb.collection("users").getOne<NonNullable<typeof kid.currentUser>>(kid.currentUser!.id);
+    const [household, assignments] = await Promise.all([
+      parent.getHousehold(previewKid.household),
+      parent.listActiveAssignmentsForChild(previewKid.id),
+    ]);
+    const close = vi.fn();
+    let view!: ReactTestRenderer;
+    await kid.login("parent1@test.local", "password123");
+    try {
+      await act(async () => {
+        view = create(<KidPreview kid={previewKid} household={household} assignments={assignments}
+          goals={[]} approvedCount={0} onClose={close} />);
+      });
+      expect(text(view)).toContain(`Viewing as ${previewKid.display_name} · Read only`);
+      expect(text(view)).toContain("Take out trash");
+      expect(text(view)).not.toContain("Ask to spend");
+      expect(text(view).indexOf("Streak history")).toBeLessThan(text(view).indexOf("Badges"));
+      await act(async () => view.root.findAllByType("button").find((button) => button.props.accessibilityLabel === "First chore")?.props.onPress());
+      expect(text(view)).toContain("Get 1 chore approved.");
+      expect(text(view)).toContain("Progress: 0/1");
+      expect(kid.currentUser?.role).toBe("parent");
+      await act(async () => view.root.findByProps({ accessibilityLabel: "Exit kid view" }).props.onPress());
+      expect(close).toHaveBeenCalledOnce();
+    } finally {
+      await act(async () => view?.unmount());
+      await kid.login("child1@test.local", "password123");
+    }
+  });
+
   async function earn(minutes = 30) {
     const chore = await parent.createChore({ household: parent.currentUser!.household, name: "Native bank chore", reward: 0,
       type: "oneoff", created_by: parent.currentUser!.id, active: true, pay_mode: "time", reward_minutes: minutes });
@@ -150,7 +203,7 @@ describe("Native earned-time controls (real PocketBase)", () => {
     let view!: ReactTestRenderer;
     await act(async () => {
       view = create(createElement(MyBank, { balance: 0, currency: "Grit", goodsRate: 1, screenRate: 1,
-        streak: 0, assignments: [], goals: [], requests: [], simple,
+        assignments: [], goals: [], requests: [], simple,
         earnedTime: createElement(EarnedTimeBank, { childId: kid.currentUser!.id, kidControl: true }),
       }));
     });

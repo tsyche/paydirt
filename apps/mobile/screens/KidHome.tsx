@@ -1,3 +1,5 @@
+import { StreakHistory } from "../components/StreakHistory";
+import type { EarnedBadge } from "@paydirt/shared";
 import { useGrantStatusRefresh } from "../lib/useGrantStatusRefresh";
 import { createRefreshQueue, kidBankSummary } from "@paydirt/shared";
 import { ConversationButton } from "../components/ChoreConversation";
@@ -107,6 +109,7 @@ export function KidHome({
   const [history, setHistory] = useState<Expanded[]>([]);
   const [goals, setGoals] = useState<SavingsGoal[]>([]);
   const [kudos, setKudos] = useState<KudosAward[]>([]);
+  const [earnedBadges, setEarnedBadges] = useState<EarnedBadge[]>([]);
   const [bankRequests, setBankRequests] = useState<SpendRequest[]>([]);
   const [bankGrants, setBankGrants] = useState<TimeGrant[]>([]);
   const [swapsIn, setSwapsIn] = useState<Expanded[]>([]);
@@ -153,6 +156,7 @@ export function KidHome({
         client.listSpendRequestsForChild(user.id),
         client.listQueuedGrantsForChild(user.id),
       ]);
+      await client.listEarnedBadges(user.id).then(setEarnedBadges).catch(() => {});
       setMe(freshMe);
       setAssignments(list as Expanded[]);
       setHistory(hist as Expanded[]);
@@ -305,13 +309,12 @@ export function KidHome({
     streakDays: streak,
     goalsAchieved: goals.filter((g) => g.achieved).length,
     balance: me.balance,
-  });
+  }, earnedBadges);
 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
       <Appbar.Header statusBarHeight={0}>
         <Appbar.Content title={`${me.avatar_emoji ? me.avatar_emoji + " " : ""}Hi, ${user.display_name}`} />
-        {streak >= 2 ? <Chip compact style={styles.streakChip}>{`🔥 ${streak}-day streak`}</Chip> : null}
         <GritButton
           rows={[
             { id: me.id, display_name: "You", balance: me.balance, goods_rate: me.goods_rate },
@@ -347,10 +350,11 @@ export function KidHome({
               onAvatarPress={() => void changeAvatar(me.id, setSnack).then((ok) => { if (ok) void reload(); })}
               animated={!calm}
             />
-            {!calm && <BadgeShelf badges={badges} kudosCount={kudos.length} />}
+            <StreakHistory child={user.id} days={streak} />
+            {!calm && <BadgeShelf badges={badges} kudos={kudos} currency={currencyName} />}
             <KudosHistory awards={kudos} currencyName={currencyName} />
             <GritTransfers user={me} available={kidBankSummary(me.balance, [], bankRequests).available} currency={currencyName} onSent={reload} />
-            <MyBank earnedTime={<EarnedTimeBank childId={user.id} kidControl />} balance={me.balance} currency={currencyName} goodsRate={goodsRate} screenRate={screenRate(household)} streak={me.streak_count ?? 0} assignments={assignments} goals={goals} requests={bankRequests} grants={bankGrants} />
+            <MyBank earnedTime={<EarnedTimeBank childId={user.id} kidControl />} balance={me.balance} currency={currencyName} goodsRate={goodsRate} screenRate={screenRate(household)} assignments={assignments} goals={goals} requests={bankRequests} grants={bankGrants} />
 
         {swapsIn.length > 0 && (
           <>
@@ -1145,7 +1149,6 @@ const styles = StyleSheet.create({
   spendButtonContent: { paddingVertical: 4 },
   spendButtonLabel: { fontWeight: "700" },
 
-  streakChip: { marginRight: 4 },
   heading: { marginTop: 8, marginBottom: 4, fontWeight: "700" },
   headingRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
 

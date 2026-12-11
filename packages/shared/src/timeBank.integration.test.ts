@@ -335,6 +335,37 @@ describe("Earned-time bank (isolated PocketBase)", () => {
     expect((await parent.pb.collection("users").getOne(fresh.id)).streak_count).toBe(0);
   });
 
+  it("records a streak once and retains its milestone badge and history after a break", async () => {
+    const fresh = await admin.collection("users").create({ email: "history-streak@test.local", password: "password123", passwordConfirm: "password123",
+      verified: true, role: "child", display_name: "History streak", household: hh() });
+    const ledger = admin.collection("currency_transactions");
+    const db = new DatabaseSync(join(root, "data/data.db"));
+    try {
+      const update = db.prepare("UPDATE currency_transactions SET created = ?, type = 'earn' WHERE id = ?");
+      const ids = [];
+      for (const daysAgo of [2, 1, 0]) {
+        const row = await ledger.create({ user: fresh.id, type: "manual_adjustment", amount: 1, reason: "Streak fixture" });
+        ids.push(row.id);
+        const day = new Date(Date.now() - daysAgo * 86400_000).toISOString();
+        update.run(day.replace("T", " "), row.id);
+      }
+      expect((await fetch(`${url}/test/streak/${fresh.id}`, { method: "POST" })).ok).toBe(true);
+      expect((await fetch(`${url}/test/streak/${fresh.id}`, { method: "POST" })).ok).toBe(true);
+      const history = await parent.listStreakHistory(fresh.id);
+      expect(history).toHaveLength(1);
+      expect(history[0]).toMatchObject({ days: 3, milestones: { 3: { amount: 5, currency: expect.any(String) } } });
+      expect((await parent.listEarnedBadges(fresh.id)).find((row) => row.badge === "streak_3")?.reward).toBe(5);
+      expect(await kid.listStreakHistory(fresh.id)).toEqual([]);
+      for (const id of ids) update.run("2000-01-01 12:00:00.000Z", id);
+      expect((await fetch(`${url}/test/streak/${fresh.id}`, { method: "POST" })).ok).toBe(true);
+      expect((await parent.pb.collection("users").getOne(fresh.id)).streak_count).toBe(0);
+      expect(await parent.listStreakHistory(fresh.id)).toEqual(history);
+      expect(await parent.listEarnedBadges(fresh.id)).toEqual(expect.arrayContaining([expect.objectContaining({ badge: "streak_3" })]));
+    } finally {
+      db.close();
+    }
+  });
+
   it("never releases manual-review reservations while a parent confirms delivery", async () => {
     await parent.pb.collection("users").update(child(), { fl_child_id: "", fl_device_id: "" });
     const before = (await totals()).available;

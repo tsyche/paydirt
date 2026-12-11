@@ -4,6 +4,11 @@
 
 ## Shipped index
 
+- [x] 2026-12-11 — Tappable permanent badges, including streak milestones (local implementation)
+- [x] 2026-12-11 — Active streak banner and dated streak history (local implementation)
+- [x] 2026-12-11 — Read-only mobile kid home preview for parents (local implementation)
+- [x] 2026-12-11 — Owner closed delivery batch controls, stale-data indicator, and sibling stats verification
+
 - [x] 2026-12-10 — Kid settings edited one section at a time, with discard warning and sticky-header fix (local implementation)
 - [x] 2026-12-02 — Sibling stats household setting and hidden-value query fix (local implementation)
 - [x] 2026-12-02 — Fixed stale user saves overwriting cached Grit balances; owner deployed and repaired production
@@ -227,6 +232,24 @@ Original requested scope:
 
 
 ## Archived entries
+
+### 2026-12-11 — Tappable permanent badges
+
+Kids can tap badges in both mobile layouts to see what earned them, the earned date and reward when recorded, or progress toward the next locked badge. Kudos shows the latest award. Earned badges persist in PocketBase, including the 3-, 7-, 14-, and 30-day streak milestones. Existing badges are recovered where approvals, goals, or the ledger provide evidence.
+
+### 2026-12-11 — Active streak banner and dated history
+
+The streak banner sits above badges. It becomes a Streak history link when the active streak breaks. History shows dates, length, and recorded milestone rewards. Parents can open the same history on web and mobile. Earlier streaks are reconstructed from chore-earning ledger rows and legacy chore grants.
+
+### 2026-12-11 — Parent preview of the mobile kid home
+
+On mobile, a parent opens **View as kid** from a child's detail screen. The read-only preview uses the standard or simplified balance card and shows the child's active chores, badges, and streak history. It uses the parent's existing session and leaves out child-only interactions and private messages. The header and Android Back action exit to the child detail screen.
+
+### 2026-12-11 — Owner closed three verification items
+
+- **Delivery batch controls** — owner accepted the deployed batch results, failed-only retries, and grant traces on parent web and mobile.
+- **Stale-data indicator** — owner accepted the dashboard rollout and verification for preserving rows and drafts after a failed refresh.
+- **Sibling stats** — owner accepted the parent setting and kid leaderboard as complete and closed the proposed UI test follow-up. Existing integration coverage checks server enforcement.
 
 ### 2026-12-02 — Sibling stats household setting
 

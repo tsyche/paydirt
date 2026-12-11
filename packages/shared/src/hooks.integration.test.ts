@@ -77,6 +77,30 @@ describe("PocketBase hooks & guards (live)", () => {
     expect(await parent.getBalance(kidUser.id)).toBe(start);
   });
 
+  it("keeps a balance badge after spending and hides it from siblings", async () => {
+    const email = `badge-kid-${Date.now()}@test.local`;
+    const su = await adminPb();
+    const fresh = await su.collection("users").create<User>({
+      email, password: PW, passwordConfirm: PW, verified: true,
+      role: "child", display_name: "Badge Kid", household: householdId,
+    });
+    createdUsers.push(fresh.id);
+    const recipient = new PaydirtClient(PB_URL);
+    await recipient.login(email, PW);
+
+    await parent.adjustBalance(fresh.id, 100, "Badge threshold");
+    await parent.adjustBalance(fresh.id, -100, "Badge spend");
+    await parent.adjustBalance(fresh.id, 100, "Cross threshold again");
+    await parent.adjustBalance(fresh.id, -100, "Badge test cleanup");
+
+    const badges = await recipient.listEarnedBadges(fresh.id);
+    expect(badges).toHaveLength(1);
+    expect(badges[0]).toMatchObject({ badge: "century", earned_at: expect.any(String) });
+    expect(await parent.listEarnedBadges(fresh.id)).toEqual(badges);
+    expect(await kid.listEarnedBadges(fresh.id)).toEqual([]);
+    await expect(recipient.pb.collection("earned_badges").create({ child: fresh.id, badge: "half_k" })).rejects.toThrow();
+  });
+
   it("kudos create a private, immutable ledger credit and one-time celebration", async () => {
     const email = `kudos-kid-${Date.now()}@test.local`;
     const su = await adminPb();

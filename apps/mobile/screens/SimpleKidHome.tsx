@@ -1,3 +1,6 @@
+import { BadgeShelf } from "../components/BadgeShelf";
+import { computeBadges, type EarnedBadge } from "@paydirt/shared";
+import { StreakHistory } from "../components/StreakHistory";
 import { createRefreshQueue, kidBankSummary } from "@paydirt/shared";
 import { useGrantStatusRefresh } from "../lib/useGrantStatusRefresh";
 import { ConversationButton } from "../components/ChoreConversation";
@@ -7,7 +10,7 @@ import { OccurrenceLabel } from "../components/OccurrenceLabel";
 import { HelpRequestButton } from "../components/HelpRequestButton";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { householdDateTime } from "@paydirt/shared";
-import { View, ScrollView, StyleSheet, RefreshControl, TouchableOpacity } from "react-native";
+import { View, ScrollView, StyleSheet, RefreshControl } from "react-native";
 import {
   Appbar,
   Text,
@@ -31,9 +34,8 @@ import {
   shouldCelebrate, errorMessage, kidAccent, payLabel, effectiveGoodsRate } from "@paydirt/shared";
 import { client } from "../lib/client";
 import { completeWithoutPhoto, takePhotoAndComplete } from "../lib/completeWithPhoto";
-import { useCountUp } from "../lib/useCountUp";
 import { useRealtimeResume } from "../lib/useRealtimeResume";
-import { Avatar } from "../components/Avatar";
+import { SimpleBalanceHero } from "../components/SimpleBalanceHero";
 import { changeAvatar } from "../lib/uploadAvatar";
 import { BroadcastReplies } from "../components/BroadcastReplies";
 import { Celebration } from "../components/Celebration";
@@ -61,6 +63,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
   const [rate, setRate] = useState(DEFAULT_SCREEN_RATE);
   const [broadcasts, setBroadcasts] = useState<Broadcast[]>([]);
   const [kudos, setKudos] = useState<KudosAward[]>([]);
+  const [earnedBadges, setEarnedBadges] = useState<EarnedBadge[]>([]);
   const [bankGoals, setBankGoals] = useState<SavingsGoal[]>([]);
   const [bankRequests, setBankRequests] = useState<SpendRequest[]>([]);
   const [bankGrants, setBankGrants] = useState<TimeGrant[]>([]);
@@ -74,7 +77,6 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
 
   const goodsRate = effectiveGoodsRate(me.goods_rate, householdRate);
   const calm = !!me.calm_mode;
-  const shownBalance = useCountUp(balance, !calm);
   const bank = bankView(balance, goodsRate, rate);
 
   const reload = useMemo(() => createRefreshQueue(async () => {
@@ -93,6 +95,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
         client.listQueuedGrantsForChild(user.id),
         client.listApprovedHistory(user.id, 50),
       ]);
+      await client.listEarnedBadges(user.id).then(setEarnedBadges).catch(() => {});
       setMe(freshMe);
       setBalance(bal);
       setAssignments(list as Expanded[]);
@@ -237,40 +240,20 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} />}
       >
-        {/* Balance hero card */}
-        <Surface style={styles.balanceSurface} elevation={3}>
-          <View style={[styles.avatarBand, { backgroundColor: accentColor }]}>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Change picture"
-              onPress={() => void changeAvatar(user.id, setSnack).then((ok) => { if (ok) void reload(); })}
-            >
-              <Avatar user={user} size={72} fallback="💰" />
-            </TouchableOpacity>
-          </View>
-          <View style={styles.balanceBody}>
-            <Text style={[styles.balanceNumber, { color: theme.colors.onSurface }]}>
-              {shownBalance}
-            </Text>
-            {bank.dollars !== null ? (
-              <Text style={[styles.dollarValue, { color: theme.colors.onSurfaceVariant }]}>
-                ${bank.dollars.toFixed(2)}
-              </Text>
-            ) : null}
-            {bank.screenMinutes > 0 ? (
-              <Text style={[styles.dollarValue, { color: theme.colors.onSurfaceVariant }]}>
-                ⏱ {bank.screenMinutes} min
-              </Text>
-            ) : null}
-            <Text style={[styles.balanceLabel, { color: theme.colors.onSurfaceVariant }]}>
-              {currencyName}
-            </Text>
-          </View>
-        </Surface>
+        <SimpleBalanceHero user={me} balance={balance} currency={currencyName} bank={bank}
+          accent={accentColor} animated={!calm}
+          onAvatarPress={() => void changeAvatar(user.id, setSnack).then((ok) => { if (ok) void reload(); })} />
 
         <KudosHistory awards={kudos} currencyName={currencyName} simple />
         <GritTransfers user={me} available={kidBankSummary(balance, [], bankRequests).available} currency={currencyName} onSent={reload} />
-        <MyBank earnedTime={<EarnedTimeBank childId={user.id} kidControl />} balance={balance} currency={currencyName} goodsRate={goodsRate} screenRate={rate} streak={me.streak_count ?? 0} assignments={assignments} goals={bankGoals} requests={bankRequests} grants={bankGrants} simple />
+        <StreakHistory child={user.id} days={me.streak_count ?? 0} />
+        {!calm && <BadgeShelf badges={computeBadges({
+          approvedCount: history.length,
+          streakDays: me.streak_count ?? 0,
+          goalsAchieved: bankGoals.filter((goal) => goal.achieved).length,
+          balance,
+        }, earnedBadges)} kudos={kudos} currency={currencyName} />}
+        <MyBank earnedTime={<EarnedTimeBank childId={user.id} kidControl />} balance={balance} currency={currencyName} goodsRate={goodsRate} screenRate={rate} assignments={assignments} goals={bankGoals} requests={bankRequests} grants={bankGrants} simple />
 
         <Surface style={styles.choreCard} elevation={2}>
           <Text style={styles.choreEmoji}>📱</Text>
@@ -435,26 +418,6 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
 const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { padding: 16, gap: 14, alignItems: "center" },
-
-  balanceSurface: {
-    width: "100%",
-    borderRadius: 24,
-    overflow: "hidden",
-  },
-  avatarBand: {
-    alignItems: "center",
-    paddingTop: 20,
-    paddingBottom: 14,
-  },
-  balanceBody: {
-    alignItems: "center",
-    paddingVertical: 16,
-    paddingHorizontal: 24,
-    gap: 2,
-  },
-  balanceNumber: { fontSize: 80, fontWeight: "900", lineHeight: 88 },
-  dollarValue: { fontSize: 26, fontWeight: "600", opacity: 0.7 },
-  balanceLabel: { fontSize: 18, opacity: 0.65, marginTop: 2 },
 
   emptyCard: {
     width: "100%",

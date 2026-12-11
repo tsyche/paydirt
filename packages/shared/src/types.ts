@@ -379,3 +379,12 @@ export interface ChoreMessage extends Omit<BaseRecord, "updated"> {
   kind: "message" | "submitted" | "approved" | "rejected" | "reopened" | "closed" | "legacy";
   body: string; sequence: number; request_key?: string;
 }
+
+/** A recorded run of consecutive household calendar days with chore earnings. */
+export interface StreakHistoryEntry extends BaseRecord {
+  child: string;
+  first_day: string;
+  last_day: string;
+  days: number;
+  milestones?: Record<string, { amount: number; currency: string }>;
+}

@@ -11,6 +11,24 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole("tab", { name: /Chores/ })).toBeVisible();
 });
 
+test("a parent opens a kid’s dated streak history", async ({ page }) => {
+  const admin = await adminPb();
+  const child = await admin.collection("users").getFirstListItem('email = "child1@test.local"');
+  const history = await admin.collection("streak_history").create({
+    child: child.id, first_day: "2026-01-01", last_day: "2026-01-03", days: 3,
+    milestones: { 3: { amount: 5, currency: "Grit" } },
+  });
+  try {
+    await page.getByRole("tab", { name: /Kids/ }).click();
+    const card = page.getByTestId(`kid-card-${child.id}`);
+    await card.getByText("Streak history", { exact: true }).click();
+    await expect(card.getByText(/3 days · 2026-01-01 – 2026-01-03/)).toBeVisible();
+    await expect(card.getByText("Day 3 reward · 5 Grit")).toBeVisible();
+  } finally {
+    await admin.collection("streak_history").delete(history.id);
+  }
+});
+
 test("a failed dashboard refresh leaves rows and drafts visible until retry succeeds", async ({ page }) => {
   await page.getByRole("tab", { name: /Chores/ }).click();
   await expect(page.getByText("Take out trash", { exact: true })).toBeVisible();

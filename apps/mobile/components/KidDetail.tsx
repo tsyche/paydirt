@@ -1,3 +1,5 @@
+import { KidPreview } from "../screens/KidPreview";
+import { StreakHistory } from "./StreakHistory";
 import { ConversationButton } from "./ChoreConversation";
 import { EarnedTimeBank } from "./EarnedTimeBank";
 import { TimeField } from "./TimeField";
@@ -60,6 +62,7 @@ export function KidDetail({
   onOpenLedger?: (kidId: string) => void;
 }) {
   const theme = useTheme();
+  const [preview, setPreview] = useState(false);
   const [kid, setKid] = useState<User | null>(null);
   const [assignments, setAssignments] = useState<Expanded[]>([]);
   const [goals, setGoals] = useState<SavingsGoal[]>([]);
@@ -237,6 +240,17 @@ export function KidDetail({
   const accent = kidAccent(kid?.color, theme.colors.primary);
   const toDo = assignments.filter((a) => a.status === "assigned").length;
 
+  if (preview && kid) {
+    return <KidPreview
+      kid={kid}
+      household={household}
+      assignments={assignments}
+      goals={goals}
+      approvedCount={history.length}
+      onClose={() => setPreview(false)}
+    />;
+  }
+
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
       <Appbar.Header statusBarHeight={0}>
@@ -251,6 +265,8 @@ export function KidDetail({
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} />}
       >
+        {kid && <Button onPress={() => setPreview(true)}>View as kid</Button>}
+        {kid && <StreakHistory child={kidId} days={kid.streak_count ?? 0} />}
         <EarnedTimeBank childId={kidId} />
         {kid && (
           <ClaimHero

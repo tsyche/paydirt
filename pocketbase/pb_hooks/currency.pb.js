@@ -15,6 +15,10 @@ onRecordCreate((e) => {
       const user = tx.findRecordById("users", e.record.getString("user"));
       user.set("balance", user.getFloat("balance") + e.record.getFloat("amount"));
       tx.save(user);
+      if (user.getString("role") === "child") {
+        const { recordEarned } = require(`${__hooks}/lib/badges.js`);
+        recordEarned(tx, user.id, "balance", user.getFloat("balance"));
+      }
     } finally { e.app = app; }
   });
 }, "currency_transactions");

@@ -1,3 +1,4 @@
+import type { EarnedBadge } from "./badges";
 import type { TraceGrant, TraceLedgerEntry } from "./grantTrace";
 import { errorMessage } from "./errors";
 import type { DeliveryBatchItem, DeliveryBatchResult } from "./timeBank";
@@ -11,6 +12,7 @@ import { screenCost, screenDescription, type ScreenPreset } from "./screenTime";
 import type { ArchivedItem, ArchiveKind } from "./archives";
 import { visibleHistoryPage, type HistoryPage, type ScreenGrantHistoryRow } from "./history";
 import type {
+  StreakHistoryEntry,
   Assignment,
   Broadcast,
   BroadcastReply,
@@ -542,6 +544,19 @@ export class PaydirtClient {
       given_by: parent.id,
       bucks,
       reason: reason.trim(),
+    });
+  }
+
+  listEarnedBadges(childId: string): Promise<EarnedBadge[]> {
+    return this.pb.collection("earned_badges").getFullList<EarnedBadge>({
+      filter: this.pb.filter("child = {:child}", { child: childId }),
+    });
+  }
+
+  listStreakHistory(childId: string): Promise<StreakHistoryEntry[]> {
+    return this.pb.collection("streak_history").getFullList<StreakHistoryEntry>({
+      filter: this.pb.filter("child = {:child}", { child: childId }),
+      sort: "-first_day",
     });
   }
 

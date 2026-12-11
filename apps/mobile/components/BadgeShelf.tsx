@@ -1,20 +1,31 @@
-import { ScrollView, StyleSheet, View } from "react-native";
-import { Text, useTheme } from "react-native-paper";
-import type { Badge } from "@paydirt/shared";
+import { useState } from "react";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Button, Dialog, Portal, Text, useTheme } from "react-native-paper";
+import type { Badge, KudosAward } from "@paydirt/shared";
 
 /**
  * The badge shelf — earned trophies in full color, plus the next locked badge
  * with its progress so there's always something to reach for. Pure display;
  * computation lives in @paydirt/shared computeBadges.
  */
-export function BadgeShelf({ badges, kudosCount = 0 }: { badges: Badge[]; kudosCount?: number }) {
+export function BadgeShelf({ badges, kudos = [], currency }: { badges: Badge[]; kudos?: KudosAward[]; currency: string }) {
   const theme = useTheme();
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const earned = badges.filter((b) => b.earned);
   const next = badges.find((b) => !b.earned);
-  const kudos: Badge[] = kudosCount > 0
-    ? [{ id: "great_work", icon: "⭐", label: `Great work ×${kudosCount}`, earned: true, progress: null }]
-    : [];
-  const shown = [...(next ? [...earned, next] : earned), ...kudos];
+  const latest = kudos[0];
+  const kudosBadge: Badge[] = latest ? [{
+    id: "great_work",
+    icon: "⭐",
+    label: `Great work ×${kudos.length}`,
+    earned: true,
+    progress: null,
+    description: latest.reason || "Received kudos from a parent.",
+    earnedAt: latest.created,
+    reward: latest.bucks > 0 ? `${latest.bucks} ${currency}` : undefined,
+  }] : [];
+  const shown = [...earned, ...(next ? [next] : []), ...kudosBadge];
+  const selected = shown.find((badge) => badge.id === selectedId);
   if (shown.length === 0) return null;
 
   return (
@@ -24,8 +35,11 @@ export function BadgeShelf({ badges, kudosCount = 0 }: { badges: Badge[]; kudosC
       </Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
         {shown.map((b) => (
-          <View
+          <Pressable
             key={b.id}
+            accessibilityRole="button"
+            accessibilityLabel={b.label}
+            onPress={() => setSelectedId(b.id)}
             style={[
               styles.badge,
               {
@@ -49,9 +63,23 @@ export function BadgeShelf({ badges, kudosCount = 0 }: { badges: Badge[]; kudosC
                 {b.progress}
               </Text>
             ) : null}
-          </View>
+          </Pressable>
         ))}
       </ScrollView>
+      <Portal>
+        <Dialog visible={!!selected} onDismiss={() => setSelectedId(null)}>
+          <Dialog.Title>{selected?.label}</Dialog.Title>
+          <Dialog.Content>
+            <Text>{selected?.description}</Text>
+            {selected?.earnedAt && <Text>{`Earned ${new Date(selected.earnedAt.replace(" ", "T")).toLocaleDateString()}`}</Text>}
+            {selected?.reward && <Text>{`Reward: ${selected.reward}`}</Text>}
+            {selected?.progress && <Text>{`Progress: ${selected.progress}`}</Text>}
+          </Dialog.Content>
+          <Dialog.Actions>
+            <Button onPress={() => setSelectedId(null)}>Close</Button>
+          </Dialog.Actions>
+        </Dialog>
+      </Portal>
     </View>
   );
 }
