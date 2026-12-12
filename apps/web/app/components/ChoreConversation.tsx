@@ -6,28 +6,36 @@ import { client } from "../lib/client";
 
 type Chore = Awaited<ReturnType<typeof client.getConversationAssignment>>;
 type Draft = { body: string; key: string; pending?: boolean };
-const Context = createContext<(id: string) => void>(() => {});
+const Context = createContext<(id: string, reject?: boolean) => void>(() => {});
 
 export function ConversationButton({ assignmentId }: { assignmentId: string }) {
   const open = useContext(Context);
   return <button className="sm" onClick={() => open(assignmentId)}>Conversation</button>;
+}
+export function RejectChoreButton({ assignmentId }: { assignmentId: string }) {
+  const open = useContext(Context);
+  return <button className="danger sm" onClick={() => open(assignmentId, true)}>Reject</button>;
 }
 export function ConversationLink({ source }: { source?: string }) {
   const id = conversationSource(source);
   return id ? <ConversationButton assignmentId={id} /> : null;
 }
 export function ConversationProvider({ children, userId }: { children: ReactNode; userId: string }) {
-  const [id, setId] = useState<string | null>(null);
-  return <Context.Provider value={setId}>{children}{id && <Thread key={`${userId}:${id}`} id={id} userId={userId} close={() => setId(null)} />}</Context.Provider>;
+  const [thread, setThread] = useState<{ id: string; reject: boolean } | null>(null);
+  return <Context.Provider value={(id, reject = false) => setThread({ id, reject })}>
+    {children}
+    {thread && <Thread key={`${userId}:${thread.id}`} id={thread.id} userId={userId} startRejecting={thread.reject} close={() => setThread(null)} />}
+  </Context.Provider>;
 }
 
-function Thread({ id, userId, close }: { id: string; userId: string; close: () => void }) {
+function Thread({ id, userId, startRejecting, close }: { id: string; userId: string; startRejecting: boolean; close: () => void }) {
   const [assignment, setAssignment] = useState<Chore | null>(null);
   const [messages, setMessages] = useState<ChoreMessage[]>([]);
   const [draft, setDraft] = useState<Draft>({ body: "", key: "" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [rejecting, setRejecting] = useState(false);
+  const [rejecting, setRejecting] = useState(startRejecting);
+  const [photos, setPhotos] = useState<File[]>([]);
   const [reason, setReason] = useState("");
   const working = useRef(false);
   const modal = useRef<HTMLDialogElement>(null);
@@ -78,8 +86,12 @@ function Thread({ id, userId, close }: { id: string; userId: string; close: () =
     working.current = true; setBusy(true); setError("");
     try {
       if (kind === "approve") await client.approveAssignment(id);
-      else await client.rejectAssignment(id, reason);
-      setRejecting(false); setReason(""); await load();
+      else {
+        const form = photos.length ? new FormData() : undefined;
+        photos.forEach((photo) => form?.append("photos", photo));
+        await client.rejectAssignment(id, reason, form);
+      }
+      setRejecting(false); setReason(""); setPhotos([]); await load();
     } catch (e) { setError(errorMessage(e)); }
     finally { working.current = false; setBusy(false); }
   }
@@ -92,6 +104,7 @@ function Thread({ id, userId, close }: { id: string; userId: string; close: () =
         {messages.map((message) => <article key={message.id} style={{ padding: "10px 0", borderBottom: "1px solid #8885" }}>
           <strong>{message.author_name}</strong> · {conversationEventLabel(message.kind)}
           <div className="muted">{message.kind === "legacy" ? "Record last updated: " : ""}{householdDateTime(message.created)}</div>
+          {!!message.denial_photos?.length && <DenialPhotos message={message} />}
           {message.body && <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{message.body}</p>}
         </article>)}
       </div>
@@ -103,7 +116,40 @@ function Thread({ id, userId, close }: { id: string; userId: string; close: () =
         <button disabled={busy} onClick={() => void decide("approve")}>Approve chore</button>
         <button disabled={busy} onClick={() => setRejecting(!rejecting)}>Reject chore</button>
       </div>}
-      {rejecting && <div><label>Reason for return<input aria-label="Reason for return" maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} /></label><button disabled={busy} onClick={() => void decide("reject")}>Confirm rejection</button></div>}
+      {rejecting && <div>
+        <label>Reason for return<input aria-label="Reason for return" maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
+        <label>Attach photos<input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy || photos.length >= 3} onChange={(e) => {
+          const selected = Array.from(e.currentTarget.files ?? []);
+          e.currentTarget.value = "";
+          if (selected.length + photos.length > 3 || selected.some((file) => file.size > 5 * 1024 * 1024)) {
+            setError("Choose up to three photos, 5 MB each.");
+            return;
+          }
+          setError("");
+          setPhotos([...photos, ...selected]);
+        }} /></label>
+        {photos.map((photo, index) => <div key={`${photo.name}-${index}`}>
+          {photo.name} <button disabled={busy} onClick={() => setPhotos(photos.filter((_, i) => i !== index))}>Remove</button>
+        </div>)}
+        <button disabled={busy || assignment?.status !== "completed"} onClick={() => void decide("reject")}>Confirm rejection</button>
+      </div>}
     </section>
   </dialog>;
+}
+
+function DenialPhotos({ message }: { message: ChoreMessage }) {
+  const [urls, setUrls] = useState<string[]>([]);
+  const [error, setError] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void client.denialPhotoUrls(message).then((value) => { if (active) setUrls(value); }).catch(() => { if (active) setError(true); });
+    return () => { active = false; };
+  }, [message]);
+  return <div>
+    {urls.map((uri, index) => <a key={uri} href={uri} target="_blank" rel="noreferrer">
+      {/* Protected PocketBase URLs include a short-lived token. */}
+      <img src={uri} alt={`Reference photo ${index + 1}`} style={{ maxWidth: "100%", maxHeight: 180 }} onError={() => setError(true)} />
+    </a>)}
+    {error && <p>Couldn’t load the reference photos.</p>}
+  </div>;
 }

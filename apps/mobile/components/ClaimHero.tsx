@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Image, View, StyleSheet, TouchableOpacity } from "react-native";
 import { Text, useTheme } from "react-native-paper";
 import { ChunkyButton } from "./ChunkyButton";
@@ -25,6 +26,7 @@ export function ClaimHero({
   accent,
   onSpend,
   onAvatarPress,
+  headerAction,
   animated = false,
 }: {
   name: string;
@@ -41,6 +43,7 @@ export function ClaimHero({
   onSpend?: () => void;
   /** Tap the picture to change it. */
   onAvatarPress?: () => void;
+  headerAction?: ReactNode;
   /** Count the number up when the balance increases. Off in calm mode. */
   animated?: boolean;
 }) {
@@ -62,6 +65,7 @@ export function ClaimHero({
           )}
         </TouchableOpacity>
         <Text style={styles.headerName}>{name}</Text>
+        {headerAction}
       </View>
       <View style={styles.body}>
         <Text style={[styles.label, { color: theme.colors.onSurfaceVariant }]}>
@@ -107,7 +111,7 @@ const styles = StyleSheet.create({
   },
   avatar: { fontSize: 34 },
   avatarImage: { width: 40, height: 40, borderRadius: 20 },
-  headerName: { fontFamily: "Fredoka_600SemiBold", fontSize: 20, color: "#ffffff" },
+  headerName: { flex: 1, fontFamily: "Fredoka_600SemiBold", fontSize: 20, color: "#ffffff" },
   body: { paddingHorizontal: 20, paddingVertical: 18, alignItems: "center" },
   label: { fontSize: 13, letterSpacing: 0.4, textTransform: "uppercase" },
   amountRow: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 2 },

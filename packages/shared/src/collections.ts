@@ -18,6 +18,7 @@ export const Collections = {
   TimeGrants: "time_grants",
   TimeLedger: "time_ledger",
   TimeRedemptions: "time_redemptions",
+  ShoppingItems: "shopping_items",
   Kudos: "kudos",
 } as const;
 

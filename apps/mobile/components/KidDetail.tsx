@@ -1,4 +1,5 @@
 import { KidPreview } from "../screens/KidPreview";
+import { ChoreSummaryCard } from "./ChoreSummaryCard";
 import { StreakHistory } from "./StreakHistory";
 import { ConversationButton } from "./ChoreConversation";
 import { EarnedTimeBank } from "./EarnedTimeBank";
@@ -265,9 +266,6 @@ export function KidDetail({
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} />}
       >
-        {kid && <Button onPress={() => setPreview(true)}>View as kid</Button>}
-        {kid && <StreakHistory child={kidId} days={kid.streak_count ?? 0} />}
-        <EarnedTimeBank childId={kidId} />
         {kid && (
           <ClaimHero
             name={kid.display_name}
@@ -279,8 +277,23 @@ export function KidDetail({
             dollarValue={dollarValue}
             toDoLabel={toDo === 0 ? "No chores in progress" : `${toDo} chore${toDo === 1 ? "" : "s"} in progress`}
             accent={accent}
+            headerAction={(
+              <IconButton
+                icon="account-eye-outline"
+                mode="contained"
+                size={26}
+                containerColor={theme.colors.surface}
+                iconColor={theme.colors.onSurface}
+                style={styles.previewButton}
+                accessibilityLabel={`View as ${kid.display_name}`}
+                accessibilityHint="Opens the read-only kid preview"
+                onPress={() => setPreview(true)}
+              />
+            )}
           />
         )}
+        {kid && <StreakHistory child={kidId} days={kid.streak_count ?? 0} />}
+        <EarnedTimeBank childId={kidId} />
 
         <View style={styles.adjustRow}>
           <ChunkyButton label="Bonus" icon="plus" onPress={() => openAdjust(1)} style={styles.adjustBtn} />
@@ -354,19 +367,14 @@ export function KidDetail({
         ) : (
           <>
             {history.slice(0, 3).map((a) => (
-              <Card key={a.id} style={styles.card}>
-                <Card.Content style={styles.rowBetween}>
-                  <View style={styles.flex}>
-                    <Text variant="bodyMedium">{a.expand?.chore?.name ?? "Chore"}{a.reaction ? `  ${a.reaction}` : ""}</Text>
-                    <Text variant="bodySmall">{householdDateTime(a.approved_at || a.updated)}</Text>
-                    <ConversationButton assignmentId={a.id} />
-                  </View>
-                  <Text variant="bodyMedium" style={{ color: theme.colors.primary, fontWeight: "700" }}>
-                    +{a.expand?.chore ? payLabel(a.expand.chore, "", a.credit_percent) : "?"}
-                    {a.credit_percent && a.credit_percent < 100 ? ` (${a.credit_percent}%)` : ""}
-                  </Text>
-                </Card.Content>
-              </Card>
+              <ChoreSummaryCard
+                key={a.id}
+                title={`${a.expand?.chore?.name ?? "Chore"}${a.reaction ? `  ${a.reaction}` : ""}`}
+                detail={householdDateTime(a.approved_at || a.updated)}
+                reward={`+${a.expand?.chore ? payLabel(a.expand.chore, "", a.credit_percent) : "?"}${a.credit_percent && a.credit_percent < 100 ? ` (${a.credit_percent}%)` : ""}`}
+              >
+                <ConversationButton assignmentId={a.id} />
+              </ChoreSummaryCard>
             ))}
             {onOpenLedger && (
               <Button mode="text" compact onPress={() => onOpenLedger(kidId)} style={{ alignSelf: "flex-start" }}>
@@ -690,6 +698,7 @@ function FamilyLinkCard({ kid, onSaved }: { kid: User; onSaved: () => void }) {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { padding: 16, gap: 10, paddingBottom: 32 },
+  previewButton: { width: 48, height: 48, margin: 0 },
   adjustRow: { flexDirection: "row", gap: 10 },
   adjustBtn: { flex: 1 },
   section: { marginTop: 10, letterSpacing: 1, fontSize: 11 },

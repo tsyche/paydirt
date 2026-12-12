@@ -1,3 +1,4 @@
+import { completionFormWithPhoto } from "../../../packages/shared/src/integration.fixtures";
 import { expect, test } from "@playwright/test";
 import { PaydirtClient } from "@paydirt/shared";
 
@@ -71,9 +72,14 @@ test("conversation draft survives reload and an alert opens the exact occurrence
   await expect(thread).toContainText("Alert opens this chore");
   await thread.getByRole("button", { name: "Reject chore", exact: true }).click();
   await thread.getByRole("textbox", { name: "Reason for return", exact: true }).fill("Please check the edges.");
+  const image = completionFormWithPhoto().get("photo") as File;
+  await thread.getByLabel("Attach photos").setInputFiles({
+    name: "reference.jpg", mimeType: "image/jpeg", buffer: Buffer.from(await image.arrayBuffer()),
+  });
   await thread.getByRole("button", { name: "Confirm rejection", exact: true }).click();
   await expect(thread).toContainText("Status: rejected");
   await expect(thread).toContainText("Please check the edges.");
+  await expect(thread.getByRole("img", { name: "Reference photo 1" })).toBeVisible();
   expect((await parent.listChoreMessages(a.id)).some((r) => r.body === "Draft stays here")).toBe(false);
 });
 

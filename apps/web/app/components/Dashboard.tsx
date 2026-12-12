@@ -5,6 +5,7 @@ import { useGrantStatusRefresh } from "../lib/useGrantStatusRefresh";
 
 import { createTrackedRefresh, initialRefreshStatus } from "@paydirt/shared";
 
+import { ShoppingList } from "./ShoppingList";
 import { StreakHistory } from "./StreakHistory";
 import { DeliverNowButton } from "./DeliverNowButton";
 import { timerEvidence } from "@paydirt/shared";
@@ -36,7 +37,7 @@ import { HouseholdSettings } from "./HouseholdSettings";
 import { RecurringDueFields } from "./RecurringDueFields";
 import { ResubmissionInfo } from "./ResubmissionInfo";
 import { PartialCredit } from "./PartialCredit";
-import { ConversationButton } from "./ChoreConversation";
+import { ConversationButton, RejectChoreButton } from "./ChoreConversation";
 import { PastScreenGrants } from "./PastScreenGrants";
 import { useHistoryFeed } from "../lib/useHistoryFeed";
 import { KidSettings } from "./KidSettings";
@@ -51,13 +52,14 @@ import { Celebration } from "./Celebration";
 
 const ASSIGN_DRAFT_KEY = "paydirt.assignDraft";
 
-type TabKey = "approvals" | "kids" | "chores" | "ledger" | "alerts";
+type TabKey = "approvals" | "kids" | "chores" | "ledger" | "alerts" | "shopping";
 const TABS: { key: TabKey; label: string }[] = [
   { key: "approvals", label: "📥 Approvals" },
   { key: "kids", label: "🧒 Kids" },
   { key: "chores", label: "📋 Chores" },
   { key: "ledger", label: "📒 Ledger" },
   { key: "alerts", label: "🔔 Alerts" },
+  { key: "shopping", label: "Shopping" },
 ];
 
 type Expanded<T> = T & { expand?: Record<string, User | Chore> };
@@ -293,6 +295,8 @@ export function Dashboard({
           ))}
         </div>
 
+        {tab === "shopping" && <ShoppingList />}
+
         {tab === "kids" && (<>
         {/* ── Kids ── */}
         <h2>Kids</h2>
@@ -495,15 +499,7 @@ export function Dashboard({
                 {a.expand?.chore && <PartialCredit chore={a.expand.chore as Chore} currency={currencyName} onApprove={(percent) => act(() => client.approveAssignment(a.id, percent))} />}
                 <ConversationButton assignmentId={a.id} />
 
-                <button
-                  className="danger sm"
-                  onClick={() => {
-                    const msg = window.prompt("Reason (optional):") ?? "";
-                    void act(() => client.rejectAssignment(a.id, msg));
-                  }}
-                >
-                  Reject
-                </button>
+                <RejectChoreButton assignmentId={a.id} />
               </div>
             </div>
           ))}

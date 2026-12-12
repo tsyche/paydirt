@@ -1,3 +1,4 @@
+import { completionFormWithPhoto } from "../../../packages/shared/src/integration.fixtures";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { cpSync, mkdtempSync, rmSync } from "node:fs";
@@ -18,7 +19,9 @@ vi.mock("@react-native-async-storage/async-storage", () => ({ default: {
   removeItem: async (key: string) => { storage.delete(key); },
 } }));
 vi.mock("react-native-sse", async () => ({ default: (await import("eventsource")).EventSource }));
-vi.mock("react-native", () => ({ Platform: { OS: "android" }, AppState: {
+vi.mock("react-native", () => ({
+  Image: ({ source, accessibilityLabel }: { source: { uri: string }; accessibilityLabel: string }) => createElement("img", { src: source.uri, alt: accessibilityLabel }),
+  Platform: { OS: "android" }, AppState: {
   currentState: "active",
   addEventListener: (_event: string, listener: (state: string) => void) => {
     appStateListeners.add(listener);
@@ -151,6 +154,25 @@ describe("Native chore conversations (real PocketBase)", () => {
   async function write(view: ReactTestRenderer, body: string) {
     await act(async () => { input(view).props.onChangeText(body); await new Promise((done) => setTimeout(done, 20)); });
   }
+  it("shows the private reference photo when a kid opens the rejected chore conversation", async () => {
+    const a = await assignment();
+    const view = await mount(a.id);
+    try {
+      await kid.markComplete(a.id);
+      const form = new FormData();
+      form.append("photos", completionFormWithPhoto().get("photo") as File, "example.jpg");
+      await parent.rejectAssignment(a.id, "Use this as an example", form);
+      await settle(view, "Use this as an example");
+      for (let i = 0; i < 50 && !view.root.findAllByType("img").length; i++) {
+        await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
+      }
+      const image = view.root.findByType("img");
+      expect(image.props.alt).toBe("Reference photo 1");
+      expect((await fetch(image.props.src)).ok).toBe(true);
+    } finally {
+      await act(async () => view.unmount());
+    }
+  });
   it.each([false, true])("submits explained timer work for review, not payment (started=%s)", async (started) => {
     let a = await assignment({ timer_minutes: 30 });
     if (started) a = await kid.startChoreTimer(a.id);

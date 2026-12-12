@@ -16,8 +16,9 @@ Development ports remain 3110–3119. Production was not changed during this aud
 
 ## Recommended Next 3
 
-1. **Expiry warnings for kids** — notify kids before earned Grit lapses. ~2–4 hrs.
-2. **Household shopping list** — let kids and parents flag items the household needs and track them on one shared list. ~4–6 hrs.
+1. **Parent alerts for economy thresholds** — alert parents when chore potential or actual earnings cross a configured limit. ~3–5 hrs.
+2. **Kid asks for more time** — let a kid request more time and offer parents a bonus chore as a response. ~4–6 hrs after design.
+3. **Activity heatmap** — show a year of chore activity alongside the monthly activity report.
 
 ## Known Issues
 
@@ -119,8 +120,6 @@ comparison are in the [shipped ledger](docs/ledger/ROADMAP_SHIPPED.md#parent-par
 - **PD savings with real-money transfer tracking (idea, 2026-12-10)** — a savings section in PayDirt that parents can turn on or off. A kid moves Grit or dollars into it, with a before-and-after visual. It keeps two totals: red "saved in PayDirt, not yet moved" and green "confirmed in the real savings account". The parent moves the real money outside the app, then marks the amount they approve as moved, which shifts it from red to green. Needs ledger-backed, retry-safe moves, partial approval, kid and parent history, and web/mobile parity. Settle how this relates to savings goals and compound interest (which total earns, and no double counting). 🧑 needs-human: decide units, reversal rules and whether red money is still spendable.
 - **Configurable denial penalty (idea, 2026-12-11)** — optional penalty when a parent sends a chore back for not being done right. Configurable per child or for the whole household (household default, per-kid override), **off by default**. When it's on, the parent's denial confirmation ("Send chore back" on web + mobile) gets an optional apply-penalty control, and the denial alert the kid receives shows the penalty alongside the rejection message. The penalty writes a negative ledger adjustment (retry-safe, reason naming the assignment) — never a direct balance edit. Open: penalty units (grit or dollars), whether a later approval of the resubmission refunds it, floor-at-zero behavior, and interaction with streaks/expiry. Parity: the setting and the confirmation control ship on web and mobile together. ~4–6 hrs after those rules are settled.
   - 🧑 needs-human: decide the default amount, refund-on-approval behavior, and floor-at-zero policy.
-- **Denial proof photos (idea, 2026-12-11)** — when denying, the parent can attach photo(s) showing what "done right" looks like (e.g. the folded pile, the clean sink), and the child views them on the rejected chore. Builds on the rejection flow (`rejection_message` + the chore conversation thread, which is text-only today): pick where the photos live (thread attachments vs. assignment fields), keep the current audience rules (assigned kid + household parents only, hidden from siblings), and ship attach on parent web/mobile plus view on both kid layouts. ~3–5 hrs after the storage choice.
-  - 🧑 needs-human: settle attachment storage, size/count limits, and retention.
 
 Reviewed 2026-11-10. Reliability and release acceptance come first; the server-free spike is explicitly deferred. Shipped items live in the ledger, not here.
 
@@ -141,10 +140,8 @@ Reviewed 2026-11-10. Reliability and release acceptance come first; the server-f
 
 - **Parent alerts for economy thresholds (2026-11-02)** — informational ntfy to parents, never blocking, when something drifts past a limit they set: (a) a kid's weekly potential (dollars) above a ceiling, e.g. $40, which fires when chores are assigned or repriced, not daily; (b) actual weekly earnings or screen minutes bought or earned above a ceiling, checked in the weekly digest or after the day's approvals. Household settings: per-kid or household "alert above $/week" and "alert above screen min/week", both off by default. One alert per kid per threshold per week (dedupe marker) so it can't nag; suppressed in vacation mode. Reuses `weeklyPotential`/`householdWeeklyBucks`, `bankView` and the period sums in [overview.ts](packages/shared/src/overview.ts), so the numbers match the Overview. Parity: the settings go on web and mobile together. **Gotcha:** the potential figure is a perfect-compliance ceiling and reads high, so tie the threshold to it knowingly, or alert on actuals as the primary signal. ~3–5 hrs.
 
-- **Expiry warnings for kids (2026-11-02)** — when `expiry_days` is on, ntfy the kid a week and a day before grit lapses ("40 Grit expires in 7 days; spend it or lose it"). Expiry is tracked per earn row by its `created` date, so each chore's grit has its own clock. The daily cron computes what will actually lapse in the next 7 days and 1 day, and dedupes (a warned-at marker per kid and window) so it never repeats. Reuse the existing `expiryLapse` for the lot-remaining data: share one pure function in `packages/shared` for the cron, the warning and a "expiring soon" line in the kid bank card. Suppressed during vacation mode. Kudos grit is excluded. ~2–4 hrs.
 
 
-- **Household shopping list / "we're out of X" requests** (2026-11-02) — kids and parents flag missing household items; parents get one de-duplicated list with Bought / Dismiss and the kid gets a push back. No grit reward. Draft: [docs/plans/shopping-list.md](docs/plans/shopping-list.md). Parent list must ship on web and mobile together. ~4–6 hrs.
 
 - **Overview weekly potential looks high (2026-11-02)** — it is a perfect-compliance ceiling (every daily chore, every day, no missed days). Add a realistic figure next to it, such as the trailing 4-week actual average per week, once there are a few weeks of real data. ~2–3 hrs once enough data exists.
 

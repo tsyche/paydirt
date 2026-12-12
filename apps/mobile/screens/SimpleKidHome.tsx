@@ -1,3 +1,4 @@
+import { ShoppingListButton } from "../components/ShoppingList";
 import { BadgeShelf } from "../components/BadgeShelf";
 import { computeBadges, type EarnedBadge } from "@paydirt/shared";
 import { StreakHistory } from "../components/StreakHistory";
@@ -65,6 +66,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
   const [kudos, setKudos] = useState<KudosAward[]>([]);
   const [earnedBadges, setEarnedBadges] = useState<EarnedBadge[]>([]);
   const [bankGoals, setBankGoals] = useState<SavingsGoal[]>([]);
+  const [expiringGrit, setExpiringGrit] = useState(0);
   const [bankRequests, setBankRequests] = useState<SpendRequest[]>([]);
   const [bankGrants, setBankGrants] = useState<TimeGrant[]>([]);
   const [replies, setReplies] = useState<Record<string, string>>({});
@@ -95,7 +97,10 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
         client.listQueuedGrantsForChild(user.id),
         client.listApprovedHistory(user.id, 50),
       ]);
-      await client.listEarnedBadges(user.id).then(setEarnedBadges).catch(() => {});
+      await Promise.all([
+        client.listEarnedBadges(user.id).then(setEarnedBadges).catch(() => {}),
+        client.getExpiringGrit({ id: user.id, balance: bal }, household).then(setExpiringGrit).catch(() => setExpiringGrit(0)),
+      ]);
       setMe(freshMe);
       setBalance(bal);
       setAssignments(list as Expanded[]);
@@ -240,6 +245,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} />}
       >
+        <ShoppingListButton simple />
         <SimpleBalanceHero user={me} balance={balance} currency={currencyName} bank={bank}
           accent={accentColor} animated={!calm}
           onAvatarPress={() => void changeAvatar(user.id, setSnack).then((ok) => { if (ok) void reload(); })} />
@@ -253,7 +259,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
           goalsAchieved: bankGoals.filter((goal) => goal.achieved).length,
           balance,
         }, earnedBadges)} kudos={kudos} currency={currencyName} />}
-        <MyBank earnedTime={<EarnedTimeBank childId={user.id} kidControl />} balance={balance} currency={currencyName} goodsRate={goodsRate} screenRate={rate} assignments={assignments} goals={bankGoals} requests={bankRequests} grants={bankGrants} simple />
+        <MyBank expiringGrit={expiringGrit} earnedTime={<EarnedTimeBank childId={user.id} kidControl />} balance={balance} currency={currencyName} goodsRate={goodsRate} screenRate={rate} assignments={assignments} goals={bankGoals} requests={bankRequests} grants={bankGrants} simple />
 
         <Surface style={styles.choreCard} elevation={2}>
           <Text style={styles.choreEmoji}>📱</Text>

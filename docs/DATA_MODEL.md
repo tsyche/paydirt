@@ -113,8 +113,7 @@ One per assigned chore occurrence and child; recurring chores can have multiple 
 ### `chore_messages`
 
 An immutable timeline per assignment occurrence. New messages are plain text,
-1–1,000 characters; corrections use a follow-up reply. No attachments or message
-edit/delete API. History is retained with the occurrence; personal archives never
+1–1,000 characters. Corrections use a follow-up reply. Rejection events can hold protected reference photos. Clients cannot edit or delete messages. History is retained with the occurrence; personal archives never
 delete it or affect another participant. Occurrence deletion is blocked while its
 conversation exists. Legacy feedback is backfilled without rewriting old fields;
 when the original parent author is unknown, it is labelled "Parent". Legacy
@@ -127,6 +126,7 @@ known submission/approval dates remain exact.
 | author / author_name / author_role | relation / text / select | server-stamped author ID plus name/role snapshots; system and unknown legacy authors are explicit |
 | kind | select | `message`, `submitted`, `approved`, `rejected`, `reopened`, `closed`, or `legacy` |
 | body | text | message, submission note, or decision feedback; older feedback is retained even if longer than the new-message limit |
+| denial_photos | protected files | up to three JPEG, PNG, or WebP files, 5 MB each, on parent rejection events |
 | sequence | integer | unique monotonic order within the occurrence, allocated inside the write transaction |
 | request_key | text | unique per author when set; uncertain sends retry the same key/body/occurrence |
 | created | autodate | server time, displayed in household timezone; known legacy submission/approval dates are preserved |
@@ -348,6 +348,16 @@ reply and the original message.
 | child | relation → users | must be the caller; required |
 | code | select | ok / question / later / please |
 
+### `shopping_items`
+
+An open item is unique per household and normalized name. The server trims and collapses whitespace and folds case for matching. `requested_by` stores all requesters for the open item. A duplicate request joins the item once. `status` progresses from `requested` to `bought` or `dismissed`, with parent and time recorded for each resolution. Resolved rows remain available as history.
+
+Parents read their household's collection, including requester names. Kids use a private endpoint that returns only their own items and omits other requesters. All writes use server routes. Kids can create up to ten new items per rolling 24 hours. The tick batches new child requests to parents, and marking an item bought notifies its child requesters. Dismissal is silent.
+
+### `expiry_warning_markers`
+
+Server-only last-sent household dates for the one-day and seven-day Grit expiry warnings. Each child has at most one marker row. Inbox deletion does not affect the marker.
+
 ### `inbox`
 Per-user copy of every push the server sends (also during quiet hours), so
 people can review and clear past alerts. Owner can list/view/delete; clients
@@ -412,7 +422,7 @@ The separate Family Link reconciliation job lives in [familylink.pb.js](../pocke
 
 | Job | Schedule | Does |
 |-----|----------|------|
-| paydirt_tick | every 10 min | approval nudges (`nudge_hours`), daily chore reminders (`reminder_time`), deadline escalation (`due_at`: 24h → 2h → overdue, parents pinged on overdue), kid one-shot reminders, per-kid chore summary (`digest_*`) |
+| paydirt_tick | every 10 min | approval nudges (`nudge_hours`), daily chore reminders (`reminder_time`), deadline escalation (`due_at`: 24h → 2h → overdue, parents pinged on overdue), kid one-shot reminders, per-kid chore summary (`digest_*`), batched shopping requests |
 | paydirt_recurring | every minute | create due recurring assignments, including the new daily occurrence after household midnight; preserve previous pending approvals; close daily occurrences left `assigned`, or `rejected` and untouched, since before household midnight so they cannot freeze the chore (history stays in the timeline) |
 | paydirt_daily | 03:00 | currency expiry (`expiry_days`, per-kid ledger replay oldest-first via `expiryLapse`, one compensating negative adjustment capped at balance), streak refresh (zeroes broken streaks), recurring chore auto-assignment (silent: `assignments.auto_created`, no per-chore push; re-creates assignments for recurring chores when no open one exists per kid) |
 | paydirt_digest | Sun 18:00 | weekly per-kid summary (chores, earned/spent, balances, pending count) to parents |

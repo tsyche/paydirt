@@ -3,16 +3,17 @@ import type { TraceGrant, TraceLedgerEntry } from "./grantTrace";
 import { errorMessage } from "./errors";
 import type { DeliveryBatchItem, DeliveryBatchResult } from "./timeBank";
 import PocketBase from "pocketbase";
-import { expiryLapse } from "./scheduling";
+import { expiryForecast, expiryLapse } from "./scheduling";
 import { Collections } from "./collections";
 import { resumeRealtime as forceRealtimeResume, type RealtimeLike } from "./realtime";
 import { choreLimit, limitWindowDays, limitWindowStart, type LimitWarning, type RecentAssignmentRow } from "./choreLimit";
-import { localDateInstant, householdMonthRange, setHouseholdTimeZone } from "./dates";
+import { localDateInstant, localDateKey, householdMonthRange, setHouseholdTimeZone } from "./dates";
 import { screenCost, screenDescription, type ScreenPreset } from "./screenTime";
 import type { ArchivedItem, ArchiveKind } from "./archives";
 import { visibleHistoryPage, type HistoryPage, type ScreenGrantHistoryRow } from "./history";
 import type {
   StreakHistoryEntry,
+  ShoppingItem,
   Assignment,
   Broadcast,
   BroadcastReply,
@@ -363,11 +364,23 @@ export class PaydirtClient {
     });
   }
 
-  rejectAssignment(assignmentId: string, message?: string): Promise<Assignment> {
+  rejectAssignment(assignmentId: string, message?: string, photos?: FormData): Promise<Assignment> {
+    if (photos) {
+      photos.append("reason", message ?? "");
+      return this.pb.send<Assignment>(`/api/paydirt/assignments/${encodeURIComponent(assignmentId)}/reject-with-photos`, {
+        method: "POST", body: photos,
+      });
+    }
     return this.pb.collection(Collections.Assignments).update<Assignment>(assignmentId, {
       status: "rejected",
       rejection_message: message ?? "",
     });
+  }
+
+  async denialPhotoUrls(message: ChoreMessage): Promise<string[]> {
+    if (!message.denial_photos?.length) return [];
+    const token = await this.pb.files.getToken({ requestKey: null });
+    return message.denial_photos.map((name) => this.pb.files.getURL({ collectionName: "chore_messages", id: message.id }, name, { token }));
   }
 
   /** Kid replies to a rejection; parents get notified by the hook. */
@@ -454,6 +467,19 @@ export class PaydirtClient {
       filter: this.pb.filter("user = {:u}", { u: userId }),
       sort: "-created",
     });
+  }
+
+  async getExpiringGrit(child: Pick<User, "id" | "balance">, household: Household): Promise<number> {
+    const days = household.expiry_days ?? 0;
+    if (household.paused || days <= 0) return 0;
+    const now = new Date();
+    const start = Date.parse(localDateKey(now));
+    const rows = (await this.listTransactions(child.id)).map((row) => ({
+      ...row, created: new Date(row.created.replace(" ", "T")),
+    }));
+    return expiryForecast(rows, now, days, child.balance)
+      .filter((lot) => Date.parse(localDateKey(lot.expires)) - start <= 7 * 86400_000)
+      .reduce((total, lot) => total + lot.amount, 0);
   }
 
   /** Transactions for a given calendar month (year/month are 1-based). */
@@ -544,6 +570,29 @@ export class PaydirtClient {
       given_by: parent.id,
       bucks,
       reason: reason.trim(),
+    });
+  }
+
+  listShoppingItems(): Promise<ShoppingItem[]> {
+    if (this.isParent) {
+      return this.pb.collection(Collections.ShoppingItems).getFullList<ShoppingItem>({
+        sort: "-updated", expand: "requested_by", requestKey: null,
+      });
+    }
+    return this.pb.send<ShoppingItem[]>("/api/paydirt/shopping-items/mine", { requestKey: null });
+  }
+
+  subscribeToShoppingList(refresh: () => void): Promise<() => void> {
+    return this.pb.collection(Collections.ShoppingItems).subscribe("*", refresh);
+  }
+
+  requestShoppingItem(name: string): Promise<{ id: string }> {
+    return this.pb.send("/api/paydirt/shopping-items", { method: "POST", body: { name }, requestKey: null });
+  }
+
+  resolveShoppingItem(id: string, status: "bought" | "dismissed"): Promise<{ ok: boolean }> {
+    return this.pb.send(`/api/paydirt/shopping-items/${encodeURIComponent(id)}/resolve`, {
+      method: "POST", body: { status }, requestKey: null,
     });
   }
 

@@ -9,6 +9,33 @@ routerAdd("POST", "/api/paydirt/assignments/{id}/messages", (e) => {
   return e.json(200, { id });
 }, $apis.requireAuth());
 
+routerAdd("POST", "/api/paydirt/assignments/{id}/reject-with-photos", (e) => {
+  if (e.auth.getString("role") !== "parent") throw new ForbiddenError("Only parents can send a chore back.");
+  const body = e.requestInfo().body;
+  const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+  const photos = e.findUploadedFiles("photos");
+  if (reason.length > 1000 || !photos.length || photos.length > 3) throw new BadRequestError("Add one to three photos and a reason of up to 1,000 characters.");
+  const id = e.request.pathValue("id");
+  let result;
+  e.app.runInTransaction((tx) => {
+    const assignment = tx.findRecordById("assignments", id);
+    const chore = tx.findRecordById("chores", assignment.getString("chore"));
+    if (e.auth.getString("household") !== chore.getString("household")) throw new ForbiddenError("This chore belongs to another household.");
+    if (assignment.getString("status") !== "completed") throw new BadRequestError("Only submitted chores can be sent back.");
+    assignment.set("status", "rejected");
+    assignment.set("rejection_message", reason);
+    assignment.set("thread_actor", e.auth.id);
+    assignment.set("submission_note", "");
+    tx.save(assignment);
+    const [rejection] = tx.findRecordsByFilter("chore_messages", "assignment = {:id} && kind = 'rejected'", "-sequence", 1, 0, { id });
+    rejection.set("denial_photos", photos);
+    tx.save(rejection);
+    result = assignment.publicExport();
+    delete result.thread_actor;
+  });
+  return e.json(200, result);
+}, $apis.requireAuth(), $apis.bodyLimit(16 * 1024 * 1024));
+
 onRecordCreateRequest((e) => {
   e.record.set("thread_actor", ""); e.record.set("submission_note", ""); e.next();
 }, "assignments");

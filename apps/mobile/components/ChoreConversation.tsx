@@ -1,3 +1,5 @@
+import type { ImagePickerAsset } from "expo-image-picker";
+import { DenialPhotoPicker, DenialPhotos, sendBackWithPhotos } from "./DenialPhotos";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, ScrollView, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -41,6 +43,7 @@ function Thread({ id, userId, close }: { id: string; userId: string; close: () =
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [photos, setPhotos] = useState<ImagePickerAsset[]>([]);
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const working = useRef(false);
@@ -88,8 +91,8 @@ function Thread({ id, userId, close }: { id: string; userId: string; close: () =
     }
     working.current = true; setBusy(true); setError("");
     try {
-      if (kind === "approve") await client.approveAssignment(id); else await client.rejectAssignment(id, reason);
-      setRejecting(false); setReason(""); await load();
+      if (kind === "approve") await client.approveAssignment(id); else await sendBackWithPhotos(id, reason, photos);
+      setRejecting(false); setReason(""); setPhotos([]); await load();
     } catch (e) { setError(errorMessage(e)); }
     finally { working.current = false; setBusy(false); }
   }
@@ -103,6 +106,7 @@ function Thread({ id, userId, close }: { id: string; userId: string; close: () =
         <Text variant="titleSmall">{message.author_name} · {conversationEventLabel(message.kind)}</Text>
         <Text variant="bodySmall">{message.kind === "legacy" ? "Record last updated: " : ""}{householdDateTime(message.created)}</Text>
         {!!message.body && <Text>{message.body}</Text>}
+        {!!message.denial_photos?.length && <DenialPhotos message={message} />}
       </View>)}
     </ScrollView></Dialog.ScrollArea>
     <Dialog.Content style={{ gap: 8, paddingTop: 12 }}>
@@ -114,7 +118,7 @@ function Thread({ id, userId, close }: { id: string; userId: string; close: () =
         <Button disabled={busy} onPress={() => void decide("approve")}>Approve chore</Button>
         <Button disabled={busy} onPress={() => setRejecting(!rejecting)}>Reject chore</Button>
       </View>}
-      {rejecting && <><TextInput label="Reason for return" value={reason} maxLength={500} onChangeText={setReason} /><Button disabled={busy} onPress={() => void decide("reject")}>Confirm rejection</Button></>}
+      {rejecting && <><TextInput label="Reason for return" value={reason} maxLength={500} onChangeText={setReason} /><DenialPhotoPicker assets={photos} onChange={setPhotos} disabled={busy} /><Button disabled={busy} onPress={() => void decide("reject")}>Confirm rejection</Button></>}
     </Dialog.Content>
     <Dialog.Actions><Button disabled={busy} onPress={close}>Close conversation</Button><Button mode="contained" disabled={busy || !ready || !draft.body.trim()} loading={busy} onPress={() => void send()}>{draft.pending ? "Retry message" : "Send message"}</Button></Dialog.Actions>
   </Dialog></Portal>;

@@ -104,6 +104,10 @@ function logToInbox(app, userId, title, message, type, source) {
 // `type` is an optional string passed through to the UP payload for Phase 2 triggers.
 function notifyUserRecord(app, user, title, message, type, source) {
   const inboxId = logToInbox(app, user.id, title, message, type, source);
+  pushUserRecord(app, user, title, message, type, inboxId);
+}
+
+function pushUserRecord(app, user, title, message, type, inboxId) {
   if (isQuietHours(app, user.getString("household"))) return;
   const endpoint = user.getString("up_endpoint");
   if (endpoint) {
@@ -159,4 +163,4 @@ function clearSource(app, source, userId) {
   }
 }
 
-module.exports = { clearSource, logToInbox, sendNtfy, sendViaEndpoint, notifyUser, notifyParents, notifyChildren, notifyUserRecord };
+module.exports = { clearSource, logToInbox, sendNtfy, sendViaEndpoint, notifyUser, notifyParents, notifyChildren, notifyUserRecord, pushUserRecord };

@@ -72,8 +72,7 @@ const EXPIRED_REASON_PREFIX = "Expired rewards";
 // oldest lots first, so spent grit can't expire twice and a fresh earn is never
 // charged for an old one. Non-earn credits never expire. rows: [{id, type,
 // amount, created: Date, reason, expiry_processed}].
-function expiryLapse(rows, now, expiryDays, balance) {
-  if (expiryDays <= 0) return { lapse: 0, staleIds: [] };
+function remainingEarnLots(rows, expiryDays) {
   const span = expiryDays * DAY_MS;
   const sorted = rows.slice().sort((a, b) => a.created.getTime() - b.created.getTime());
   const lots = [];
@@ -93,10 +92,87 @@ function expiryLapse(rows, now, expiryDays, balance) {
       debit -= take;
     }
   }
+  return lots;
+}
+
+function expiryLapse(rows, now, expiryDays, balance) {
+  if (expiryDays <= 0) return { lapse: 0, staleIds: [] };
+  const span = expiryDays * DAY_MS;
+  const lots = remainingEarnLots(rows, expiryDays);
   const stale = lots.filter((l) => !l.row.expiry_processed && l.row.created.getTime() + span <= now.getTime());
   let left = 0;
   for (const l of stale) left += l.left;
   return { lapse: Math.max(0, Math.min(left, balance)), staleIds: stale.map((l) => l.row.id) };
+}
+
+function expiryForecast(rows, now, expiryDays, balance) {
+  if (expiryDays <= 0 || balance <= 0) return [];
+  let available = balance;
+  const upcoming = [];
+  for (const lot of remainingEarnLots(rows, expiryDays)) {
+    if (lot.row.expiry_processed) continue;
+    const amount = Math.min(lot.left, available);
+    available -= amount;
+    const expires = new Date(lot.row.created.getTime() + expiryDays * DAY_MS);
+    if (amount > 0 && expires > now) upcoming.push({ amount, expires });
+    if (available <= 0) break;
+  }
+  return upcoming;
+}
+
+function expiryLedger(app, uid) {
+  return app.findRecordsByFilter("currency_transactions", "user = {:u}", "created,id", 0, 0, { u: uid }).map((t) => ({
+    id: t.id,
+    type: t.getString("type"),
+    amount: t.getFloat("amount"),
+    created: new Date(t.getString("created").replace(" ", "T")),
+    reason: t.getString("reason"),
+    expiry_processed: t.getBool("expiry_processed"),
+  }));
+}
+
+function warnAboutExpiry(app, household, now, expiryDays) {
+  const calendar = require(`${__hooks}/lib/calendar.js`);
+  const { logToInbox, pushUserRecord } = require(`${__hooks}/lib/ntfy.js`);
+  const today = calendar.day(household, now);
+  const cutoff = pbDate(new Date(now.getTime() - expiryDays * DAY_MS));
+  const horizon = pbDate(new Date(now.getTime() + (8 - expiryDays) * DAY_MS));
+  const earns = app.findRecordsByFilter("currency_transactions",
+    "type = 'earn' && expiry_processed = false && created > {:cutoff} && created <= {:horizon} && user.household = {:hh} && user.role = 'child'",
+    "", 0, 0, { cutoff, horizon, hh: household.id });
+  for (const id of new Set(earns.map((row) => row.getString("user")))) {
+    let child;
+    const warnings = [];
+    app.runInTransaction((db) => {
+      child = db.findRecordById("users", id);
+      const totals = { 1: 0, 7: 0 };
+      for (const lot of expiryForecast(expiryLedger(db, id), now, expiryDays, child.getFloat("balance"))) {
+        const days = (Date.parse(calendar.day(household, lot.expires)) - Date.parse(today)) / DAY_MS;
+        if (days === 1 || days === 7) totals[days] += lot.amount;
+      }
+      if (!totals[1] && !totals[7]) return;
+      const [existing] = db.findRecordsByFilter("expiry_warning_markers", "child = {:id}", "", 1, 0, { id });
+      const marker = existing || new Record(db.findCollectionByNameOrId("expiry_warning_markers"));
+      for (const days of [7, 1]) {
+        const field = days === 1 ? "one_day" : "seven_day";
+        if (!totals[days] || marker.getString(field) >= today) continue;
+        const currency = household.getString("currency_name") || "Grit";
+        const title = `${currency} expiring soon`;
+        const body = `${totals[days]} ${currency} expires ${days === 1 ? "tomorrow" : "in 7 days"}.`;
+        const inboxId = logToInbox(db, id, title, body, "grit_expiry_warning", `expiry:${today}:${days}`);
+        if (!inboxId) throw new Error("Could not save the expiry warning.");
+        marker.set(field, today);
+        warnings.push({ title, body, inboxId });
+      }
+      if (warnings.length) {
+        marker.set("child", id);
+        db.save(marker);
+      }
+    });
+    for (const warning of warnings) {
+      pushUserRecord(app, child, warning.title, warning.body, "grit_expiry_warning", warning.inboxId);
+    }
+  }
 }
 
 function shouldSendWeeklyDigest(vacationMode) {
@@ -139,6 +215,7 @@ function runTick(app) {
 
   for (const hh of listHouseholds(app)) {
     if (hh.getBool("paused")) continue;
+    require(`${__hooks}/lib/shopping.js`).notifyShoppingParents(app, hh);
     const wallNow = calendar.wall(hh, now);
 
     // Approval nudges: a completed chore has sat unapproved for > nudge_hours.
@@ -469,15 +546,7 @@ function runDaily(app) {
       for (const t of stale) kidIds[t.getString("user")] = true;
       for (const uid in kidIds) {
         app.runInTransaction((db) => {
-          const all = db.findRecordsByFilter("currency_transactions", "user = {:u}", "created", 0, 0, { u: uid });
-          const rows = all.map((t) => ({
-            id: t.id,
-            type: t.getString("type"),
-            amount: t.getFloat("amount"),
-            created: new Date(t.getString("created").replace(" ", "T")),
-            reason: t.getString("reason"),
-            expiry_processed: t.getBool("expiry_processed"),
-          }));
+          const rows = expiryLedger(db, uid);
           const child = db.findRecordById("users", uid);
           const res = expiryLapse(rows, now, expiryDays, child.getFloat("balance"));
           for (const id of res.staleIds) {
@@ -494,6 +563,7 @@ function runDaily(app) {
           db.save(tx);
         });
       }
+      warnAboutExpiry(app, hh, now, expiryDays);
     }
   }
 

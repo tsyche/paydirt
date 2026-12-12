@@ -4,6 +4,9 @@
 
 ## Shipped index
 
+- [x] 2026-12-11 — Household shopping list (local implementation)
+- [x] 2026-12-11 — Denial proof photos in private chore conversations (local implementation)
+- [x] 2026-12-11 — Grit expiry warnings and My Bank forecast (local implementation)
 - [x] 2026-12-11 — Tappable permanent badges, including streak milestones (local implementation)
 - [x] 2026-12-11 — Active streak banner and dated streak history (local implementation)
 - [x] 2026-12-11 — Read-only mobile kid home preview for parents (local implementation)
@@ -233,6 +236,31 @@ Original requested scope:
 
 ## Archived entries
 
+### 2026-12-11 — Household shopping list
+
+Parents can add, buy, and dismiss items on mobile and web. Both kid layouts accept requests and show repeat staples. The server merges matching open names within a household, limits each kid to ten new items per day, and keeps each kid's view limited to their own requests. Parents receive a batched alert. Kids who requested a bought item receive a confirmation. Resolved items stay in history and do not affect Grit.
+
+Original roadmap entry
+
+- **Household shopping list / "we're out of X" requests** (2026-11-02) — kids and parents flag missing household items; parents get one de-duplicated list with Bought / Dismiss and the kid gets a push back. No grit reward. Draft: [docs/plans/shopping-list.md](../plans/shopping-list.md). Parent list must ship on web and mobile together. ~4–6 hrs.
+
+### 2026-12-11 — Denial proof photos
+
+Parents can attach up to three JPEG, PNG, or WebP photos at 5 MB each when sending back a submitted chore on web or mobile. The private rejection message retains the protected files. The assigned child opens the chore's conversation from either mobile layout. PocketBase tests proved access control and rollback on invalid uploads. Browser and native integration tests covered the conversation path.
+
+Original roadmap entry
+
+- **Denial proof photos (idea, 2026-12-11)** — when denying, the parent can attach photo(s) showing what "done right" looks like (e.g. the folded pile, the clean sink), and the child views them on the rejected chore. Builds on the rejection flow (`rejection_message` + the chore conversation thread, which is text-only today): pick where the photos live (thread attachments vs. assignment fields), keep the current audience rules (assigned kid + household parents only, hidden from siblings), and ship attach on parent web/mobile plus view on both kid layouts. ~3–5 hrs after the storage choice.
+  - 🧑 needs-human: settle attachment storage, size/count limits, and retention.
+
+### 2026-12-11 — Grit expiry warnings
+
+Kids get a warning seven days and one day before eligible unspent earned Grit expires. Warnings use the household calendar and are deduplicated by child, calendar day, and warning window, even after a child clears the inbox. Vacation mode suppresses warnings, and kudos does not expire. Both kid layouts show the seven-day forecast in My Bank. Integration tests cover partially spent Grit, deduplication, and vacation mode.
+
+Original roadmap entry
+
+- **Expiry warnings for kids (2026-11-02)** — when `expiry_days` is on, ntfy the kid a week and a day before grit lapses ("40 Grit expires in 7 days; spend it or lose it"). Expiry is tracked per earn row by its `created` date, so each chore's grit has its own clock. The daily cron computes what will actually lapse in the next 7 days and 1 day, and dedupes (a warned-at marker per kid and window) so it never repeats. Reuse the existing `expiryLapse` for the lot-remaining data: share one pure function in `packages/shared` for the cron, the warning and a "expiring soon" line in the kid bank card. Suppressed during vacation mode. Kudos grit is excluded. ~2–4 hrs.
+
 ### 2026-12-11 — Tappable permanent badges
 
 Kids can tap badges in both mobile layouts to see what earned them, the earned date and reward when recorded, or progress toward the next locked badge. Kudos shows the latest award. Earned badges persist in PocketBase, including the 3-, 7-, 14-, and 30-day streak milestones. Existing badges are recovered where approvals, goals, or the ledger provide evidence.
@@ -243,7 +271,7 @@ The streak banner sits above badges. It becomes a Streak history link when the a
 
 ### 2026-12-11 — Parent preview of the mobile kid home
 
-On mobile, a parent opens **View as kid** from a child's detail screen. The read-only preview uses the standard or simplified balance card and shows the child's active chores, badges, and streak history. It uses the parent's existing session and leaves out child-only interactions and private messages. The header and Android Back action exit to the child detail screen.
+On mobile, a parent opens the preview with the person-and-eye button in the top-right corner of the child's balance card. The read-only preview uses the standard or simplified balance card and shows the child's active chores, badges, and streak history. It uses the parent's existing session and leaves out child-only interactions and private messages. The header and Android Back action exit to the child detail screen.
 
 ### 2026-12-11 — Owner closed three verification items
 

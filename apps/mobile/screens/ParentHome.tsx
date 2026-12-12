@@ -1,3 +1,6 @@
+import { ShoppingListButton } from "../components/ShoppingList";
+import type { ImagePickerAsset } from "expo-image-picker";
+import { DenialPhotoPicker, sendBackWithPhotos } from "../components/DenialPhotos";
 import { useGrantStatusRefresh } from "../lib/useGrantStatusRefresh";
 import { createTrackedRefresh, initialRefreshStatus } from "@paydirt/shared";
 import { confirmApprove } from "../lib/confirmApprove";
@@ -118,6 +121,9 @@ export function ParentHome({
   const [approvals, setApprovals] = useState<ExpandedAssignment[]>([]);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [rejectingAssignmentId, setRejectingAssignmentId] = useState<string | null>(null);
+  const [rejectionPhotos, setRejectionPhotos] = useState<ImagePickerAsset[]>([]);
+  const [sendingRejection, setSendingRejection] = useState(false);
+  const [rejectionError, setRejectionError] = useState("");
   const [rejectionReason, setRejectionReason] = useState("");
   const [spend, setSpend] = useState<ExpandedSpend[]>([]);
   const [screenGrants, setScreenGrants] = useState<ExpandedSpend[]>([]);
@@ -302,17 +308,25 @@ export function ParentHome({
 
   function confirmReject(assignmentId: string) {
     setRejectionReason("");
+    setRejectionPhotos([]);
+    setRejectionError("");
     setRejectingAssignmentId(assignmentId);
   }
 
-  function rejectWithReason() {
-    if (!rejectingAssignmentId) return;
-    const assignmentId = rejectingAssignmentId;
-    setRejectingAssignmentId(null);
-    void act(
-      () => client.rejectAssignment(assignmentId, rejectionReason.trim()),
-      "Rejected."
-    );
+  async function rejectWithReason() {
+    if (!rejectingAssignmentId || sendingRejection) return;
+    setSendingRejection(true);
+    setRejectionError("");
+    try {
+      await sendBackWithPhotos(rejectingAssignmentId, rejectionReason.trim(), rejectionPhotos);
+      setRejectingAssignmentId(null);
+      setSnack("Sent back.");
+      await reload();
+    } catch (e) {
+      setRejectionError(errorMessage(e));
+    } finally {
+      setSendingRejection(false);
+    }
   }
 
   function startProposalApprove(proposal: ExpandedProposal) {
@@ -729,6 +743,7 @@ export function ParentHome({
         refreshControl={<RefreshControl refreshing={refreshStatus.refreshing} onRefresh={reload} />}
       >
         {/* Kids tab */}
+        {tab === "kids" && <ShoppingListButton parent />}
         {tab === "kids" && kids.length > 0 && (
           <View style={styles.kidsRow}>
             {kids.map((kid) => (
@@ -1571,7 +1586,7 @@ export function ParentHome({
 
       <Celebration trigger={celebrate} />
       <Portal>
-        <Dialog visible={rejectingAssignmentId !== null} onDismiss={() => setRejectingAssignmentId(null)}>
+        <Dialog visible={rejectingAssignmentId !== null} dismissable={!sendingRejection} onDismiss={() => setRejectingAssignmentId(null)}>
           <Dialog.Title>Send chore back</Dialog.Title>
           <Dialog.Content>
             <Text variant="bodyMedium">Tell them what to fix. They will see this message.</Text>
@@ -1585,10 +1600,12 @@ export function ParentHome({
               autoFocus
               style={styles.rejectionInput}
             />
+            <DenialPhotoPicker assets={rejectionPhotos} onChange={setRejectionPhotos} disabled={sendingRejection} />
+            {!!rejectionError && <Text accessibilityRole="alert">{rejectionError}</Text>}
           </Dialog.Content>
           <Dialog.Actions>
-            <Button onPress={() => setRejectingAssignmentId(null)}>Cancel</Button>
-            <Button mode="contained" onPress={rejectWithReason}>Send back</Button>
+            <Button disabled={sendingRejection} onPress={() => setRejectingAssignmentId(null)}>Cancel</Button>
+            <Button mode="contained" loading={sendingRejection} disabled={sendingRejection} onPress={() => void rejectWithReason()}>Send back</Button>
           </Dialog.Actions>
         </Dialog>
         <Dialog visible={reasonDialog !== null} onDismiss={() => setReasonDialog(null)}>

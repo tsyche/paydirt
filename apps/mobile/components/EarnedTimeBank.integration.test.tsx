@@ -169,6 +169,10 @@ describe("Native earned-time controls (real PocketBase)", () => {
       parent.getHousehold(previewKid.household),
       parent.listActiveAssignmentsForChild(previewKid.id),
     ]);
+    const streak = await admin.collection("streak_history").create({
+      child: previewKid.id, first_day: "2026-01-01", last_day: "2026-01-03", days: 3,
+      milestones: { 3: { amount: 5, currency: "Grit" } },
+    });
     const close = vi.fn();
     let view!: ReactTestRenderer;
     await kid.login("parent1@test.local", "password123");
@@ -177,16 +181,55 @@ describe("Native earned-time controls (real PocketBase)", () => {
         view = create(<KidPreview kid={previewKid} household={household} assignments={assignments}
           goals={[]} approvedCount={0} onClose={close} />);
       });
-      expect(text(view)).toContain(`Viewing as ${previewKid.display_name} · Read only`);
+      expect(text(view)).toContain(`Viewing as ${previewKid.display_name}`);
+      expect(text(view)).toContain("Read-only preview");
       expect(text(view)).toContain("Take out trash");
       expect(text(view)).not.toContain("Ask to spend");
       expect(text(view).indexOf("Streak history")).toBeLessThan(text(view).indexOf("Badges"));
       await act(async () => view.root.findAllByType("button").find((button) => button.props.accessibilityLabel === "First chore")?.props.onPress());
       expect(text(view)).toContain("Get 1 chore approved.");
       expect(text(view)).toContain("Progress: 0/1");
+      await act(async () => button(view, "Close").props.onPress());
+      await act(async () => button(view, "Streak history").props.onPress());
+      await settle(view, "Day 3 reward");
+      expect(text(view)).toContain("3 days");
+      expect(text(view)).toContain("+5 Grit");
+      expect(text(view)).not.toContain("2026-01-01");
+      await act(async () => button(view, "Close").props.onPress());
       expect(kid.currentUser?.role).toBe("parent");
       await act(async () => view.root.findByProps({ accessibilityLabel: "Exit kid view" }).props.onPress());
       expect(close).toHaveBeenCalledOnce();
+    } finally {
+      await act(async () => view?.unmount());
+      await admin.collection("streak_history").delete(streak.id);
+      await kid.login("child1@test.local", "password123");
+    }
+  });
+
+  it("lets a kid request a staple and a parent mark it bought from the mobile list", async () => {
+    const { ShoppingListButton } = await import("./ShoppingList");
+    for (let i = 0; i < 3; i++) {
+      const { id } = await kid.requestShoppingItem("Pasta");
+      await parent.resolveShoppingItem(id, "dismissed");
+    }
+    let view!: ReactTestRenderer;
+    try {
+      await act(async () => { view = create(<ShoppingListButton simple />); });
+      await act(async () => button(view, "We’re out of something").props.onPress());
+      await settle(view, "No items to buy.");
+      await act(async () => button(view, "Pasta").props.onPress());
+      await settle(view, "My requests Pasta");
+      expect(text(view)).not.toContain("Bought");
+      await act(async () => view.unmount());
+
+      await kid.login("parent1@test.local", "password123");
+      await act(async () => { view = create(<ShoppingListButton parent />); });
+      await act(async () => button(view, "Shopping list").props.onPress());
+      await settle(view, "Pasta Kid 1");
+      await act(async () => button(view, "Bought").props.onPress());
+      await settle(view, "No items to buy.");
+      await act(async () => button(view, "Show history").props.onPress());
+      expect(text(view)).toContain("Pasta Bought");
     } finally {
       await act(async () => view?.unmount());
       await kid.login("child1@test.local", "password123");

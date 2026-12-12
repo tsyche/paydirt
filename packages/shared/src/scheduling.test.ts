@@ -3,7 +3,7 @@ import {
   buildDigestMessage,
   computeDueStage,
   digestTimeFor,
-  expiryLapse,
+  expiryForecast, expiryLapse,
   isCurrencyExpired,
   type LedgerRow,
   shouldEscalate,
@@ -194,6 +194,17 @@ describe("expiryLapse", () => {
     id, type, amount, created: d(day), ...extra,
   });
   const now = d("2026-08-31");
+
+  it("forecasts only unspent earn lots and reserves overdue Grit first", () => {
+    const rows = [
+      row("a", "earn", 40, "2026-07-01"),
+      row("s", "spend", -20, "2026-07-05"),
+      row("b", "earn", 30, "2026-08-02"),
+      row("k", "kudos", 50, "2026-08-04"),
+    ];
+    expect(expiryForecast(rows, now, 30, 40)).toEqual([{ amount: 20, expires: d("2026-09-01") }]);
+    expect(expiryForecast(rows, now, 0, 40)).toEqual([]);
+  });
 
   it("does not charge a fresh earn for an old one that was already spent", () => {
     const rows = [

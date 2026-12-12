@@ -4,8 +4,9 @@ import { Card, Icon, ProgressBar, Text, useTheme } from "react-native-paper";
 import { bankView, bankedTimeLabel, kidBankSummary, type Assignment, type Chore, type SavingsGoal, type SpendRequest, type TimeGrant } from "@paydirt/shared";
 
 /** Private bank detail for both kid homes. Goals share the same balance. */
-export function MyBank({ earnedTime, balance, currency, goodsRate, screenRate, assignments, goals, requests, grants = [], simple = false }: {
+export function MyBank({ earnedTime, expiringGrit = 0, balance, currency, goodsRate, screenRate, assignments, goals, requests, grants = [], simple = false }: {
   earnedTime?: ReactNode;
+  expiringGrit?: number;
   balance: number; currency: string; goodsRate: number; screenRate: number;
   assignments: (Assignment & { expand?: { chore?: Chore } })[];
   goals: SavingsGoal[]; requests: SpendRequest[]; simple?: boolean;
@@ -46,6 +47,10 @@ export function MyBank({ earnedTime, balance, currency, goodsRate, screenRate, a
             </View>
           </View>
         </View>
+
+        {expiringGrit > 0 && <Text variant={body} accessibilityLabel="Expiring soon">
+          {`${expiringGrit} ${currency} expires within 7 days.`}
+        </Text>}
 
         {earnedTime}
 

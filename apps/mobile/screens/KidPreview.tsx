@@ -1,16 +1,16 @@
 import { useEffect, useState } from "react";
-import { BackHandler, ScrollView, StyleSheet } from "react-native";
-import { Appbar, Banner, Card, Text } from "react-native-paper";
+import { BackHandler, ScrollView, StyleSheet, View } from "react-native";
+import { Appbar, Text, useTheme } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
-  avatarUrl, bankView, computeBadges, currencyDisplayName, effectiveGoodsRate, kidAccent, screenRate,
+  avatarUrl, bankView, computeBadges, currencyDisplayName, effectiveGoodsRate, kidAccent, payLabel, screenRate,
   type Assignment, type Chore, type EarnedBadge, type Household, type SavingsGoal, type User,
 } from "@paydirt/shared";
 import { BadgeShelf } from "../components/BadgeShelf";
+import { ChoreSummaryCard } from "../components/ChoreSummaryCard";
 import { ClaimHero } from "../components/ClaimHero";
 import { SimpleBalanceHero } from "../components/SimpleBalanceHero";
 import { StreakHistory } from "../components/StreakHistory";
-import { payLabel } from "@paydirt/shared";
 import { client } from "../lib/client";
 
 const statusLabels: Record<Assignment["status"], string> = {
@@ -29,6 +29,7 @@ export function KidPreview({ kid, household, assignments, goals, approvedCount, 
   approvedCount: number;
   onClose: () => void;
 }) {
+  const { colors } = useTheme();
   const [earned, setEarned] = useState<EarnedBadge[]>([]);
   useEffect(() => {
     let current = true;
@@ -50,13 +51,15 @@ export function KidPreview({ kid, household, assignments, goals, approvedCount, 
   const accent = kidAccent(kid.color, "#2f7d4f");
   const toDo = assignments.filter((assignment) => assignment.status === "assigned").length;
   return (
-    <SafeAreaView style={styles.screen} edges={["top"]}>
-      <Appbar.Header statusBarHeight={0}>
-        <Appbar.BackAction onPress={onClose} accessibilityLabel="Exit kid view" />
-        <Appbar.Content title={`Hi, ${kid.display_name}`} />
-      </Appbar.Header>
-      <Banner visible>{`Viewing as ${kid.display_name} · Read only`}</Banner>
-      <ScrollView contentContainerStyle={styles.content}>
+    <SafeAreaView style={[styles.screen, { backgroundColor: colors.secondaryContainer }]} edges={["top"]}>
+      <View style={styles.bannerHeader}>
+        <Appbar.BackAction color={colors.onSecondaryContainer} onPress={onClose} accessibilityLabel="Exit kid view" />
+        <View style={styles.banner}>
+          <Text variant="titleLarge" accessibilityRole="header" style={{ color: colors.onSecondaryContainer }}>{`Viewing as ${kid.display_name}`}</Text>
+          <Text variant="labelMedium" style={{ color: colors.onSecondaryContainer }}>Read-only preview</Text>
+        </View>
+      </View>
+      <ScrollView style={{ backgroundColor: colors.background }} contentContainerStyle={styles.content}>
         {kid.simplified_mode ? (
           <SimpleBalanceHero user={kid} balance={kid.balance} currency={currency} bank={bank} accent={accent} />
         ) : <ClaimHero
@@ -77,20 +80,22 @@ export function KidPreview({ kid, household, assignments, goals, approvedCount, 
           goalsAchieved: goals.filter((goal) => goal.achieved).length,
           balance: kid.balance,
         }, earned)} currency={currency} />}
-        <Text variant="titleMedium">Chores</Text>
-        {assignments.length === 0 && <Text>No chores in progress.</Text>}
-        {assignments.map((assignment) => (
-          <Card key={assignment.id}>
-            <Card.Content>
-              <Text variant={kid.simplified_mode ? "titleLarge" : "titleMedium"}>
-                {assignment.expand?.chore?.name ?? "Chore"}
-              </Text>
-              <Text>{statusLabels[assignment.status]}</Text>
-              {assignment.expand?.chore && <Text>{payLabel(assignment.expand.chore, currency)}</Text>}
-              {assignment.expand?.chore?.description && <Text>{assignment.expand.chore.description}</Text>}
-            </Card.Content>
-          </Card>
-        ))}
+        <Text variant="titleLarge" accessibilityRole="header" style={styles.choreHeading}>My chores</Text>
+        {assignments.length === 0 && <Text style={{ color: colors.onSurfaceVariant }}>No chores in progress.</Text>}
+        {assignments.map((assignment) => {
+          const chore = assignment.expand?.chore;
+          return (
+            <ChoreSummaryCard
+              key={assignment.id}
+              title={`${chore?.race ? "🏁 " : ""}${chore?.name ?? "Chore"}`}
+              detail={statusLabels[assignment.status]}
+              reward={chore ? payLabel(chore, currency) : undefined}
+              large={kid.simplified_mode}
+            >
+              {chore?.description && <Text variant="bodyMedium" style={{ color: colors.onSurfaceVariant }}>{chore.description}</Text>}
+            </ChoreSummaryCard>
+          );
+        })}
       </ScrollView>
     </SafeAreaView>
   );
@@ -98,5 +103,8 @@ export function KidPreview({ kid, household, assignments, goals, approvedCount, 
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: 16, gap: 12 },
+  bannerHeader: { flexDirection: "row", alignItems: "center", minHeight: 68, paddingHorizontal: 8 },
+  banner: { flex: 1, gap: 2, paddingVertical: 10, paddingRight: 12 },
+  content: { padding: 16, paddingBottom: 32, gap: 12 },
+  choreHeading: { marginTop: 8 },
 });

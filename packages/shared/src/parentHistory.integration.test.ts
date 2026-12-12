@@ -1,3 +1,5 @@
+import PocketBase from "pocketbase";
+import { localDateInstant, localDateKey } from "./dates";
 import { rollbackCount } from "./integration.fixtures";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
@@ -74,6 +76,50 @@ describe("parent history and approval feedback (isolated PocketBase)", () => {
       type: "oneoff", created_by: parent.currentUser!.id, active: true,
     });
   }
+
+  it("warns once at both expiry windows for unspent Grit and skips vacation mode", async () => {
+    const household = await parent.getHousehold(parent.currentUser!.household);
+    const admin = new PocketBase(parent.pb.baseURL);
+    await admin.collection("_superusers").authWithPassword("admin@paydirt.local", "password123");
+    const child = await admin.collection("users").create({
+      email: "expiry-warnings@test.local", password: "password123", passwordConfirm: "password123",
+      verified: true, role: "child", display_name: "Expiry fixture", household: household.id,
+    });
+    const recipient = new PaydirtClient(parent.pb.baseURL);
+    await recipient.login("expiry-warnings@test.local", "password123");
+    const ledger = admin.collection("currency_transactions");
+    const db = new DatabaseSync(join(root, "data/data.db"));
+    const runDaily = () => parent.pb.send("/test/run-daily", { method: "POST" });
+    const warnings = async () => (await recipient.listInbox(child.id)).filter((row) => row.type === "grit_expiry_warning");
+    try {
+      for (const [days, amount] of [[1, 40], [7, 30]] as const) {
+        const earned = await ledger.create({ user: child.id, type: "manual_adjustment", amount, reason: "Expiry fixture" });
+        const date = new Date(Date.parse(localDateKey(new Date())) + days * 86400_000).toISOString().slice(0, 10);
+        const expires = Date.parse(localDateInstant(`${date}T12:00`));
+        const created = new Date(expires - 30 * 86400_000).toISOString().replace("T", " ");
+        db.prepare("UPDATE currency_transactions SET created = ?, type = 'earn' WHERE id = ?").run(created, earned.id);
+      }
+      await parent.adjustBalance(child.id, -15, "Already spent");
+      await parent.giveKudos(child.id, 90, "Does not expire");
+      await parent.updateHousehold(household.id, { expiry_days: 30, paused: true });
+      await runDaily();
+      expect(await warnings()).toEqual([]);
+      const active = await parent.updateHousehold(household.id, { paused: false });
+      expect(await recipient.getExpiringGrit({ id: child.id, balance: 145 }, active)).toBe(55);
+      await runDaily();
+      await runDaily();
+      expect((await warnings()).map((item) => item.body).sort()).toEqual([
+        "25 Grit expires tomorrow.", "30 Grit expires in 7 days.",
+      ]);
+      for (const notice of await warnings()) await recipient.deleteInboxItem(notice.id);
+      await runDaily();
+      expect(await warnings()).toEqual([]);
+      expect(await recipient.getBalance(child.id)).toBe(145);
+    } finally {
+      db.close();
+      await parent.updateHousehold(household.id, { expiry_days: household.expiry_days ?? 0, paused: household.paused ?? false });
+    }
+  });
 
   it("does not repeat a daily chore completed today from an older assignment", async () => {
     const item = await chore("Late daily completion");

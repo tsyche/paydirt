@@ -74,6 +74,40 @@ describe("Chore conversations (isolated PocketBase)", () => {
       type: "oneoff", created_by: parent.currentUser!.id, active: true, ...extra });
     return parent.assignChore(chore.id, kid.currentUser!.id);
   }
+  it("atomically rejects with photos and protects the files from siblings", async () => {
+    const a = await assignment();
+    await kid.markComplete(a.id);
+    const invalid = new FormData();
+    invalid.append("photos", new Blob(["not a photo"], { type: "text/plain" }), "invalid.txt");
+    await expect(parent.rejectAssignment(a.id, "Please redo this", invalid)).rejects.toThrow();
+    expect((await parent.getConversationAssignment(a.id)).status).toBe("completed");
+    expect((await kid.listChoreMessages(a.id)).some((message) => message.kind === "rejected")).toBe(false);
+
+    function photos() {
+      const form = new FormData();
+      const photo = completionFormWithPhoto().get("photo") as File;
+      form.append("photos", photo, "reference.jpg");
+      form.append("photos", photo, "second.jpg");
+      return form;
+    }
+    await expect(kid.rejectAssignment(a.id, "Not allowed", photos())).rejects.toThrow();
+    await parent.rejectAssignment(a.id, "Please redo this", photos());
+    const rejected = (await kid.listChoreMessages(a.id)).find((message) => message.kind === "rejected")!;
+    expect(rejected.body).toBe("Please redo this");
+    expect(rejected.denial_photos).toHaveLength(2);
+    const photoUrl = (await kid.denialPhotoUrls(rejected))[0]!;
+    expect((await fetch(photoUrl)).ok).toBe(true);
+    expect((await fetch((await parent.denialPhotoUrls(rejected))[0]!)).ok).toBe(true);
+    const sibling = new PaydirtClient(url);
+    await sibling.login("child2@test.local", "password123");
+    expect(await sibling.listChoreMessages(a.id)).toEqual([]);
+    const deniedUrl = new URL(photoUrl);
+    deniedUrl.searchParams.set("token", await sibling.pb.files.getToken());
+    expect((await fetch(deniedUrl)).ok).toBe(false);
+    deniedUrl.search = "";
+    expect((await fetch(deniedUrl)).ok).toBe(false);
+  });
+
   it.each([false, true])("accepts explained timed work without completed timer proof (started=%s)", async (started) => {
     const a = await assignment({ timer_minutes: 30, photo_required: started });
     if (started) await kid.startChoreTimer(a.id);

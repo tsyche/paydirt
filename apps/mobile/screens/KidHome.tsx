@@ -1,3 +1,4 @@
+import { ShoppingListButton } from "../components/ShoppingList";
 import { StreakHistory } from "../components/StreakHistory";
 import type { EarnedBadge } from "@paydirt/shared";
 import { useGrantStatusRefresh } from "../lib/useGrantStatusRefresh";
@@ -61,6 +62,7 @@ import { householdDateTime, nextHouseholdTime } from "@paydirt/shared";
 import type { SpendRequest } from "@paydirt/shared";
 import type { TimeGrant } from "@paydirt/shared";
 import { ChunkyButton } from "../components/ChunkyButton";
+import { ChoreSummaryCard } from "../components/ChoreSummaryCard";
 import { ClaimHero } from "../components/ClaimHero";
 import { Celebration } from "../components/Celebration";
 import { OfflineBanner } from "../components/OfflineBanner";
@@ -110,6 +112,7 @@ export function KidHome({
   const [goals, setGoals] = useState<SavingsGoal[]>([]);
   const [kudos, setKudos] = useState<KudosAward[]>([]);
   const [earnedBadges, setEarnedBadges] = useState<EarnedBadge[]>([]);
+  const [expiringGrit, setExpiringGrit] = useState(0);
   const [bankRequests, setBankRequests] = useState<SpendRequest[]>([]);
   const [bankGrants, setBankGrants] = useState<TimeGrant[]>([]);
   const [swapsIn, setSwapsIn] = useState<Expanded[]>([]);
@@ -156,7 +159,10 @@ export function KidHome({
         client.listSpendRequestsForChild(user.id),
         client.listQueuedGrantsForChild(user.id),
       ]);
-      await client.listEarnedBadges(user.id).then(setEarnedBadges).catch(() => {});
+      await Promise.all([
+        client.listEarnedBadges(user.id).then(setEarnedBadges).catch(() => {}),
+        client.getExpiringGrit(freshMe, hh).then(setExpiringGrit).catch(() => setExpiringGrit(0)),
+      ]);
       setMe(freshMe);
       setAssignments(list as Expanded[]);
       setHistory(hist as Expanded[]);
@@ -354,7 +360,7 @@ export function KidHome({
             {!calm && <BadgeShelf badges={badges} kudos={kudos} currency={currencyName} />}
             <KudosHistory awards={kudos} currencyName={currencyName} />
             <GritTransfers user={me} available={kidBankSummary(me.balance, [], bankRequests).available} currency={currencyName} onSent={reload} />
-            <MyBank earnedTime={<EarnedTimeBank childId={user.id} kidControl />} balance={me.balance} currency={currencyName} goodsRate={goodsRate} screenRate={screenRate(household)} assignments={assignments} goals={goals} requests={bankRequests} grants={bankGrants} />
+            <MyBank expiringGrit={expiringGrit} earnedTime={<EarnedTimeBank childId={user.id} kidControl />} balance={me.balance} currency={currencyName} goodsRate={goodsRate} screenRate={screenRate(household)} assignments={assignments} goals={goals} requests={bankRequests} grants={bankGrants} />
 
         {swapsIn.length > 0 && (
           <>
@@ -401,82 +407,75 @@ export function KidHome({
           const due = dueInfo(a.due_at ? { ...chore, due_at: a.due_at } as Chore : chore);
           const offered = !!a.swap_to;
           return (
-            <Card key={a.id} style={styles.choreCard}>
-              <Card.Content>
-                <View style={styles.choreRow}>
-                  <Text variant="titleMedium" style={styles.choreName}>
-                    {chore?.race ? "🏁 " : ""}
-                    {chore?.name ?? "Chore"}
-                  </Text>
-                  <Chip compact>{STATUS_LABEL[a.status] ?? a.status}</Chip>
-                </View>
-                <OccurrenceLabel assignment={a} />
-                <ConversationButton assignmentId={a.id} />
-                {chore ? (
-                  <ChoreNotes text={chore.description} />
-                ) : null}
-                {chore ? (
-                  <Text variant="bodySmall">{payLabel(chore, currencyName)}</Text>
-                ) : null}
-                {due ? (
-                  <Chip compact icon="clock-outline" style={[due.overdue ? styles.overdueChip : styles.dueChip, due.overdue ? { backgroundColor: theme.colors.errorContainer } : {}]}>
-                    {due.label}
-                  </Chip>
-                ) : null}
-                {a.status === "rejected" ? (
-                  <>
-                    {a.rejection_message ? (
-                      <Text style={[styles.rejected, { color: theme.colors.error }]}>Parent said: {a.rejection_message}</Text>
-                    ) : null}
-                    {a.kid_response ? (
-                      <Text style={[styles.kidSaid, { color: theme.colors.onSurfaceVariant }]}>You said: {a.kid_response}</Text>
-                    ) : null}
-                    <View style={styles.buttonRow}>
-                      <Button mode="outlined" icon="reply" onPress={() => setReplyFor(a)}>
-                        Reply
-                      </Button>
-                      {a.timer_minutes ? <ChoreTimer assignment={a} onStarted={reload} onComplete={async (note) => {
-                        await markDoneWithPhoto(a.id, true, note);
-                      }} /> : <Button mode="contained" icon="camera" onPress={() => markDoneWithPhoto(a.id, true)}>
-                        Redo with photo
-                      </Button>}
-                    </View>
-                  </>
-                ) : null}
-                {a.status === "assigned" ? (
-                  <>
+            <ChoreSummaryCard
+              key={a.id}
+              title={`${chore?.race ? "🏁 " : ""}${chore?.name ?? "Chore"}`}
+              detail={STATUS_LABEL[a.status] ?? a.status}
+              reward={chore ? payLabel(chore, currencyName) : undefined}
+            >
+              <OccurrenceLabel assignment={a} />
+              <ConversationButton assignmentId={a.id} />
+              {chore ? (
+                <ChoreNotes text={chore.description} />
+              ) : null}
+              {due ? (
+                <Chip compact icon="clock-outline" style={[due.overdue ? styles.overdueChip : styles.dueChip, due.overdue ? { backgroundColor: theme.colors.errorContainer } : {}]}>
+                  {due.label}
+                </Chip>
+              ) : null}
+              {a.status === "rejected" ? (
+                <>
+                  {a.rejection_message ? (
+                    <Text style={[styles.rejected, { color: theme.colors.error }]}>Parent said: {a.rejection_message}</Text>
+                  ) : null}
+                  {a.kid_response ? (
+                    <Text style={[styles.kidSaid, { color: theme.colors.onSurfaceVariant }]}>You said: {a.kid_response}</Text>
+                  ) : null}
+                  <View style={styles.buttonRow}>
+                    <Button mode="outlined" icon="reply" onPress={() => setReplyFor(a)}>
+                      Reply
+                    </Button>
                     {a.timer_minutes ? <ChoreTimer assignment={a} onStarted={reload} onComplete={async (note) => {
-                      if (chore?.photo_required) await markDoneWithPhoto(a.id, false, note);
-                      else await markDone(a.id, note);
-                    }} /> : chore?.photo_required ? (
-                      <ChunkyButton
-                        label="Take photo & mark done"
-                        onPress={() => markDoneWithPhoto(a.id)}
-                        icon="camera"
-                        style={styles.doneBtn}
-                      />
-                    ) : (
-                      <ChunkyButton
-                        label="Mark done"
-                        onPress={() => markDone(a.id)}
-                        icon="check-circle"
-                        style={styles.doneBtn}
-                      />
-                    )}
-                    <View style={styles.utilityRow}>
-                      <HelpRequestButton requested={!!a.needs_help} onChange={(requested) => requestHelp(a.id, requested)} />
-                      <IconButton icon="alarm" size={18} onPress={() => setRemindFor(a)} />
-                      {siblings.length > 0 && !offered ? (
-                        <IconButton icon="swap-horizontal" size={18} onPress={() => setSwapFor(a)} />
-                      ) : null}
-                      {offered ? <Text variant="bodySmall" style={styles.offeredNote}>Swap offered…</Text> : null}
-                      {a.kid_reminder_at ? <Text variant="bodySmall" style={styles.offeredNote}>⏰ set</Text> : null}
-                    {a.needs_help ? <Text variant="bodySmall" style={styles.offeredNote}>🆘 help requested</Text> : null}
-                    </View>
-                  </>
-                ) : null}
-              </Card.Content>
-            </Card>
+                      await markDoneWithPhoto(a.id, true, note);
+                    }} /> : <Button mode="contained" icon="camera" onPress={() => markDoneWithPhoto(a.id, true)}>
+                      Redo with photo
+                    </Button>}
+                  </View>
+                </>
+              ) : null}
+              {a.status === "assigned" ? (
+                <>
+                  {a.timer_minutes ? <ChoreTimer assignment={a} onStarted={reload} onComplete={async (note) => {
+                    if (chore?.photo_required) await markDoneWithPhoto(a.id, false, note);
+                    else await markDone(a.id, note);
+                  }} /> : chore?.photo_required ? (
+                    <ChunkyButton
+                      label="Take photo & mark done"
+                      onPress={() => markDoneWithPhoto(a.id)}
+                      icon="camera"
+                      style={styles.doneBtn}
+                    />
+                  ) : (
+                    <ChunkyButton
+                      label="Mark done"
+                      onPress={() => markDone(a.id)}
+                      icon="check-circle"
+                      style={styles.doneBtn}
+                    />
+                  )}
+                  <View style={styles.utilityRow}>
+                    <HelpRequestButton requested={!!a.needs_help} onChange={(requested) => requestHelp(a.id, requested)} />
+                    <IconButton icon="alarm" size={18} onPress={() => setRemindFor(a)} />
+                    {siblings.length > 0 && !offered ? (
+                      <IconButton icon="swap-horizontal" size={18} onPress={() => setSwapFor(a)} />
+                    ) : null}
+                    {offered ? <Text variant="bodySmall" style={styles.offeredNote}>Swap offered…</Text> : null}
+                    {a.kid_reminder_at ? <Text variant="bodySmall" style={styles.offeredNote}>⏰ set</Text> : null}
+                  {a.needs_help ? <Text variant="bodySmall" style={styles.offeredNote}>🆘 help requested</Text> : null}
+                  </View>
+                </>
+              ) : null}
+            </ChoreSummaryCard>
           );
         })}
           </>
@@ -505,6 +504,7 @@ export function KidHome({
 
         {tab === "family" && (
           <>
+        <ShoppingListButton />
         {broadcasts.length > 0 && (
           <>
             <Text variant="titleMedium" style={styles.heading}>
@@ -1156,7 +1156,6 @@ const styles = StyleSheet.create({
   historyCard: { opacity: 0.75 },
   historyAccordion: { marginTop: 8, paddingVertical: 0 },
   choreRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  choreName: { flexShrink: 1, fontWeight: "600" },
   rejected: { marginTop: 4 },
   kidSaid: { marginTop: 2, fontStyle: "italic" },
   earned: { fontWeight: "700" },

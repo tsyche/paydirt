@@ -122,13 +122,7 @@ export const EXPIRED_REASON_PREFIX = "Expired rewards";
  * `staleIds`: unprocessed earn rows past `expiryDays` (mark processed, even at 0
  * remaining). `lapse`: grit still left in those lots, capped at `balance`.
  */
-export function expiryLapse(
-  rows: LedgerRow[],
-  now: Date,
-  expiryDays: number,
-  balance: number,
-): { lapse: number; staleIds: string[] } {
-  if (expiryDays <= 0) return { lapse: 0, staleIds: [] };
+function remainingEarnLots(rows: LedgerRow[], expiryDays: number) {
   const span = expiryDays * DAY_MS;
   const sorted = [...rows].sort((a, b) => a.created.getTime() - b.created.getTime());
   const lots: { row: LedgerRow; left: number }[] = [];
@@ -148,9 +142,37 @@ export function expiryLapse(
       debit -= take;
     }
   }
+  return lots;
+}
+
+export function expiryLapse(
+  rows: LedgerRow[],
+  now: Date,
+  expiryDays: number,
+  balance: number,
+): { lapse: number; staleIds: string[] } {
+  if (expiryDays <= 0) return { lapse: 0, staleIds: [] };
+  const span = expiryDays * DAY_MS;
+  const lots = remainingEarnLots(rows, expiryDays);
   const stale = lots.filter((l) => !l.row.expiry_processed && l.row.created.getTime() + span <= now.getTime());
   const left = stale.reduce((n, l) => n + l.left, 0);
   return { lapse: Math.max(0, Math.min(left, balance)), staleIds: stale.map((l) => l.row.id) };
+}
+
+/** Upcoming unspent expiry by earn lot, capped at the remaining balance. */
+export function expiryForecast(rows: LedgerRow[], now: Date, expiryDays: number, balance: number) {
+  if (expiryDays <= 0 || balance <= 0) return [];
+  let available = balance;
+  const upcoming = [];
+  for (const lot of remainingEarnLots(rows, expiryDays)) {
+    if (lot.row.expiry_processed) continue;
+    const amount = Math.min(lot.left, available);
+    available -= amount;
+    const expires = new Date(lot.row.created.getTime() + expiryDays * DAY_MS);
+    if (amount > 0 && expires > now) upcoming.push({ amount, expires });
+    if (available <= 0) break;
+  }
+  return upcoming;
 }
 
 /** Weekly parent digest (runWeeklyDigest): skipped entirely on vacation. */
