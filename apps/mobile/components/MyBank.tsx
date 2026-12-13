@@ -1,3 +1,4 @@
+import { roundGrit } from "@paydirt/shared";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { Card, Icon, ProgressBar, Text, useTheme } from "react-native-paper";
@@ -33,23 +34,23 @@ export function MyBank({ earnedTime, expiringGrit = 0, balance, currency, goodsR
         <View accessibilityLabel="Available balance" style={[styles.balance, { backgroundColor: colors.primaryContainer }]}>
           <Text variant="labelLarge" style={{ color: colors.onPrimaryContainer }}>Available to spend</Text>
           <View style={styles.amount}>
-            <Text variant="displaySmall" style={{ color: colors.onPrimaryContainer }}>{totals.available}</Text>
+            <Text variant="displaySmall" style={{ color: colors.onPrimaryContainer }}>{roundGrit(totals.available)}</Text>
             <Text variant="titleMedium" style={{ color: colors.onPrimaryContainer }}>{currency}</Text>
           </View>
           <View style={[styles.balanceDetails, { borderTopColor: colors.onPrimaryContainer }]}>
             <View style={styles.stat}>
               <Text variant="labelMedium" style={{ color: colors.onPrimaryContainer }}>In your bank</Text>
-              <Text variant={body} style={{ color: colors.onPrimaryContainer }}>{balance} {currency}</Text>
+              <Text variant={body} style={{ color: colors.onPrimaryContainer }}>{roundGrit(balance)} {currency}</Text>
             </View>
             <View style={styles.stat}>
               <Text variant="labelMedium" style={{ color: colors.onPrimaryContainer }}>Pending spending</Text>
-              <Text variant={body} style={{ color: colors.onPrimaryContainer }}>{totals.pendingSpend} {currency}</Text>
+              <Text variant={body} style={{ color: colors.onPrimaryContainer }}>{roundGrit(totals.pendingSpend)} {currency}</Text>
             </View>
           </View>
         </View>
 
         {expiringGrit > 0 && <Text variant={body} accessibilityLabel="Expiring soon">
-          {`${expiringGrit} ${currency} expires within 7 days.`}
+          {`${roundGrit(expiringGrit)} ${currency} expires within 7 days.`}
         </Text>}
 
         {earnedTime}
@@ -77,7 +78,7 @@ export function MyBank({ earnedTime, expiringGrit = 0, balance, currency, goodsR
           <Icon source="clock-outline" size={24} color={colors.primary} />
           <View style={styles.flex}>
             <Text variant="titleSmall">Waiting for approval</Text>
-            <Text variant={body}>{totals.pendingEarn} {currency} from chores</Text>
+            <Text variant={body}>{roundGrit(totals.pendingEarn)} {currency} from chores</Text>
             <Text variant="bodySmall" style={{ color: colors.onSurfaceVariant }}>An estimate, not in your balance yet.</Text>
           </View>
         </View>
@@ -105,9 +106,9 @@ export function MyBank({ earnedTime, expiringGrit = 0, balance, currency, goodsR
             const progress = Math.min(1, Math.max(0, balance / goal.target));
             return <View key={goal.id} style={[styles.goal, { borderColor: colors.outlineVariant }]}>
               <Text variant="titleSmall">{goal.name}</Text>
-              <Text variant={body}>{Math.min(balance, goal.target)} / {goal.target} {currency}</Text>
+              <Text variant={body}>{roundGrit(Math.min(balance, goal.target))} / {goal.target} {currency}</Text>
               <ProgressBar progress={progress} style={styles.progress} accessibilityLabel={`${goal.name} progress`} />
-              <Text variant="bodySmall" style={{ color: colors.onSurfaceVariant }}>{Math.max(0, goal.target - balance)} to go</Text>
+              <Text variant="bodySmall" style={{ color: colors.onSurfaceVariant }}>{roundGrit(Math.max(0, goal.target - balance))} to go</Text>
             </View>;
           })}
           {goals.filter((goal) => goal.achieved).map((goal) => (

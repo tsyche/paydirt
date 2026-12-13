@@ -1,5 +1,6 @@
 "use client";
 
+import { roundGrit } from "@paydirt/shared";
 import { useEffect, useState } from "react";
 import type { CurrencyTransaction, User } from "@paydirt/shared";
 import { householdDateTime, householdWallDate } from "@paydirt/shared";
@@ -101,8 +102,8 @@ export function LedgerView({ household, initialKidId }: { household: Household |
       {txns.length === 0 && !busy && <p className="muted">No transactions this month.</p>}
 
       <div style={{ fontWeight: 600, marginTop: 8 }}>
-        Month net: {total >= 0 ? "+" : ""}
-        {total} {currency}
+        Month net: {roundGrit(total) >= 0 ? "+" : ""}
+        {roundGrit(total)} {currency}
       </div>
     </div>
   );

@@ -158,7 +158,7 @@ function warnAboutExpiry(app, household, now, expiryDays) {
         if (!totals[days] || marker.getString(field) >= today) continue;
         const currency = household.getString("currency_name") || "Grit";
         const title = `${currency} expiring soon`;
-        const body = `${totals[days]} ${currency} expires ${days === 1 ? "tomorrow" : "in 7 days"}.`;
+        const body = `${Math.round(totals[days])} ${currency} expires ${days === 1 ? "tomorrow" : "in 7 days"}.`;
         const inboxId = logToInbox(db, id, title, body, "grit_expiry_warning", `expiry:${today}:${days}`);
         if (!inboxId) throw new Error("Could not save the expiry warning.");
         marker.set(field, today);
@@ -624,8 +624,8 @@ function runWeeklyDigest(app) {
         { u: kid.id, since: weekAgo },
       );
       lines.push(
-        kid.getString("display_name") + ": " + done.length + " chores, +" + earned +
-          "/-" + spent + " " + currency + ", balance " + kid.getFloat("balance"),
+        kid.getString("display_name") + ": " + done.length + " chores, +" + Math.round(earned) +
+          "/-" + Math.round(spent) + " " + currency + ", balance " + Math.round(kid.getFloat("balance")),
       );
     }
     const pending = app.findRecordsByFilter(
@@ -706,10 +706,10 @@ function runKidWeeklyRecap(app) {
         const target = g.getFloat("target");
         const bal = kid.getFloat("balance");
         const pct = target > 0 ? Math.min(100, Math.round((bal / target) * 100)) : 0;
-        goalLine = "\nGoal '" + g.getString("name") + "': " + pct + "% (" + bal + "/" + target + ")";
+        goalLine = "\nGoal '" + g.getString("name") + "': " + pct + "% (" + Math.round(bal) + "/" + target + ")";
       }
       const title = "Your week 🌟";
-      const msg = "You earned " + earned + " " + currency + dollarValue + ", " + earnedMinutes +
+      const msg = "You earned " + Math.round(earned) + " " + currency + dollarValue + ", " + earnedMinutes +
         " screen-time minutes from chores, and completed " + done.length +
         " chore" + (done.length === 1 ? "" : "s") + "!" + goalLine;
       notifyUser(app, kid.id, title, msg);

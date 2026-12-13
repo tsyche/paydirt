@@ -1,3 +1,4 @@
+import { roundGrit } from "@paydirt/shared";
 import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Button, Card, Chip, Text } from "react-native-paper";
@@ -86,7 +87,7 @@ export function LedgerView({ household, initialKidId }: { household: Household |
       ))}
       {txns.length === 0 && !busy && <Text>No transactions this month.</Text>}
       <Text variant="titleSmall" style={{ marginTop: 8 }}>
-        Month net: {total >= 0 ? "+" : ""}{total} {currency}
+        Month net: {roundGrit(total) >= 0 ? "+" : ""}{roundGrit(total)} {currency}
       </Text>
     </ScrollView>
   );

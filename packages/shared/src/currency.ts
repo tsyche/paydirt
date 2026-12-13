@@ -13,3 +13,8 @@ export type CurrencyPreset = (typeof CURRENCY_PRESETS)[number];
 export function currencyDisplayName(household?: { currency_name?: string } | null): string {
   return household?.currency_name?.trim() || DEFAULT_CURRENCY_NAME;
 }
+
+/** Round displayed Grit totals. Keep the original value for ledger math and conversions. */
+export function roundGrit(total: number): number {
+  return Math.round(total) + 0;
+}

@@ -1,3 +1,4 @@
+import { roundGrit } from "@paydirt/shared";
 import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button, Card, Text } from "react-native-paper";
@@ -61,7 +62,7 @@ export function ActivityReport({ kids, currencyName }: { kids: User[]; currencyN
               <Card.Content>
                 <Text variant="titleSmall">{kid.avatar_emoji ? `${kid.avatar_emoji} ` : ""}{kid.display_name}</Text>
                 <Text>✅ Chores: {chores}</Text>
-                <Text>💰 Earned: {earned} {currencyName}</Text>
+                <Text>💰 Earned: {roundGrit(earned)} {currencyName}</Text>
                 <Text>🛍️ Spent: {spent} {currencyName}</Text>
                 <Text>🔥 Streak peak: {peak} day{peak !== 1 ? "s" : ""}</Text>
               </Card.Content>

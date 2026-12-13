@@ -1,5 +1,6 @@
 "use client";
 
+import { roundGrit } from "@paydirt/shared";
 import { useGrantStatusRefresh } from "../lib/useGrantStatusRefresh";
 
 
@@ -326,7 +327,7 @@ export function Dashboard({
               </div>
               <div style={{ textAlign: "right" }}>
                 <div className="balance kid-balance" style={{ fontSize: 18 }}>
-                  {kid.balance}
+                  {roundGrit(kid.balance)}
                   <span style={{ fontWeight: 400, fontSize: 13, marginLeft: 4 }}>
                     {currencyName}
                   </span>
@@ -1023,7 +1024,7 @@ function GoalList({
               {g.name}
             </button>
             <span className="goal-progress muted">
-              {g.achieved ? "done!" : `${kid.balance}/${g.target}`}
+              {g.achieved ? "done!" : `${roundGrit(kid.balance)}/${g.target}`}
             </span>
             <button
               className="sm"

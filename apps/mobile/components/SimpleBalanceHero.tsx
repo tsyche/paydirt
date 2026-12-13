@@ -1,3 +1,4 @@
+import { roundGrit } from "@paydirt/shared";
 import type { bankView, User } from "@paydirt/shared";
 import { StyleSheet, TouchableOpacity, View } from "react-native";
 import { Surface, Text, useTheme } from "react-native-paper";
@@ -26,7 +27,7 @@ export function SimpleBalanceHero({ user, balance, currency, bank, accent, anima
         ) : avatar}
       </View>
       <View style={styles.balanceBody}>
-        <Text style={[styles.balanceNumber, { color: colors.onSurface }]}>{shownBalance}</Text>
+        <Text style={[styles.balanceNumber, { color: colors.onSurface }]}>{roundGrit(shownBalance)}</Text>
         {bank.dollars !== null && <Text style={[styles.dollarValue, { color: colors.onSurfaceVariant }]}>${bank.dollars.toFixed(2)}</Text>}
         {bank.screenMinutes > 0 && <Text style={[styles.dollarValue, { color: colors.onSurfaceVariant }]}>⏱ {bank.screenMinutes} min</Text>}
         <Text style={[styles.balanceLabel, { color: colors.onSurfaceVariant }]}>{currency}</Text>

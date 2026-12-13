@@ -1,3 +1,4 @@
+import { roundGrit } from "@paydirt/shared";
 import type { ReactNode } from "react";
 import { Image, View, StyleSheet, TouchableOpacity } from "react-native";
 import { Text, useTheme } from "react-native-paper";
@@ -73,7 +74,7 @@ export function ClaimHero({
         </Text>
         <View style={styles.amountRow}>
           <Text style={styles.coin}>🪙</Text>
-          <Text style={[styles.amount, { color: theme.colors.onSurface }]}>{shown}</Text>
+          <Text style={[styles.amount, { color: theme.colors.onSurface }]}>{roundGrit(shown)}</Text>
         </View>
         {dollarValue ? (
           <Text style={[styles.dollar, { color: theme.colors.onSurfaceVariant }]}>

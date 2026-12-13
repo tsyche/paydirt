@@ -1,5 +1,6 @@
 "use client";
 
+import { roundGrit } from "@paydirt/shared";
 import { createPortal } from "react-dom";
 import { useEffect, useState } from "react";
 import type { Household, User } from "@paydirt/shared";
@@ -27,16 +28,16 @@ export function GritChip({ household, kids }: { household: Household | null; kid
   }, [open]);
   const currency = currencyDisplayName(household);
   const bank = bankSummary(kids, household?.goods_rate ?? 0, screenRate(household));
-  const line = (n: number, dollars: number | null, minutes: number) => `${n} ${currency}${usd(dollars)} · ≈${minutes} min`;
+  const line = (n: number, dollars: number | null, minutes: number) => `${roundGrit(n)} ${currency}${usd(dollars)} · ≈${minutes} min`;
   return (
     <>
       <button
         className="grit-chip"
         data-testid="grit-chip"
-        aria-label={`${currency}: ${bank.rows.map((r) => `${r.name} ${r.balance}`).join(", ")}`}
+        aria-label={`${currency}: ${bank.rows.map((r) => `${r.name} ${roundGrit(r.balance)}`).join(", ")}`}
         onClick={() => setOpen(true)}
       >
-        <CashIcon /> <span className="grit-num">{bank.total.balance}</span>
+        <CashIcon /> <span className="grit-num">{roundGrit(bank.total.balance)}</span>
       </button>
       {open && createPortal(
         <div className="settings-panel overview-modal" role="dialog" aria-modal="true" aria-label={currency}>

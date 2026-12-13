@@ -34,6 +34,14 @@ const render = (extra: Partial<typeof props> = {}) =>
   renderToStaticMarkup(createElement(MyBank, { ...props, ...extra })).replace(/<[^>]+>/g, " ");
 
 describe("My Bank reward information", () => {
+  it("rounds fractional totals without changing the dollar conversion", () => {
+    const text = render({ balance: 100.01000000000002, expiringGrit: 12.00000000000001 });
+    expect(text).toMatch(/70\s+Grit/);
+    expect(text).toContain("$7.00");
+    expect(text).toContain("12 Grit expires within 7 days.");
+    expect(text).not.toContain("100.01000000000002");
+  });
+
   it.each([false, true])("shows positive expiry forecasts only (simple=%s)", (simple) => {
     expect(render({ simple, expiringGrit: 12 })).toContain("12 Grit expires within 7 days.");
     expect(render({ simple, expiringGrit: 0 })).not.toContain("expires within 7 days.");

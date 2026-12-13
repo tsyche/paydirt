@@ -1,3 +1,4 @@
+import { roundGrit } from "@paydirt/shared";
 import { ShoppingListButton } from "../components/ShoppingList";
 import { StreakHistory } from "../components/StreakHistory";
 import type { EarnedBadge } from "@paydirt/shared";
@@ -761,7 +762,7 @@ function GoalList({
                 </Text>
                 <View style={styles.goalRight}>
                   <Text variant="bodySmall">
-                    {g.achieved ? "Done!" : `${balance}/${g.target} ${currencyName}`}
+                    {g.achieved ? "Done!" : `${roundGrit(balance)}/${g.target} ${currencyName}`}
                   </Text>
                   <IconButton icon="close" size={14} onPress={() => onDelete(g)} />
                 </View>
@@ -882,7 +883,7 @@ function SpendDialog({
               />
               {Number(amount) > balance ? (
                 <Text variant="bodySmall" style={styles.conversion}>
-                  You only have {balance} {currencyName}.
+                  You only have {roundGrit(balance)} {currencyName}.
                 </Text>
               ) : null}
               {dollars ? (

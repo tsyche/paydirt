@@ -1,3 +1,4 @@
+import { roundGrit } from "@paydirt/shared";
 import { KidPreview } from "../screens/KidPreview";
 import { ChoreSummaryCard } from "./ChoreSummaryCard";
 import { StreakHistory } from "./StreakHistory";
@@ -331,7 +332,7 @@ export function KidDetail({
                       {g.achieved ? "🏆 " : ""}{g.name}
                     </Text>
                     <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-                      {g.achieved ? "Done!" : `${kid?.balance ?? 0}/${g.target}`}
+                      {g.achieved ? "Done!" : `${roundGrit(kid?.balance ?? 0)}/${g.target}`}
                     </Text>
                     <IconButton
                       icon="delete-outline"

@@ -79,7 +79,7 @@ export function computeBadges(stats: BadgeStats, history: EarnedBadge[] = []): B
       description: requirement,
       earnedAt: record?.earned_at,
       reward: record && record.reward > 0 ? `${record.reward} ${record.currency}` : undefined,
-      progress: earned ? null : `${value}/${def.threshold}`,
+      progress: earned ? null : `${def.stat === "balance" ? Math.floor(value) : value}/${def.threshold}`,
     };
   });
 }

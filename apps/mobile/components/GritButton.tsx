@@ -1,3 +1,4 @@
+import { roundGrit } from "@paydirt/shared";
 import { useState } from "react";
 import { useWindowDimensions } from "react-native";
 import { Appbar, Button, Chip, Dialog, Portal, Text } from "react-native-paper";
@@ -35,16 +36,16 @@ export function GritButton({
   const { width } = useWindowDimensions();
   const bank = bankSummary(rows.filter((r) => typeof r.balance === "number"), goodsRate, screenRate);
   const shown = total ? bank.total.balance : (bank.rows[0]?.balance ?? 0);
-  const label = `${shown} ${currency}`;
+  const label = `${roundGrit(shown)} ${currency}`;
   const line = (n: number, dollars: number | null, minutes: number) =>
-    `${n} ${currency}${usd(dollars)} · ≈${minutes} min`;
+    `${roundGrit(n)} ${currency}${usd(dollars)} · ≈${minutes} min`;
   return (
     <>
       {width < 400 ? (
         <Appbar.Action icon="cash" accessibilityLabel={label} onPress={() => setOpen(true)} />
       ) : (
         <Chip compact icon="cash" onPress={() => setOpen(true)} accessibilityLabel={label} testID="grit-chip">
-          {shown}
+          {roundGrit(shown)}
         </Chip>
       )}
       <Portal>

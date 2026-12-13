@@ -1,3 +1,4 @@
+import { roundGrit } from "@paydirt/shared";
 import { ShoppingListButton } from "../components/ShoppingList";
 import type { ImagePickerAsset } from "expo-image-picker";
 import { DenialPhotoPicker, sendBackWithPhotos } from "../components/DenialPhotos";
@@ -757,7 +758,7 @@ export function ParentHome({
                   <View style={styles.flex1}>
                     <Text style={styles.kidName}>{kid.display_name}</Text>
                     <Text style={[styles.kidBalance, { color: theme.colors.primary }]}>
-                      {kid.balance} {currencyName}
+                      {roundGrit(kid.balance)} {currencyName}
                       {effectiveGoodsRate(kid.goods_rate, goodsRate) > 0 ? `  ·  $${(kid.balance / effectiveGoodsRate(kid.goods_rate, goodsRate)).toFixed(2)}` : ""}
                     </Text>
                   </View>

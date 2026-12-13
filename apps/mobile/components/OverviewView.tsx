@@ -1,3 +1,4 @@
+import { roundGrit } from "@paydirt/shared";
 import { useEffect, useMemo, useState } from "react";
 import { Modal, ScrollView, StyleSheet, View } from "react-native";
 import { Appbar, Button, Card, SegmentedButtons, Text, useTheme } from "react-native-paper";
@@ -109,23 +110,23 @@ export function OverviewView({
       {total && strip && (
         <>
           <View style={styles.grid} testID="cost-strip">
-            <Tile wide label="Paid vs. potential" value={`${strip.paid} / ${strip.max} ${currency}`}
+            <Tile wide label="Paid vs. potential" value={`${roundGrit(strip.paid)} / ${roundGrit(strip.max)} ${currency}`}
               sub={`${strip.pct === null ? "no ceiling" : `${strip.pct}% of max`} · ${usd(strip.paidDollars)} of ${usd(strip.maxDollars)}`} />
-            <Tile label="Screen time redeemed" value={`${split?.screenBucks ?? 0} ${currency}`} sub={`${split?.screenMinutes ?? 0} min · not real money`} />
-            <Tile label="Real money redeemed" value={usd(toDollars(split?.goodsBucks ?? 0, goodsRate))} sub={`${split?.goodsBucks ?? 0} ${currency} on goods`} />
-            <Tile label="Earned by kids" value={`${total.earned} ${currency}`}
+            <Tile label="Screen time redeemed" value={`${roundGrit(split?.screenBucks ?? 0)} ${currency}`} sub={`${split?.screenMinutes ?? 0} min · not real money`} />
+            <Tile label="Real money redeemed" value={usd(toDollars(split?.goodsBucks ?? 0, goodsRate))} sub={`${roundGrit(split?.goodsBucks ?? 0)} ${currency} on goods`} />
+            <Tile label="Earned by kids" value={`${roundGrit(total.earned)} ${currency}`}
               sub={`${usd(toDollars(total.earned, goodsRate))}${delta !== null ? ` · ${delta >= 0 ? "+" : ""}${delta}% vs last ${kind}` : ""}`} />
-            <Tile label="Great work kudos" value={`+${total.kudos} ${currency}`}
+            <Tile label="Great work kudos" value={`+${roundGrit(total.kudos)} ${currency}`}
               sub={usd(toDollars(total.kudos, goodsRate))} />
-            <Tile label="Redeemed" value={`${total.spent} ${currency}`} sub={usd(toDollars(total.spent, goodsRate))} />
+            <Tile label="Redeemed" value={`${roundGrit(total.spent)} ${currency}`} sub={usd(toDollars(total.spent, goodsRate))} />
             <Tile label="Bonus time from chores" value={`${total.bonusMinutes} min`} sub={`${total.chores} chores done`} />
-            <Tile label="Parent adjustments" value={`${total.adjustments >= 0 ? "+" : ""}${total.adjustments} ${currency}`} />
+            <Tile label="Parent adjustments" value={`${total.adjustments >= 0 ? "+" : ""}${roundGrit(total.adjustments)} ${currency}`} />
           </View>
           {kids.map((k) => {
             const s = cur?.[k.id];
             return (
               <Text key={k.id} variant="bodySmall" style={muted}>
-                {k.display_name}: {s?.chores ?? 0} chores · {k.streak_count ?? 0}d streak · earned {s?.earned ?? 0} · redeemed {s?.spent ?? 0} · {s?.bonusMinutes ?? 0} bonus min
+                {k.display_name}: {s?.chores ?? 0} chores · {k.streak_count ?? 0}d streak · earned {roundGrit(s?.earned ?? 0)} · redeemed {roundGrit(s?.spent ?? 0)} · {s?.bonusMinutes ?? 0} bonus min
               </Text>
             );
           })}
@@ -139,7 +140,7 @@ export function OverviewView({
             const p = weeklyPotential(chores.filter((c) => heldByChore[c.id]?.has(k.id)), goodsRate, sRate);
             return (
               <Text key={k.id} variant="bodyMedium">
-                <Text style={styles.bold}>{k.display_name}</Text>: {p.bucks} {currency}/wk
+                <Text style={styles.bold}>{k.display_name}</Text>: {roundGrit(p.bucks)} {currency}/wk
                 {p.bonusMinutes ? ` + ${p.bonusMinutes} min` : ""} · {usd(p.dollars)} · ~{p.screenMinutes} screen min
                 {"\n"}
                 <Text variant="bodySmall" style={muted}>

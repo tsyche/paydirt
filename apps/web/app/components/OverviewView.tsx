@@ -1,5 +1,6 @@
 "use client";
 
+import { roundGrit } from "@paydirt/shared";
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useState } from "react";
 import type { Assignment, Chore, Household, User } from "@paydirt/shared";
@@ -122,26 +123,26 @@ export function OverviewView({
           <div className="stat-grid" data-testid="cost-strip">
             <div className="stat">
               <span className="muted">Paid vs. potential</span>
-              <strong>{strip.paid} / {strip.max} {currency}</strong>
+              <strong>{roundGrit(strip.paid)} / {roundGrit(strip.max)} {currency}</strong>
               <span className="muted">
                 {strip.pct === null ? "no ceiling" : `${strip.pct}% of max`} · {usd(strip.paidDollars)} of {usd(strip.maxDollars)}
               </span>
             </div>
             <div className="stat">
               <span className="muted">Screen time redeemed</span>
-              <strong>{split?.screenBucks ?? 0} {currency}</strong>
+              <strong>{roundGrit(split?.screenBucks ?? 0)} {currency}</strong>
               <span className="muted">{split?.screenMinutes ?? 0} min · not real money</span>
             </div>
             <div className="stat">
               <span className="muted">Real-money redeemed</span>
               <strong>{usd(toDollars(split?.goodsBucks ?? 0, goodsRate))}</strong>
-              <span className="muted">{split?.goodsBucks ?? 0} {currency} on goods</span>
+              <span className="muted">{roundGrit(split?.goodsBucks ?? 0)} {currency} on goods</span>
             </div>
           </div>
           <div className="stat-grid">
             <div className="stat">
               <span className="muted">Earned by kids</span>
-              <strong>{total.earned} {currency}</strong>
+              <strong>{roundGrit(total.earned)} {currency}</strong>
               <span className="muted">
                 {usd(toDollars(total.earned, goodsRate))}
                 {delta !== null ? ` · ${delta >= 0 ? "+" : ""}${delta}% vs last ${kind}` : ""}
@@ -149,12 +150,12 @@ export function OverviewView({
             </div>
             <div className="stat">
               <span className="muted">Great work kudos</span>
-              <strong>+{total.kudos} {currency}</strong>
+              <strong>+{roundGrit(total.kudos)} {currency}</strong>
               <span className="muted">{usd(toDollars(total.kudos, goodsRate))}</span>
             </div>
             <div className="stat">
               <span className="muted">Redeemed</span>
-              <strong>{total.spent} {currency}</strong>
+              <strong>{roundGrit(total.spent)} {currency}</strong>
               <span className="muted">{usd(toDollars(total.spent, goodsRate))}</span>
             </div>
             <div className="stat">
@@ -164,7 +165,7 @@ export function OverviewView({
             </div>
             <div className="stat">
               <span className="muted">Parent adjustments</span>
-              <strong>{total.adjustments >= 0 ? "+" : ""}{total.adjustments} {currency}</strong>
+              <strong>{total.adjustments >= 0 ? "+" : ""}{roundGrit(total.adjustments)} {currency}</strong>
               <span className="muted">bonuses less deductions</span>
             </div>
           </div>
@@ -180,8 +181,8 @@ export function OverviewView({
                     <td data-label="Kid">{k.display_name}</td>
                     <td data-label="Chores" className="num">{s?.chores ?? 0}</td>
                     <td data-label="Streak" className="num">{k.streak_count ?? 0}d</td>
-                    <td data-label="Earned" className="num">{s?.earned ?? 0}</td>
-                    <td data-label="Redeemed" className="num">{s?.spent ?? 0}</td>
+                    <td data-label="Earned" className="num">{roundGrit(s?.earned ?? 0)}</td>
+                    <td data-label="Redeemed" className="num">{roundGrit(s?.spent ?? 0)}</td>
                     <td data-label="Bonus min" className="num">{s?.bonusMinutes ?? 0}</td>
                   </tr>
                 );
@@ -201,7 +202,7 @@ export function OverviewView({
             <tr key={kid.id}>
               <td data-label="Kid">{kid.display_name}</td>
               <td data-label="Recurring" className="num">{p.chores}{p.oneOffs ? ` (+${p.oneOffs} one-off)` : ""}</td>
-              <td data-label={`${currency}/wk`} className="num">{p.bucks}</td>
+              <td data-label={`${currency}/wk`} className="num">{roundGrit(p.bucks)}</td>
               <td data-label="Bonus min" className="num">{p.bonusMinutes}</td>
               <td data-label="$ equiv" className="num">{usd(p.dollars)}</td>
               <td data-label="Screen min" className="num">{p.screenMinutes}</td>
