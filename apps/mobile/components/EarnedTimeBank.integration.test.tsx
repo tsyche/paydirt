@@ -23,6 +23,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({ default: {
 vi.mock("react-native-sse", async () => ({ default: (await import("eventsource")).EventSource }));
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: ({ children }: { children: ReactNode }) => createElement("main", null, children) }));
 vi.mock("@expo/vector-icons", () => ({ MaterialCommunityIcons: () => null }));
+const chooseAlert = vi.hoisted(() => ({ index: -1, message: "" }));
 vi.mock("react-native", () => ({
   ScrollView: ({ children }: { children: ReactNode }) => createElement("div", null, children),
   Pressable: (props: object) => createElement("button", props),
@@ -33,7 +34,10 @@ vi.mock("react-native", () => ({
   AccessibilityInfo: { isReduceMotionEnabled: async () => false },
   BackHandler: { addEventListener: () => ({ remove() {} }) },
   Alert: {
-  alert: (_title: string, _message: string, buttons: { onPress?: () => void }[]) => buttons.at(-1)?.onPress?.(),
+  alert: (_title: string, message: string, buttons: { onPress?: () => void }[]) => {
+    chooseAlert.message = message;
+    buttons.at(chooseAlert.index)?.onPress?.();
+  },
 }, AppState: {
   currentState: "active",
   addEventListener: (_event: string, listener: (state: string) => void) => {
@@ -250,7 +254,6 @@ describe("Native earned-time controls (real PocketBase)", () => {
         earnedTime: createElement(EarnedTimeBank, { childId: kid.currentUser!.id, kidControl: true }),
       }));
     });
-    await act(async () => { view.root.findByType("input").props.onValueChange(true); });
     return view;
   }
   const button = (view: ReactTestRenderer, label: string) => view.root.findAllByType("button").find((b) => [b.props.children].flat().join("") === label)!;
@@ -286,6 +289,25 @@ describe("Native earned-time controls (real PocketBase)", () => {
       await settle(view, `Received from ${receiver.display_name}`);
       expect(await kid.getBalance(sender.id)).toBe(startingBalance - 2);
     } finally {
+      await act(async () => view.unmount());
+    }
+  });
+
+  it("explains an unscheduled queue and preserves the bank when the kid declines", async () => {
+    await earn(15);
+    const current = await kid.getTimeBank(kid.currentUser!.id);
+    const before = timeBankTotals(current.ledger, current.grants, current.purchases);
+    const view = await mount(false);
+    try {
+      await settle(view, `${before.available} min saved`);
+      chooseAlert.index = 0;
+      chooseAlert.message = "";
+      await act(async () => button(view, "Use 15 minutes").props.onPress());
+      await vi.waitFor(() => expect(chooseAlert.message).toContain("No delivery window is scheduled"));
+      const after = await kid.getTimeBank(kid.currentUser!.id);
+      expect(timeBankTotals(after.ledger, after.grants, after.purchases)).toEqual(before);
+    } finally {
+      chooseAlert.index = -1;
       await act(async () => view.unmount());
     }
   });

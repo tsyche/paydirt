@@ -14,13 +14,18 @@ function todayWindow(household, now, child) {
   const zone = household.getString("grant_timezone") || "America/Los_Angeles";
   return windowFor(household, child, now, new DateTime(now.toISOString()).time().in(new Timezone(zone))) || "";
 }
+function temporaryUntil(child, now) {
+  const until = child?.getString("grant_temporary_until").replace(" ", "T") || "";
+  return Date.parse(until) > now.getTime() ? new Date(until).toISOString() : "";
+}
 function windowState(household, now, child) {
+  const temporary = temporaryUntil(child, now);
   const zone = household.getString("grant_timezone") || "America/Los_Angeles";
   const fields = ["grant_weekday_window", "grant_weekend_window"];
   if (!household.getString("grant_day_windows") && !(child && child.getString("grant_day_windows")) && fields.every((field) => {
     const value = child ? child.getString(field) : "";
     return value === "all" || !(value || household.getString(field));
-  })) return { open: true, message: "", validUntil: "" };
+  })) return { open: true, message: "", validUntil: "", temporaryUntil: temporary };
   function allowed(at) {
     const local = zone ? new DateTime(at.toISOString()).time().in(new Timezone(zone)) : null;
     const window = windowFor(household, child, at, local);
@@ -34,14 +39,17 @@ function windowState(household, now, child) {
       return start < end ? minute >= start && minute < end : minute >= start || minute < end;
     });
   }
-  if (allowed(now)) {
-    const close = new Date(now);
+  if (temporary || allowed(now)) {
+    if (temporary && !allowed(new Date(temporary))) {
+      return { open: true, message: "", validUntil: temporary, temporaryUntil: temporary };
+    }
+    const close = new Date(temporary || now);
     close.setSeconds(0, 0);
     for (let i = 0; i < 8 * 24 * 60; i++) {
       close.setTime(close.getTime() + 60000);
-      if (!allowed(close)) return { open: true, message: "", validUntil: close.toISOString() };
+      if (!allowed(close)) return { open: true, message: "", validUntil: close.toISOString(), temporaryUntil: temporary };
     }
-    return { open: true, message: "", validUntil: "" };
+    return { open: true, message: "", validUntil: "", temporaryUntil: temporary };
   }
   const next = new Date(now);
   next.setSeconds(0, 0);
@@ -50,7 +58,7 @@ function windowState(household, now, child) {
     next.setTime(next.getTime() + 60000);
     if (allowed(next)) {
       const local = new DateTime(next.toISOString()).time().in(new Timezone(zone));
-      return { open: false, message: "Banked — next delivery " + local.format("Mon, Jan 2 at 3:04 PM MST") };
+      return { open: false, nextAt: next.toISOString(), message: "Banked — next delivery " + local.format("Mon, Jan 2 at 3:04 PM MST") };
     }
   }
   return { open: false, message: "Banked — waiting for an allowed delivery window." };
@@ -81,4 +89,4 @@ function validate(record) {
   const zone = record.getString("grant_timezone");
   if (zone) { try { new Timezone(zone); } catch (_) { throw new BadRequestError("Choose a valid timezone, such as America/Los_Angeles."); } }
 }
-module.exports = { windowFor, windowState, todayWindow, validate };
+module.exports = { windowFor, windowState, todayWindow, temporaryUntil, validate };

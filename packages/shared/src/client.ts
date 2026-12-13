@@ -812,8 +812,14 @@ export class PaydirtClient {
   }
 
   /** Server-computed delivery window for today; "" or "all" means unrestricted. */
-  getDeliveryWindow(childId: string): Promise<{ open: boolean; window: string; next: string; validUntil: string }> {
+  getDeliveryWindow(childId: string): Promise<{ open: boolean; window: string; next: string; validUntil: string; nextAt?: string; temporaryUntil?: string }> {
     return this.pb.send(`/api/paydirt/grants/window/${encodeURIComponent(childId)}`, { method: "GET" });
+  }
+
+  setTemporaryDeliveryWindow(childId: string, minutes: number): Promise<{ until: string }> {
+    return this.pb.send(`/api/paydirt/grants/window/${encodeURIComponent(childId)}/temporary`, {
+      method: "POST", body: { minutes },
+    });
   }
 
   confirmBonusGrant(id: string): Promise<TimeGrant> {

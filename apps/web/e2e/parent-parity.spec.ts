@@ -11,6 +11,25 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole("tab", { name: /Chores/ })).toBeVisible();
 });
 
+test("a parent can open and end one kid’s temporary delivery window", async ({ page }) => {
+  const admin = await adminPb();
+  const child = await admin.collection("users").getFirstListItem('email = "child1@test.local"');
+  const parent = new PaydirtClient(PB_URL);
+  await parent.login("parent1@test.local", "password123");
+  try {
+    await page.getByRole("tab", { name: /Kids/ }).click();
+    const card = page.getByTestId(`kid-card-${child.id}`);
+    await card.getByText(/Banked time: /).click();
+    await card.getByLabel("Temporary delivery window").selectOption("15");
+    await card.getByRole("button", { name: "Allow delivery for 15 minutes" }).click();
+    await expect(card.getByLabel("Delivery window", { exact: true })).toContainText("Temporarily allowed until");
+    await card.getByRole("button", { name: "End temporary window" }).click();
+    await expect(card.getByRole("button", { name: "Allow delivery for 15 minutes" })).toBeVisible();
+  } finally {
+    await parent.setTemporaryDeliveryWindow(child.id, 0);
+  }
+});
+
 test("a parent opens a kid’s dated streak history", async ({ page }) => {
   const admin = await adminPb();
   const child = await admin.collection("users").getFirstListItem('email = "child1@test.local"');

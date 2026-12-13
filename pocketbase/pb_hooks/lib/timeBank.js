@@ -28,7 +28,9 @@ function redeem(app, child, minutes, key, allowQueue, assignment) {
   const kid = app.findRecordById("users", child);
   const household = app.findRecordById("households", kid.getString("household"));
   if (!allowQueue && !require(__hooks + "/lib/grantWindows.js").windowState(household, new Date(), kid).open) {
-    throw new BadRequestError("Outside allowed hours. Confirm queueing for the next allowed window.");
+    throw new BadRequestError("Outside allowed hours. Confirm queueing for the next allowed window.", {
+      allow_queue: new ValidationError("queue_required", "Confirm queueing first."),
+    });
   }
   const redemption = new Record(app.findCollectionByNameOrId("time_redemptions"));
   redemption.set("child", child); redemption.set("minutes", minutes); redemption.set("request_key", key);

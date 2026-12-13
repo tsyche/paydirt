@@ -1,3 +1,4 @@
+import { householdDateTime } from "./dates";
 import { sortWindows } from "./deliverySchedule";
 import type { SpendRequest, TimeGrant, TimeLedgerEntry } from "./types";
 
@@ -40,8 +41,8 @@ export function timeDeliveryOutcome(grant: TimeGrant): { title: string; detail: 
 }
 
 /** One line for a kid's delivery window today, from the server's getDeliveryWindow. */
-export function deliveryWindowLabel(w: { open: boolean; window: string; next: string }, queuedGrants: number): string {
-  const hours = !w.window || w.window === "all" ? "Allowed any time" : w.window === "none" ? "No delivery today"
+export function deliveryWindowLabel(w: { open: boolean; window: string; next: string; temporaryUntil?: string }, queuedGrants: number): string {
+  const hours = w.temporaryUntil ? `Temporarily allowed until ${householdDateTime(w.temporaryUntil)}` : !w.window || w.window === "all" ? "Allowed any time" : w.window === "none" ? "No delivery today"
     : `Allowed ${sortWindows(w.window).split(",").map((r) => r.trim().replace("-", "–")).join(", ")}`;
   const queue = queuedGrants ? ` · ${queuedGrants} queued${w.open ? "" : w.next ? `, ${w.next.replace(/^Banked — /, "")}` : ""}` : "";
   return hours + queue;

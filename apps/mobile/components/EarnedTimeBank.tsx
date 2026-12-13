@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Button, Switch, Text } from "react-native-paper";
-import { createRefreshQueue, approvalTraceLabel, grantTraceLines, grantTraces, canCancelTimeGrant, deliveryWindowLabel, errorMessage, householdDateTime, timeBankEventLabel, timeBankTotals, timeDeliveryOutcome, type DeliveryBatchItem, type DeliveryBatchResult } from "@paydirt/shared";
+import { Button, Text } from "react-native-paper";
+import { createRefreshQueue, approvalTraceLabel, grantTraceLines, grantTraces, canCancelTimeGrant, deliveryWindowLabel, errorMessage, formatTime12, householdDateTime, householdDateTimeInput, timeBankEventLabel, timeBankTotals, timeDeliveryOutcome, type DeliveryBatchItem, type DeliveryBatchResult } from "@paydirt/shared";
 import { client } from "../lib/client";
 import { useRealtimeResume } from "../lib/useRealtimeResume";
 
@@ -20,7 +20,7 @@ export function EarnedTimeBank({ childId, kidControl = false, detail = true }: {
   const [bank, setBank] = useState<Bank | null>(null);
   const [deliveryWindow, setDeliveryWindow] = useState<Awaited<ReturnType<typeof client.getDeliveryWindow>> | null>(null);
   const [minutes, setMinutes] = useState(15);
-  const [allowQueue, setAllowQueue] = useState(false);
+  const [temporaryMinutes, setTemporaryMinutes] = useState(30);
   const [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false);
   const [batch, setBatch] = useState<DeliveryBatchResult[]>([]);
@@ -53,22 +53,53 @@ export function EarnedTimeBank({ childId, kidControl = false, detail = true }: {
       setReady(true);
     }).catch((e) => setError(errorMessage(e)));
   }, [kidControl, storageKey]);
+  async function confirmQueue(window: Awaited<ReturnType<typeof client.getDeliveryWindow>>) {
+    const next = window.nextAt ? householdDateTime(window.nextAt) : "";
+    const time = window.nextAt ? formatTime12(householdDateTimeInput(window.nextAt).slice(11)) : "";
+    return new Promise<boolean>((resolve) => Alert.alert(
+      "Screen time is closed",
+      next ? `The next delivery window opens ${next}. Queue now or keep the minutes in your bank.` : "No delivery window is scheduled. Queued minutes will wait until a delivery window opens.",
+      [{ text: "Keep in my bank", style: "cancel", onPress: () => resolve(false) },
+       { text: time ? `Queue for ${time}` : "Queue without a scheduled time", onPress: () => resolve(true) }],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    ));
+  }
   async function redeem() {
     if (running.current || !ready) return;
     running.current = true; setBusy(true); setError(""); setNotice("");
-    const request = pending || { minutes: selected, key: `${Date.now()}-${Math.random().toString(36).slice(2)}`, allowQueue };
+    let request = pending || { minutes: selected, key: `${Date.now()}-${Math.random().toString(36).slice(2)}`, allowQueue: false };
+    async function submit(attempt: Pending) {
+      await AsyncStorage.setItem(storageKey, JSON.stringify(attempt));
+      setPending(attempt);
+      return client.redeemSavedTime(attempt.minutes, attempt.key, attempt.allowQueue);
+    }
     try {
-      // Persist before sending: a lost response or app restart retries the same debit.
-      await AsyncStorage.setItem(storageKey, JSON.stringify(request));
-      setPending(request);
-      const { id } = await client.redeemSavedTime(request.minutes, request.key, request.allowQueue || allowQueue);
+      if (!pending) {
+        const window = await client.getDeliveryWindow(childId);
+        if (!window.open) {
+          if (!await confirmQueue(window)) return;
+          request = { ...request, allowQueue: true };
+        }
+      }
+      let result;
+      try { result = await submit(request); }
+      catch (e) {
+        const failure = e as { response?: { data?: { allow_queue?: { code?: string } } } };
+        if (request.allowQueue || failure.response?.data?.allow_queue?.code !== "queue_required") throw e;
+        await AsyncStorage.removeItem(storageKey);
+        setPending(null);
+        const window = await client.getDeliveryWindow(childId);
+        if (!window.open && !await confirmQueue(window)) return;
+        result = await submit({ ...request, allowQueue: !window.open });
+      }
+      const { id } = result;
       await AsyncStorage.removeItem(storageKey);
       setPending(null);
       const fresh = await client.getTimeBank(childId);
       setBank(fresh);
       const grant = fresh.grants.find((g) => g.redemption === id);
       setNotice(grant
-        ? `${request.minutes} minutes: ${timeDeliveryOutcome(grant).title}. ${timeDeliveryOutcome(grant).detail}${grant.grant_error ? ` ${grant.grant_error}` : ""}`
+        ? `${request.minutes} minutes: ${timeDeliveryOutcome(grant).title}. ${grant.grant_error || timeDeliveryOutcome(grant).detail}`
         : `${request.minutes} minutes requested. Your remaining saved time stays in your bank.`);
     } catch (e) {
       // A validation/auth rejection happens before the transaction commits.
@@ -98,12 +129,27 @@ export function EarnedTimeBank({ childId, kidControl = false, detail = true }: {
       setBusy(false);
     }
   }
+  async function updateTemporaryWindow(duration: number) {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true); setError("");
+    try { await client.setTemporaryDeliveryWindow(childId, duration); await reload(); }
+    catch (e) { setError(errorMessage(e)); }
+    finally { running.current = false; setBusy(false); }
+  }
   function deliverAll(items: DeliveryBatchItem[], retry = false) {
     Alert.alert(retry ? "Retry failed grants" : "Deliver all queued now", `Request delivery now for ${items.length} queued grant(s)? Your regular schedule and Family Link restrictions still apply.`, [
       { text: "Cancel", style: "cancel" },
       { text: retry ? "Retry" : "Deliver all", onPress: () => { void submitBatch(items, retry); } },
     ]);
   }
+  useEffect(() => {
+    if (!deliveryWindow?.temporaryUntil) return;
+    const delay = Date.parse(deliveryWindow.temporaryUntil) - Date.now();
+    if (delay <= 0) return;
+    const timer = setTimeout(() => void reload(), delay + 100);
+    return () => clearTimeout(timer);
+  }, [deliveryWindow?.temporaryUntil, reload]);
   const traces = useMemo(() => bank ? grantTraces(bank.ledger, bank.grants) : [], [bank]);
   const totals = bank ? timeBankTotals(bank.ledger, bank.grants, bank.purchases) : null;
   const maximum = Math.min(60, Math.floor((totals?.available || 0) / 15) * 15);
@@ -115,6 +161,19 @@ export function EarnedTimeBank({ childId, kidControl = false, detail = true }: {
     {(kidControl || expanded) && <>
     <Text variant="titleMedium" accessibilityRole="header">Saved earned time</Text>
     {!!deliveryWindow && <Text accessibilityLabel="Delivery window">{deliveryWindowLabel(deliveryWindow, queuedCount)}</Text>}
+    {!kidControl && <View style={{ gap: 6 }}>
+      {deliveryWindow?.temporaryUntil ? <>
+        <Text variant="bodySmall">Delivery already underway may finish after the window ends.</Text>
+        <Button disabled={busy} onPress={() => void updateTemporaryWindow(0)}>End temporary window</Button>
+      </> : <>
+        <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+          {[15, 30, 60, 120].map((duration) => <Button key={duration} compact mode={temporaryMinutes === duration ? "contained-tonal" : "text"} disabled={busy} onPress={() => setTemporaryMinutes(duration)}>{duration} min</Button>)}
+        </View>
+        <Text variant="bodySmall">Eligible queued grants start delivery when you open the window.</Text>
+        <Button mode="outlined" disabled={busy} onPress={() => void updateTemporaryWindow(temporaryMinutes)}>{`Allow delivery for ${temporaryMinutes} minutes`}</Button>
+      </>}
+      {!!error && <Text accessibilityRole="alert">{error}</Text>}
+    </View>}
     {!kidControl && waiting.length > 0 && failed.length === 0 && <Button mode="outlined" disabled={busy} loading={busy} onPress={() => deliverAll(waiting)}>Deliver all queued now</Button>}
     {!kidControl && batch.length > 0 && <View accessibilityLabel="Batch delivery results" accessibilityLiveRegion="polite">
       {batch.map((item) => <Text key={item.id}>{item.minutes} min · {householdDateTime(item.created)} · {item.error ? `Failed: ${item.error}` : "Override accepted"}</Text>)}
@@ -136,10 +195,6 @@ export function EarnedTimeBank({ childId, kidControl = false, detail = true }: {
         <Button accessibilityLabel="Use 15 fewer minutes" disabled={busy || !!pending || selected <= 15} onPress={() => setMinutes(selected - 15)}>−15</Button>
         <Text>{selected} min</Text>
         <Button accessibilityLabel="Use 15 more minutes" disabled={busy || !!pending || selected + 15 > maximum} onPress={() => setMinutes(selected + 15)}>+15</Button>
-      </View>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <Switch accessibilityLabel="Queue for next allowed window" value={allowQueue} onValueChange={setAllowQueue} disabled={busy} />
-        <Text style={{ flex: 1 }}>Queue for the next allowed window if outside allowed hours</Text>
       </View>
       <Button mode="contained" loading={busy} disabled={busy || !ready || (!pending && selected > maximum)} onPress={() => { void redeem(); }}>
         {pending ? `Retry Use ${selected} minutes` : `Use ${selected} minutes`}

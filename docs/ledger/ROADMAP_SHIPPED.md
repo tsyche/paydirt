@@ -4,6 +4,7 @@
 
 ## Shipped index
 
+- [x] 2026-12-13 — Banked-time queue confirmation and temporary delivery windows (local implementation)
 - [x] 2026-12-11 — Household shopping list (local implementation)
 - [x] 2026-12-11 — Denial proof photos in private chore conversations (local implementation)
 - [x] 2026-12-11 — Grit expiry warnings and My Bank forecast (local implementation)
@@ -235,6 +236,15 @@ Original requested scope:
 
 
 ## Archived entries
+
+### 2026-12-13 — Banked-time queue confirmation and temporary delivery windows
+
+Both kid layouts show the next delivery window before reserving banked minutes, with a way to keep the minutes saved. If there is no scheduled opening, the prompt says so. Parents can open one child's window for 15, 30, 60, or 120 minutes on web or mobile. The server immediately publishes eligible queued grants and resumes the saved schedule at expiry. Ending the window early withdraws temporary jobs still waiting for the worker. A delivery already underway may finish.
+
+Original roadmap entries
+
+- **Explain queued banked time (discussion)** — show the next allowed delivery time when a kid asks outside the window. Proposed flow: explain the delay before reserving minutes and offer **Queue for [time]** or **Keep in my bank**. Confirm the result after submission. Show “No delivery window scheduled” if there is no known opening. Use an error only when the request fails. Open decision: confirm before queueing, show a receipt afterward, or both.
+- **Temporarily open delivery windows** — let a parent allow banked-time delivery for a chosen duration on web and mobile. Show the affected kid or household and the end time, allow early cancellation, and resume the saved schedule automatically. Decide scope and whether already queued grants can start during the override. Family Link restrictions still apply.
 
 ### 2026-12-11 — Household shopping list
 

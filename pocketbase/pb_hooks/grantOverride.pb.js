@@ -57,5 +57,42 @@ routerAdd("GET", "/api/paydirt/grants/window/{kid}", (e) => {
     window: windows.todayWindow(household, now, kid),
     next: state.open ? "" : state.message,
     validUntil: state.validUntil || "",
+    temporaryUntil: state.temporaryUntil || "",
+    nextAt: state.nextAt || "",
   });
+}, $apis.requireAuth());
+
+// Temporary windows are managed through the scoped parent action.
+onRecordCreateRequest((e) => {
+  e.record.set("grant_temporary_until", "");
+  e.next();
+}, "users");
+onRecordUpdateRequest((e) => {
+  if (e.record.getString("grant_temporary_until") !== e.record.original().getString("grant_temporary_until")) {
+    throw new ForbiddenError("Use the temporary delivery window action.");
+  }
+  e.next();
+}, "users");
+
+routerAdd("POST", "/api/paydirt/grants/window/{kid}/temporary", (e) => {
+  if (e.auth.getString("role") !== "parent") throw new ForbiddenError("Only a parent can open a temporary delivery window.");
+  const minutes = e.requestInfo().body.minutes;
+  if (![0, 15, 30, 60, 120].includes(minutes)) throw new BadRequestError("Choose 15, 30, 60, or 120 minutes.");
+  const id = e.request.pathValue("kid");
+  const until = minutes ? new Date(Date.now() + minutes * 60000).toISOString() : "";
+  let previous;
+  e.app.runInTransaction((tx) => {
+    const child = tx.findRecordById("users", id);
+    if (!e.auth.getString("household") || child.getString("role") !== "child" || child.getString("household") !== e.auth.getString("household")) {
+      throw new ForbiddenError("This kid belongs to another household.");
+    }
+    previous = child.getString("grant_temporary_until").replace(" ", "T");
+    child.set("grant_temporary_until", until);
+    tx.save(child);
+  });
+  const delivery = require(__hooks + "/lib/familylink.js");
+  if (previous && previous !== until) delivery.withdrawTemporaryJobs(e.app, id, previous);
+  try { delivery.reconcile(e.app, undefined, { child: id }); }
+  catch (_) { e.app.logger().error("Temporary delivery publication deferred", "child", id); }
+  return e.json(200, { until });
 }, $apis.requireAuth());

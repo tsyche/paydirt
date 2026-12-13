@@ -251,6 +251,47 @@ describe("Parent delivery override (isolated PocketBase)", () => {
     expect(existsSync(join(queue, "pending", `${g.id}.json`))).toBe(false);
   });
 
+  it("opens a scoped temporary window, publishes queued grants, and restores the schedule when ended", async () => {
+    const banked = await queued("bank");
+    const purchase = await queued("purchase");
+    const stem = (id: string) => join(queue, "pending", `${id}.json`);
+    expect(existsSync(stem(banked.id))).toBe(false);
+    expect(existsSync(stem(purchase.id))).toBe(false);
+    await earn(15);
+    const before = await totals();
+    await expect(kid.redeemSavedTime(15, "outside_window_consent_test")).rejects.toMatchObject({ status: 400, response: { data: { allow_queue: { code: "queue_required" } } } });
+    expect(await totals()).toEqual(before);
+    await expect(kid.setTemporaryDeliveryWindow(child(), 30)).rejects.toMatchObject({ status: 403 });
+    await expect(kid.pb.collection("users").update(child(), { grant_temporary_until: "2099-01-01T00:00:00Z" })).rejects.toThrow();
+    const { until } = await parent.setTemporaryDeliveryWindow(child(), 30);
+    expect(await kid.getDeliveryWindow(child())).toMatchObject({ open: true, validUntil: until, temporaryUntil: until, window: "none" });
+    expect(job(banked.id)).toMatchObject({ validUntil: until });
+    expect(job(purchase.id)).toMatchObject({ validUntil: until });
+    expect((await record(banked)).grant_window_override).toBe(false);
+    expect(await totals()).toEqual(before);
+    await parent.setTemporaryDeliveryWindow(child(), 0);
+    expect(existsSync(stem(banked.id))).toBe(false);
+    expect(existsSync(stem(purchase.id))).toBe(false);
+    expect(await kid.getDeliveryWindow(child())).toMatchObject({ open: false, temporaryUntil: "", nextAt: "" });
+    const household = await parent.getHousehold(hh());
+    const opening = new Date(Date.now() + 2 * 3600_000);
+    opening.setUTCSeconds(0, 0);
+    const closes = new Date(opening.getTime() + 3600_000);
+    const window = `${opening.toISOString().slice(11, 16)}-${closes.toISOString().slice(11, 16)}`;
+    try {
+      await parent.updateHousehold(hh(), { grant_timezone: "UTC", grant_weekday_window: window, grant_weekend_window: window });
+      expect(await kid.getDeliveryWindow(child())).toMatchObject({ open: false, nextAt: opening.toISOString() });
+      await parent.updateHousehold(hh(), { grant_weekday_window: "", grant_weekend_window: "" });
+      await parent.setTemporaryDeliveryWindow(child(), 15);
+      expect(await kid.getDeliveryWindow(child())).toMatchObject({ open: true, validUntil: "" });
+    } finally {
+      await parent.setTemporaryDeliveryWindow(child(), 0);
+      await parent.updateHousehold(hh(), {
+        grant_timezone: household.grant_timezone ?? "", grant_weekday_window: "none", grant_weekend_window: "none",
+      });
+    }
+  });
+
   it("blocks rollback with an active override and preserves existing data through down/up", async () => {
     const g = await queued("bonus");
     await parent.deliverGrantNow(g.collection, g.id);

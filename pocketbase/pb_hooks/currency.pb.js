@@ -26,12 +26,18 @@ onRecordCreate((e) => {
 // A save writes every column, so a user record loaded before a ledger entry
 // committed (a push-token sync, an avatar change, a streak or digest update)
 // would put the old balance back. Unless this save changes the balance itself,
-// keep the stored value, read inside the same write transaction.
+// keep the stored value, read inside the same write transaction. The same
+// applies to the temporary delivery window set by the parent action.
 onRecordUpdate((e) => {
   const app = e.app;
   app.runInTransaction((tx) => {
-    if (e.record.getFloat("balance") === e.record.original().getFloat("balance")) {
-      e.record.set("balance", tx.findRecordById("users", e.record.id).getFloat("balance"));
+    const before = e.record.original();
+    const keepBalance = e.record.getFloat("balance") === before.getFloat("balance");
+    const keepWindow = e.record.getString("grant_temporary_until") === before.getString("grant_temporary_until");
+    if (keepBalance || keepWindow) {
+      const stored = tx.findRecordById("users", e.record.id);
+      if (keepBalance) e.record.set("balance", stored.getFloat("balance"));
+      if (keepWindow) e.record.set("grant_temporary_until", stored.getString("grant_temporary_until"));
     }
     e.app = tx;
     try { e.next(); } finally { e.app = app; }

@@ -12,6 +12,7 @@ export function EarnedTimeBank({ childId }: { childId: string }) {
   const [deliveryLimit, setDeliveryLimit] = useState(5);
   const [bank, setBank] = useState<Bank | null>(null);
   const [deliveryWindow, setDeliveryWindow] = useState<Awaited<ReturnType<typeof client.getDeliveryWindow>> | null>(null);
+  const [temporaryMinutes, setTemporaryMinutes] = useState(30);
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
   const [batch, setBatch] = useState<DeliveryBatchResult[]>([]);
@@ -39,6 +40,13 @@ export function EarnedTimeBank({ childId }: { childId: string }) {
       window.removeEventListener("online", catchUp);
     };
   }, [childId, reload]);
+  useEffect(() => {
+    if (!deliveryWindow?.temporaryUntil) return;
+    const delay = Date.parse(deliveryWindow.temporaryUntil) - Date.now();
+    if (delay <= 0) return;
+    const timer = setTimeout(() => void reload(), delay + 100);
+    return () => clearTimeout(timer);
+  }, [deliveryWindow?.temporaryUntil, reload]);
   const traces = useMemo(() => bank ? grantTraces(bank.ledger, bank.grants) : [], [bank]);
   const totals = bank && timeBankTotals(bank.ledger, bank.grants, bank.purchases);
   const waiting = bank?.grants.filter((g) => g.grant_status === "queued" && !g.grant_window_override) ?? [];
@@ -58,6 +66,14 @@ export function EarnedTimeBank({ childId }: { childId: string }) {
       setBusy(false);
     }
   }
+  async function updateTemporaryWindow(duration: number) {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true); setError("");
+    try { await client.setTemporaryDeliveryWindow(childId, duration); await reload(); }
+    catch (e) { setError(errorMessage(e)); }
+    finally { running.current = false; setBusy(false); }
+  }
   function deliverAll(items: DeliveryBatchItem[], retry = false) {
     if (window.confirm(`Request delivery now for ${items.length} queued grant(s)? Your regular schedule and Family Link restrictions still apply.`)) {
       void submitBatch(items, retry);
@@ -67,6 +83,16 @@ export function EarnedTimeBank({ childId }: { childId: string }) {
     <details>
       <summary>{totals ? `Banked time: ${totals.available} min` : error ? "Banked time unavailable" : "Loading banked time…"}</summary>
       {deliveryWindow && <p aria-label="Delivery window">{deliveryWindowLabel(deliveryWindow, queuedCount)}</p>}
+      {deliveryWindow?.temporaryUntil ? <div className="inline">
+        <button className="sm" disabled={busy} onClick={() => void updateTemporaryWindow(0)}>End temporary window</button>
+        <span className="muted">Delivery already underway may finish after the window ends.</span>
+      </div> : <div className="inline">
+        <label>Temporary delivery window <select value={temporaryMinutes} onChange={(e) => setTemporaryMinutes(Number(e.target.value))} disabled={busy}>
+          {[15, 30, 60, 120].map((duration) => <option key={duration} value={duration}>{duration} min</option>)}
+        </select></label>
+        <p className="muted">Eligible queued grants start delivery when you open the window.</p>
+        <button className="sm" disabled={busy} onClick={() => void updateTemporaryWindow(temporaryMinutes)}>{`Allow delivery for ${temporaryMinutes} minutes`}</button>
+      </div>}
       {waiting.length > 0 && failed.length === 0 && <button className="sm" disabled={busy} onClick={() => deliverAll(waiting)}>{busy ? "Queueing delivery…" : "Deliver all queued now"}</button>}
       {batch.length > 0 && <section aria-label="Batch delivery results" aria-live="polite">
         {batch.map((item) => <p key={item.id}>{item.minutes} min · {householdDateTime(item.created)} · {item.error ? `Failed: ${item.error}` : "Override accepted"}</p>)}

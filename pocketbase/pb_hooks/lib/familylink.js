@@ -87,10 +87,17 @@ function publishReady(app, record, at) {
     seconds: minutesOf(record) * 60 - record.getInt("grant_delivered_seconds"),
   };
   if (state.validUntil) job.validUntil = state.validUntil;
+  if (state.temporaryUntil) job.temporaryUntil = state.temporaryUntil;
   if (expiresAt) job.expiresAt = expiresAt;
   const temporary = dir + "/" + name + ".tmp";
   $os.writeFile(temporary, JSON.stringify(job), 0o600);
   $os.rename(temporary, dir + "/pending/" + name);
+  if (state.temporaryUntil) {
+    const latest = app.findRecordById("users", child.id);
+    if (require(__hooks + "/lib/grantWindows.js").temporaryUntil(latest, at || new Date()) !== state.temporaryUntil) {
+      withdrawTemporaryJobs(app, child.id, state.temporaryUntil);
+    }
+  }
 }
 
 function notifyManual(app, record) {
@@ -139,7 +146,10 @@ function reconcileQueued(app, at, scope, pending) {
       }
       if (result.status === "deferred") {
         if (scope.receiptsOnly) continue;
-        if (result.retryAfter && now < new Date(result.retryAfter) && !record.getBool("grant_window_override")) continue;
+        if (result.retryAfter && now < new Date(result.retryAfter) && !record.getBool("grant_window_override")) {
+          const child = app.findRecordById("users", record.getString("child"));
+          if (!require(__hooks + "/lib/grantWindows.js").temporaryUntil(child, now)) continue;
+        }
         // Worker never contacted Google. Safe to retry in the next window.
         $os.remove(file);
         pending.push({ collection: record.collection().name, id: record.id });
@@ -184,4 +194,15 @@ function reconcileQueued(app, at, scope, pending) {
   return changed;
 }
 
-module.exports = { prepare, publish, reconcile, notifyManual };
+function withdrawTemporaryJobs(app, child, until) {
+  for (const collection of ["time_grants", "spend_requests"]) {
+    for (const grant of app.findRecordsByFilter(collection, "child = {:child} && grant_status = 'queued'", "", 0, 0, { child })) {
+      const file = queueDir() + "/pending/" + deliveryId(grant) + ".json";
+      try {
+        if (exists(file) && JSON.parse(toString($os.readFile(file))).temporaryUntil === until) $os.remove(file);
+      } catch (_) { /* The worker may already own the job. */ }
+    }
+  }
+}
+
+module.exports = { prepare, publish, reconcile, notifyManual, withdrawTemporaryJobs };
