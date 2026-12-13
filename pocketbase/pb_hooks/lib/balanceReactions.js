@@ -17,19 +17,23 @@ function runBalanceReactions(app, record) {
 
   // ── savings goals: mark achieved + celebrate when the target is crossed ────
   if (amount > 0) {
+    const { goalProgressTarget, goalTargetLabel } = require(`${__hooks}/lib/goalTargets.js`);
+    const kidRate = child.getFloat("goods_rate");
+    const rate = kidRate > 0 ? kidRate : household.getFloat("goods_rate");
     const goals = app
       .findRecordsByFilter("savings_goals", "child = {:c} && achieved = false", "", 0, 0, { c: child.id })
-      .filter((g) => g.getFloat("target") <= balance);
+      .filter((g) => goalProgressTarget(g, rate) <= balance);
     for (const g of goals) {
       g.set("achieved", true);
       g.set("achieved_at", new Date().toISOString());
       app.save(g);
-      notifyUser(app, child.id, "Goal reached! 🎯", g.getString("name"));
+      const goalName = g.getString("name") + " (" + goalTargetLabel(g, goalProgressTarget(g, rate), currency) + ")";
+      notifyUser(app, child.id, "Goal reached! 🎯", goalName);
       notifyParents(
         app,
         household.id,
         "Savings goal reached",
-        child.getString("display_name") + " hit their goal: " + g.getString("name"),
+        child.getString("display_name") + " hit their goal: " + goalName,
       );
     }
 
@@ -50,7 +54,8 @@ function runBalanceReactions(app, record) {
           app,
           child.id,
           "Auto-saved to " + g.getString("name") + " 🐷",
-          slice + " " + currency + " (" + pct + "%) set aside this earn.",
+          slice + " " + currency + " (" + pct + "%) set aside this earn. Goal: " +
+            goalTargetLabel(g, goalProgressTarget(g, rate), currency),
         );
       }
     }

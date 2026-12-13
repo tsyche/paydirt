@@ -45,6 +45,16 @@ onRecordUpdateRequest((e) => {
     }
   }
 
+  if (e.record.getString("chore") !== e.record.original().getString("chore")) {
+    throw new ForbiddenError("Assign the other chore separately.");
+  }
+  if (prev === "completed" && !isParent) {
+    if (status !== prev || e.record.getUnsavedFiles("photo").length ||
+        e.record.getString("photo") !== e.record.original().getString("photo")) {
+      throw new ForbiddenError("Ask a parent to send the chore back before changing proof.");
+    }
+  }
+
   if (!isParent) {
     // Only parents move chores into a settled state...
     if (status !== prev && (status === "approved" || status === "rejected" || status === "closed")) {
@@ -142,7 +152,7 @@ onRecordUpdateRequest((e) => {
 
 // Photo rules, applied during the update lifecycle (after new values are
 // applied, before save):
-//  - photo-required chores can't be completed without a photo
+//  - photo-required chores require proof unless the kid explicitly accepts half credit
 //  - resubmitting a REJECTED chore always needs a freshly uploaded photo,
 //    even if the chore doesn't normally require one (proof after a dispute)
 // NOTE: mid-update, a freshly uploaded file is a file object on the record,
@@ -152,7 +162,13 @@ onRecordUpdateRequest((e) => {
 onRecordUpdate((e) => {
   const newStatus = e.record.getString("status");
   const prevStatus = e.record.original().getString("status");
-  if (newStatus === "completed" && prevStatus !== "completed") {
+  const completing = newStatus === "completed" && prevStatus !== "completed" && prevStatus !== "approved";
+  const halfCredit = e.record.getBool("photo_half_credit");
+  if (!completing && halfCredit !== e.record.original().getBool("photo_half_credit")) {
+    throw new ForbiddenError("Photo credit can only change on submission.");
+  }
+  if (completing) {
+    const chore = e.app.findRecordById("chores", e.record.getString("chore"));
     const photo = e.record.get("photo");
     const hasPhoto = !!photo && (!Array.isArray(photo) || photo.length > 0);
     // Non-string = FormData file object (mid-save). String starting with "data:"
@@ -164,11 +180,15 @@ onRecordUpdate((e) => {
         throw new ApiError(400, "Resubmitting needs a new photo for proof — snap one first.");
       }
     } else {
-      const chore = e.app.findRecordById("chores", e.record.getString("chore"));
       if (chore.getBool("photo_required") && !hasPhoto) {
-        throw new ApiError(400, "This chore requires a photo — snap one first.");
+        if (!halfCredit || !chore.getBool("photo_half_credit")) {
+          throw new ApiError(400, "This chore requires a photo — snap one first.");
+        }
+        const pay = require(__hooks + "/lib/chorePay.js").partialPay(chore, 50);
+        if (pay.bucks <= 0 && pay.minutes <= 0) throw new BadRequestError("Half credit pays nothing. Add a photo for this chore.");
       }
     }
+    e.record.set("photo_half_credit", chore.getBool("photo_required") && !hasPhoto && halfCredit);
   }
   e.next();
 }, "assignments");

@@ -74,6 +74,43 @@ describe("Chore conversations (isolated PocketBase)", () => {
       type: "oneoff", created_by: parent.currentUser!.id, active: true, ...extra });
     return parent.assignChore(chore.id, kid.currentUser!.id);
   }
+  it("requires consent for missing proof and caps a mixed payout at half credit", async () => {
+    const strict = await assignment({ photo_required: true });
+    await expect(kid.markComplete(strict.id, undefined, "bank", "", true)).rejects.toThrow();
+    const a = await assignment({ photo_required: true, photo_half_credit: true, pay_mode: "both", reward_minutes: 15 });
+    await expect(kid.markComplete(a.id)).rejects.toThrow();
+    const grit = await kid.getBalance(kid.currentUser!.id);
+    const submitted = await kid.markComplete(a.id, undefined, "bank", "I skipped the photo", true);
+    expect(submitted.photo_half_credit).toBe(true);
+    await expect(kid.pb.collection("assignments").update(a.id, { photo_half_credit: false })).rejects.toThrow();
+    await expect(kid.pb.collection("assignments").update(a.id, { chore: strict.chore })).rejects.toThrow();
+    const approved = await parent.approveAssignment(a.id);
+    expect(approved.credit_percent).toBe(50);
+    expect(await kid.getBalance(kid.currentUser!.id)).toBe(grit + 5);
+    const bank = await kid.getTimeBank(kid.currentUser!.id);
+    expect(bank.ledger.find((row) => row.assignment === a.id && row.kind === "earn")?.minutes).toBe(5);
+  });
+
+  it("keeps the half-credit cap on a reopened approval after its chore setting changes", async () => {
+    const a = await assignment({ photo_required: true, photo_half_credit: true });
+    await kid.markComplete(a.id, undefined, "bank", "", true);
+    await parent.approveAssignment(a.id);
+    await parent.updateChore(a.chore, { photo_half_credit: false });
+    await expect(parent.undoApproval(a.id)).resolves.toMatchObject({ status: "completed", photo_half_credit: true });
+    await expect(parent.approveAssignment(a.id)).resolves.toMatchObject({ credit_percent: 50 });
+  });
+
+  it("restores full credit after a parent sends it back and the kid adds fresh proof", async () => {
+    const a = await assignment({ photo_required: true, photo_half_credit: true });
+    await kid.markComplete(a.id, undefined, "bank", "", true);
+    await parent.rejectAssignment(a.id, "Add a photo for full credit");
+    await expect(kid.markComplete(a.id, undefined, "bank", "", true)).rejects.toThrow();
+    await kid.pb.collection("assignments").update(a.id, completionFormWithPhoto());
+    const approved = await parent.approveAssignment(a.id);
+    expect(approved.photo_half_credit).toBe(false);
+    expect(approved.credit_percent).toBe(100);
+  });
+
   it("atomically rejects with photos and protects the files from siblings", async () => {
     const a = await assignment();
     await kid.markComplete(a.id);

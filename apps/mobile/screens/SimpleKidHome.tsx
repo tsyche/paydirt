@@ -34,7 +34,7 @@ import {
   screenRate,
   shouldCelebrate, errorMessage, kidAccent, payLabel, effectiveGoodsRate } from "@paydirt/shared";
 import { client } from "../lib/client";
-import { completeWithoutPhoto, takePhotoAndComplete } from "../lib/completeWithPhoto";
+import { choosePhotoProof, completeWithoutPhoto, takePhotoAndComplete } from "../lib/completeWithPhoto";
 import { useRealtimeResume } from "../lib/useRealtimeResume";
 import { SimpleBalanceHero } from "../components/SimpleBalanceHero";
 import { changeAvatar } from "../lib/uploadAvatar";
@@ -206,15 +206,21 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
 
   async function markDoneWithPhoto(id: string, note = "") {
     try {
-      const choice = await chooseTimeReward(assignments.find((a) => a.id === id)?.expand?.chore);
+      const assignment = assignments.find((a) => a.id === id);
+      const chore = assignment?.expand?.chore;
+      const proof = assignment?.status === "rejected" ? "photo" : await choosePhotoProof(chore, currencyName);
+      if (!proof) return;
+      const choice = await chooseTimeReward(chore);
       if (!choice) return;
-      const result = await takePhotoAndComplete(id, choice, note);
+      const result = proof === "half"
+        ? await completeWithoutPhoto(id, choice, note, true).then(() => "done" as const)
+        : await takePhotoAndComplete(id, choice, note);
       if (result === "no-permission") {
         setSnack("Need camera permission for this chore!");
         return;
       }
       if (result === "cancelled") return;
-      setSnack("Woohoo! Waiting for Mom/Dad to check!");
+      setSnack(proof === "half" ? "Submitted for up to half credit." : "Woohoo! Waiting for Mom/Dad to check!");
       await reload();
     } catch (e) {
       setSnack(errorMessage(e));
@@ -323,7 +329,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
                 a.expand?.chore?.photo_required ? markDoneWithPhoto(a.id) : markDone(a.id)
               }
             >
-              {a.expand?.chore?.photo_required ? "Take photo! 📷" : "I did it! ✓"}
+              {a.expand?.chore?.photo_required && !a.expand.chore.photo_half_credit ? "Take photo! 📷" : "I did it! ✓"}
             </Button>}
             <HelpRequestButton requested={!!a.needs_help} onChange={(requested) => requestHelp(a.id, requested)} />
           </Surface>

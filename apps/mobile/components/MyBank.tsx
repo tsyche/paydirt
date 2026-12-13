@@ -2,7 +2,7 @@ import { roundGrit } from "@paydirt/shared";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { Card, Icon, ProgressBar, Text, useTheme } from "react-native-paper";
-import { bankView, bankedTimeLabel, kidBankSummary, type Assignment, type Chore, type SavingsGoal, type SpendRequest, type TimeGrant } from "@paydirt/shared";
+import { bankView, bankedTimeLabel, goalProgressTarget, goalTargetLabel, kidBankSummary, type Assignment, type Chore, type SavingsGoal, type SpendRequest, type TimeGrant } from "@paydirt/shared";
 
 /** Private bank detail for both kid homes. Goals share the same balance. */
 export function MyBank({ earnedTime, expiringGrit = 0, balance, currency, goodsRate, screenRate, assignments, goals, requests, grants = [], simple = false }: {
@@ -103,18 +103,19 @@ export function MyBank({ earnedTime, expiringGrit = 0, balance, currency, goodsR
         <View accessibilityLabel="Savings goals" style={styles.section}>
           <Text variant="titleMedium" accessibilityRole="header">Saving for</Text>
           {goals.filter((goal) => !goal.achieved).map((goal) => {
-            const progress = Math.min(1, Math.max(0, balance / goal.target));
+            const target = goalProgressTarget(goal, goodsRate);
+            const progress = Math.min(1, Math.max(0, balance / target));
             return <View key={goal.id} style={[styles.goal, { borderColor: colors.outlineVariant }]}>
               <Text variant="titleSmall">{goal.name}</Text>
-              <Text variant={body}>{roundGrit(Math.min(balance, goal.target))} / {goal.target} {currency}</Text>
+              <Text variant={body}>{roundGrit(Math.min(balance, target))} / {goalTargetLabel(target, goal.target_dollars, currency)}</Text>
               <ProgressBar progress={progress} style={styles.progress} accessibilityLabel={`${goal.name} progress`} />
-              <Text variant="bodySmall" style={{ color: colors.onSurfaceVariant }}>{roundGrit(Math.max(0, goal.target - balance))} to go</Text>
+              <Text variant="bodySmall" style={{ color: colors.onSurfaceVariant }}>{roundGrit(Math.max(0, target - balance))} to go</Text>
             </View>;
           })}
           {goals.filter((goal) => goal.achieved).map((goal) => (
             <View key={goal.id} style={styles.title}>
               <Icon source="check-circle-outline" size={20} color={colors.primary} />
-              <Text variant={body}>{goal.name} — goal reached!</Text>
+              <Text variant={body}>{goal.name} — goal reached! · {goalTargetLabel(goalProgressTarget(goal, goodsRate), goal.target_dollars, currency)}</Text>
             </View>
           ))}
           {goals.length > 0

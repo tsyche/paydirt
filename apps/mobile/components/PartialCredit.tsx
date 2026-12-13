@@ -4,15 +4,15 @@ import { Button, Dialog, Portal, Text } from "react-native-paper";
 import { TextInput } from "./TextInput";
 import { partialPay, type Chore } from "@paydirt/shared";
 
-export function PartialCredit({ chore, currency, onApprove }: {
-  chore: Chore; currency: string; onApprove: (percent: number) => Promise<unknown>;
+export function PartialCredit({ chore, currency, maxPercent = 99, onApprove }: {
+  chore: Chore; currency: string; maxPercent?: number; onApprove: (percent: number) => Promise<unknown>;
 }) {
   const [open, setOpen] = useState(false);
   const [percent, setPercent] = useState("50");
   const [busy, setBusy] = useState(false);
   const value = Number(percent);
   const pay = partialPay(chore, value);
-  const valid = Number.isInteger(value) && value > 0 && value < 100 && (pay.bucks > 0 || pay.minutes > 0);
+  const valid = Number.isInteger(value) && value > 0 && value <= maxPercent && (pay.bucks > 0 || pay.minutes > 0);
   return <>
     <Button mode="outlined" icon="percent" onPress={() => setOpen(true)} style={styles.trigger} contentStyle={styles.triggerContent}>
       Give partial credit
@@ -20,8 +20,8 @@ export function PartialCredit({ chore, currency, onApprove }: {
     <Portal><Dialog visible={open} onDismiss={() => { if (!busy) setOpen(false); }}>
       <Dialog.Title>Partial credit</Dialog.Title>
       <Dialog.Content>
-        {[25, 50, 75].map((n) => <Button key={n} onPress={() => setPercent(String(n))}>{n}%</Button>)}
-        <TextInput label="Credit percent (1–99)" keyboardType="number-pad" value={percent} onChangeText={setPercent} />
+        {[25, 50, 75].filter((n) => n <= maxPercent).map((n) => <Button key={n} onPress={() => setPercent(String(n))}>{n}%</Button>)}
+        <TextInput label={`Credit percent (1–${maxPercent})`} keyboardType="number-pad" value={percent} onChangeText={setPercent} />
         <Text>{pay.bucks} {currency} + {pay.minutes} min. This closes the chore; the remainder is not owed. Time grants cannot be undone.</Text>
       </Dialog.Content>
       <Dialog.Actions>

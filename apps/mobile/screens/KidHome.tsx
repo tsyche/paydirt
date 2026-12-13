@@ -6,7 +6,8 @@ import { useGrantStatusRefresh } from "../lib/useGrantStatusRefresh";
 import { createRefreshQueue, kidBankSummary } from "@paydirt/shared";
 import { ConversationButton } from "../components/ChoreConversation";
 import { EarnedTimeBank } from "../components/EarnedTimeBank";
-import { GoalTargetInput } from "../components/GoalTargetInput";
+import { emptyGoalTarget, GoalTargetInput } from "../components/GoalTargetInput";
+import { GoalEditor } from "../components/GoalEditor";
 import { chooseTimeReward } from "../lib/chooseTimeReward";
 import { OccurrenceLabel } from "../components/OccurrenceLabel";
 import { HelpRequestButton } from "../components/HelpRequestButton";
@@ -31,7 +32,7 @@ import {
 } from "react-native-paper";
 import { TextInput } from "../components/TextInput";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { GOAL_NAME_MAX } from "@paydirt/shared";
+import { GOAL_NAME_MAX, goalProgressTarget, goalTargetLabel, previewGoalTarget, type GoalTarget } from "@paydirt/shared";
 import type { Assignment, Broadcast, Chore, Household, KudosAward, SavingsGoal, ScreenPreset, User } from "@paydirt/shared";
 import {
   bankView,
@@ -51,7 +52,7 @@ import { client } from "../lib/client";
 import { kidTabForNotificationType } from "../lib/deepLinks";
 import { isNetworkError } from "../lib/reachability";
 import { useRealtimeResume } from "../lib/useRealtimeResume";
-import { completeWithoutPhoto, takePhotoAndComplete } from "../lib/completeWithPhoto";
+import { choosePhotoProof, completeWithoutPhoto, takePhotoAndComplete } from "../lib/completeWithPhoto";
 import { Avatar } from "../components/Avatar";
 import { BadgeShelf } from "../components/BadgeShelf";
 import { GritTransfers } from "../components/GritTransfers";
@@ -293,15 +294,21 @@ export function KidHome({
 
   async function markDoneWithPhoto(id: string, resubmit = false, note = "") {
     try {
-      const choice = await chooseTimeReward(assignments.find((a) => a.id === id)?.expand?.chore);
+      const assignment = assignments.find((a) => a.id === id);
+      const chore = assignment?.expand?.chore;
+      const proof = resubmit ? "photo" : await choosePhotoProof(chore, currencyName);
+      if (!proof) return;
+      const choice = await chooseTimeReward(chore);
       if (!choice) return;
-      const result = await takePhotoAndComplete(id, choice, note);
+      const result = proof === "half"
+        ? await completeWithoutPhoto(id, choice, note, true).then(() => "done" as const)
+        : await takePhotoAndComplete(id, choice, note);
       if (result === "no-permission") {
         setSnack("Camera permission needed to submit this chore.");
         return;
       }
       if (result === "cancelled") return;
-      setSnack(resubmit ? "Sent back for another look!" : "Marked done — waiting for approval!");
+      setSnack(proof === "half" ? "Submitted for up to half credit." : resubmit ? "Sent back for another look!" : "Marked done — waiting for approval!");
       await reload();
     } catch (e) {
       setSnack(errorMessage(e));
@@ -416,6 +423,7 @@ export function KidHome({
             >
               <OccurrenceLabel assignment={a} />
               <ConversationButton assignmentId={a.id} />
+              {a.status === "completed" && a.photo_half_credit && <Text variant="bodySmall">No photo · Up to 50% credit</Text>}
               {chore ? (
                 <ChoreNotes text={chore.description} />
               ) : null}
@@ -451,7 +459,7 @@ export function KidHome({
                     else await markDone(a.id, note);
                   }} /> : chore?.photo_required ? (
                     <ChunkyButton
-                      label="Take photo & mark done"
+                      label={chore.photo_half_credit ? "Mark done" : "Take photo & mark done"}
                       onPress={() => markDoneWithPhoto(a.id)}
                       icon="camera"
                       style={styles.doneBtn}
@@ -492,7 +500,16 @@ export function KidHome({
           balance={me.balance}
           currencyName={currencyName}
           goodsRate={goodsRate}
-          onCreate={(name, target) => act(() => client.createGoal(user.id, name, target), "Goal added!")()}
+          onCreate={async (name, target) => {
+            await client.createGoal(user.id, name, target);
+            setSnack("Goal added!");
+            await reload();
+          }}
+          onEdit={async (goal, name, details, target) => {
+            await client.updateGoal(goal.id, name, details, target);
+            setSnack("Goal updated");
+            await reload();
+          }}
           onDelete={(g) =>
             Alert.alert("Delete goal", `Delete the "${g.name}" goal?`, [
               { text: "Cancel", style: "cancel" },
@@ -729,24 +746,45 @@ function GoalList({
   currencyName,
   goodsRate,
   onCreate,
+  onEdit,
   onDelete,
 }: {
   goals: SavingsGoal[];
   balance: number;
   currencyName: string;
   goodsRate: number;
-  onCreate: (name: string, target: number) => void;
+  onCreate: (name: string, target: GoalTarget) => Promise<void>;
+  onEdit: (goal: SavingsGoal, name: string, details: string, target?: GoalTarget) => Promise<void>;
   onDelete: (goal: SavingsGoal) => void;
 }) {
   const [name, setName] = useState("");
-  const [target, setTarget] = useState(NaN);
-  const [resetKey, setResetKey] = useState(0);
+  const [draft, setDraft] = useState(emptyGoalTarget);
+  const [editing, setEditing] = useState<SavingsGoal>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const preview = previewGoalTarget(Number(draft.raw), draft.unit, goodsRate);
   const [open, setOpen] = useState<string | null>(null);
+
+  async function add() {
+    if (!preview || !name.trim() || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await onCreate(name.trim(), preview);
+      setName("");
+      setDraft(emptyGoalTarget);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <View style={styles.goalList}>
       {goals.map((g) => {
-        const progress = g.achieved ? 1 : Math.min(balance / g.target, 1);
+        const target = goalProgressTarget(g, goodsRate);
+        const progress = g.achieved ? 1 : Math.max(0, Math.min(balance / target, 1));
         return (
           <Card key={g.id} style={styles.choreCard}>
             <Card.Content>
@@ -761,12 +799,13 @@ function GoalList({
                   {g.name}
                 </Text>
                 <View style={styles.goalRight}>
-                  <Text variant="bodySmall">
-                    {g.achieved ? "Done!" : `${roundGrit(balance)}/${g.target} ${currencyName}`}
-                  </Text>
-                  <IconButton icon="close" size={14} onPress={() => onDelete(g)} />
+                  <IconButton icon="pencil-outline" size={18} accessibilityLabel={`Edit goal ${g.name}`} onPress={() => setEditing(g)} />
+                  <IconButton icon="close" size={18} accessibilityLabel={`Delete goal ${g.name}`} onPress={() => onDelete(g)} />
                 </View>
               </View>
+              <Text variant="bodySmall">
+                {g.achieved ? "Done · " : `${roundGrit(balance)} / `}{goalTargetLabel(target, g.target_dollars, currencyName)}
+              </Text>
               <ProgressBar progress={progress} style={styles.goalBar} />
               {open === g.id && g.details ? (
                 <Text variant="bodySmall" style={{ marginTop: 6 }}>
@@ -777,30 +816,24 @@ function GoalList({
           </Card>
         );
       })}
-      <View style={styles.goalForm}>
+      <View>
         <TextInput
           dense
           placeholder="New goal (e.g. LEGO set)"
           value={name}
           onChangeText={setName}
           maxLength={GOAL_NAME_MAX}
-          style={styles.goalNameInput}
         />
-        <GoalTargetInput key={resetKey} currencyName={currencyName} goodsRate={goodsRate} onChange={setTarget} style={styles.goalTargetInput} />
-        <Button
-          compact
-          mode="contained-tonal"
-          disabled={!name.trim() || !(target > 0)}
-          onPress={() => {
-            onCreate(name.trim(), target);
-            setName("");
-            setTarget(NaN);
-            setResetKey(resetKey + 1);
-          }}
-        >
-          Add
-        </Button>
+        <View style={styles.goalForm}>
+          <GoalTargetInput currencyName={currencyName} goodsRate={goodsRate} value={draft} onChange={setDraft} style={styles.goalTargetInput} />
+          <Button compact mode="contained-tonal" loading={busy} disabled={busy || !name.trim() || !preview} onPress={add}>
+            Add
+          </Button>
+        </View>
       </View>
+      {error ? <Text accessibilityLiveRegion="polite">{error}</Text> : null}
+      {editing && <GoalEditor goal={editing} title={`Editing ${editing.name}`} currencyName={currencyName} goodsRate={goodsRate}
+        onClose={() => setEditing(undefined)} onSave={(name, details, target) => onEdit(editing, name, details, target)} />}
     </View>
   );
 }
@@ -1174,7 +1207,6 @@ const styles = StyleSheet.create({
   goalRight: { flexDirection: "row", alignItems: "center" },
   goalBar: { marginTop: 6, height: 10, borderRadius: 5 },
   goalForm: { flexDirection: "row", alignItems: "center", gap: 6 },
-  goalNameInput: { flex: 1 },
   goalTargetInput: { width: 70 },
   dialogInput: { marginBottom: 8 },
   dialogContext: { marginBottom: 8, opacity: 0.7 },

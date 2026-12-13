@@ -75,7 +75,7 @@ const PARENT_TABS = [
 ];
 
 type ExpandedAssignment = Assignment & { expand?: { chore?: Chore; child?: User } };
-const approvalItem = (a: ExpandedAssignment) => ({ chore: a.expand?.chore, kidName: a.expand?.child?.display_name, timeChoice: a.time_choice });
+const approvalItem = (a: ExpandedAssignment) => ({ chore: a.expand?.chore, kidName: a.expand?.child?.display_name, timeChoice: a.time_choice, photoHalfCredit: a.photo_half_credit });
 type ExpandedSpend = SpendRequest & { expand?: { child?: User } };
 type ExpandedGrant = TimeGrant & { expand?: { child?: User } };
 type ExpandedProposal = ChoreProposal & { expand?: { child?: User } };
@@ -159,6 +159,7 @@ export function ParentHome({
   const [choreType, setChoreType] = useState<"oneoff" | "recurring">("oneoff");
   const [choreCadence, setChoreCadence] = useState<"daily" | "weekly" | "monthly">("weekly");
   const [chorePhoto, setChorePhoto] = useState(false);
+  const [choreHalfCredit, setChoreHalfCredit] = useState(false);
   const [choreRace, setChoreRace] = useState(false);
   const [choreReminder, setChoreReminder] = useState("");
   const [creatingChore, setCreatingChore] = useState(false);
@@ -193,6 +194,7 @@ export function ParentHome({
   const [editType, setEditType] = useState<"oneoff" | "recurring">("oneoff");
   const [editCadence, setEditCadence] = useState<"daily" | "weekly" | "monthly">("weekly");
   const [editPhoto, setEditPhoto] = useState(false);
+  const [editHalfCredit, setEditHalfCredit] = useState(false);
   const [editRace, setEditRace] = useState(false);
   const [editReminder, setEditReminder] = useState("");
   const [editLimit, setEditLimit] = useState("");
@@ -348,6 +350,7 @@ export function ParentHome({
     setChoreCreateError("");
     setShowTemplates(false);
     setChorePhoto(false);
+    setChoreHalfCredit(false);
     setChoreRace(false);
     setChoreDueAt("");
     setChoreLimit("");
@@ -427,6 +430,7 @@ export function ParentHome({
         type: choreType,
         cadence: choreType === "recurring" ? choreCadence : undefined,
         photo_required: chorePhoto,
+        photo_half_credit: chorePhoto && choreHalfCredit,
         race: choreRace,
         reminder_time: choreReminder.trim() || undefined,
         due_at: choreDueAt.trim() ? localDateInstant(choreDueAt.trim()) : undefined,
@@ -452,6 +456,7 @@ export function ParentHome({
       setChoreType("oneoff");
       setChoreCadence("weekly");
       setChorePhoto(false);
+      setChoreHalfCredit(false);
       setChoreRace(false);
       setChoreReminder("");
       setChoreDueAt("");
@@ -482,6 +487,7 @@ export function ParentHome({
       setChoreCadence(t.cadence);
     }
     setChorePhoto(t.photo_required);
+    setChoreHalfCredit(!!t.photo_half_credit);
     setChoreRace(t.race ?? false);
     setChoreReminder(t.reminder_time ?? "");
     setChoreLimit(t.max_per_period ? String(t.max_per_period) : "");
@@ -523,6 +529,7 @@ export function ParentHome({
         type: choreType,
         cadence: choreType === "recurring" ? choreCadence : undefined,
         photo_required: chorePhoto,
+        photo_half_credit: chorePhoto && choreHalfCredit,
         race: choreRace,
         reminder_time: choreReminder.trim() || undefined,
         max_per_period: parseLimit(choreLimit),
@@ -549,6 +556,7 @@ export function ParentHome({
     setEditType(chore.type);
     setEditCadence((chore.cadence as "daily" | "weekly" | "monthly") ?? "weekly");
     setEditPhoto(chore.photo_required ?? false);
+    setEditHalfCredit(!!chore.photo_half_credit);
     setEditRace(chore.race ?? false);
     setEditReminder(chore.reminder_time ?? "");
     setEditDueAt(chore.due_at ? householdDateTimeInput(chore.due_at) : "");
@@ -574,6 +582,7 @@ export function ParentHome({
         type: editType,
         cadence: editType === "recurring" ? editCadence : undefined,
         photo_required: editPhoto,
+        photo_half_credit: editPhoto && editHalfCredit,
         race: editRace,
         reminder_time: editReminder.trim() || undefined,
         due_at: editDueAt.trim() ? localDateInstant(editDueAt.trim()) : "",
@@ -978,6 +987,7 @@ export function ParentHome({
                             💬 {a.kid_response}
                           </Text>
                         ) : null}
+                        {a.photo_half_credit && <Text variant="bodySmall">No photo · Up to 50% credit</Text>}
                         {a.photo ? (
                           <TouchableOpacity onPress={() => setPhotoPreview(client.getPhotoUrl(a))}>
                             <Image
@@ -991,13 +1001,13 @@ export function ParentHome({
                     <View style={styles.approvalActions}>
                       <View style={styles.approvalPrimaryActions}>
                         <ChunkyButton
-                          label="Approve"
+                          label={a.photo_half_credit ? "Approve 50%" : "Approve"}
                           icon="check"
                           onPress={() => {
                             void (async () => {
                               if (!await confirmApprove([approvalItem(a)])) return;
                               party();
-                              await act(() => client.approveAssignment(a.id), "Approved! 🎉");
+                              await act(() => client.approveAssignment(a.id, a.photo_half_credit ? 50 : 100), "Approved! 🎉");
                             })();
                           }}
                           style={styles.approveBtn}
@@ -1014,8 +1024,8 @@ export function ParentHome({
                         </Button>
                       </View>
                       <ConversationButton assignmentId={a.id} />
-                      {chore && <PartialCredit chore={chore} currency={currencyName} onApprove={async (percent) => {
-                        if (!await confirmApprove([approvalItem(a)])) return;
+                      {chore && <PartialCredit chore={chore} currency={currencyName} maxPercent={a.photo_half_credit ? 50 : 99} onApprove={async (percent) => {
+                        if (!await confirmApprove([{ ...approvalItem(a), creditPercent: percent }])) return;
                         await client.approveAssignment(a.id, percent);
                         await reload();
                       }} />}
@@ -1324,6 +1334,10 @@ export function ParentHome({
                 <Text>📷 Photo required</Text>
                 <Switch value={chorePhoto} onValueChange={setChorePhoto} />
               </View>
+              {chorePhoto && <View style={styles.switchRow}>
+                <Text style={{ flex: 1 }}>Allow half credit without a photo</Text>
+                <Switch accessibilityLabel="Allow half credit without a photo" value={choreHalfCredit} onValueChange={setChoreHalfCredit} />
+              </View>}
               <View style={styles.switchRow}>
                 <Text>🏁 Race (first to finish wins)</Text>
                 <Switch value={choreRace} onValueChange={setChoreRace} />
@@ -1450,6 +1464,10 @@ export function ParentHome({
                       <Text>📷 Photo required</Text>
                       <Switch value={editPhoto} onValueChange={setEditPhoto} />
                     </View>
+                    {editPhoto && <View style={styles.switchRow}>
+                      <Text style={{ flex: 1 }}>Allow half credit without a photo</Text>
+                      <Switch accessibilityLabel="Allow half credit without a photo" value={editHalfCredit} onValueChange={setEditHalfCredit} />
+                    </View>}
                     <View style={styles.switchRow}>
                       <Text>🏁 Race (first to finish wins)</Text>
                       <Switch value={editRace} onValueChange={setEditRace} />

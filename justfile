@@ -4,8 +4,12 @@
 pb := "pocketbase/pocketbase"
 pb-serve-args := "serve --dir pocketbase/pb_data --hooksDir pocketbase/pb_hooks --migrationsDir pocketbase/pb_migrations --http 0.0.0.0:3111"
 
-# Default: show the "what do I want to do" cheat sheet
+# Show available commands (the shell `just` wrapper renders this as a table)
 default:
+    @just --list
+
+# Scenario cheat sheet: "what do I want to do" mapped to the recipe to run
+guide:
     #!/usr/bin/env bash
     printf '\n\033[1mPayDirt — pick your scenario:\033[0m\n'
     printf '\n\033[1mFirst time on this machine\033[0m\n'

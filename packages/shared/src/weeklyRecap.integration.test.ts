@@ -105,7 +105,7 @@ it("reports earned minutes once and dollar equivalents using the current effecti
   expect(body).toContain("88 Grit (about $2.00 at your current rate)");
   expect(body).toContain("45 screen-time minutes");
   expect(body).toContain("completed 2 chores!");
-  expect(body).toContain("Goal 'Soccer ball': 20% (88/440)");
+  expect(body).toContain("Goal 'Soccer ball': 20% (88/440 Grit · Dollar target unavailable)");
   expect((await child.getTimeBank(child.currentUser!.id)).ledger).toEqual(snapshot.ledger);
   await parent.pb.collection("users").update(child.currentUser!.id, { goods_rate: 0 });
   expect(await recap(child)).toContain("88 Grit (about $1.00 at your current rate)");

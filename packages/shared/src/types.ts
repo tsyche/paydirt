@@ -127,6 +127,7 @@ export interface Chore extends BaseRecord {
   /** Name of the starter chore this was created from (survives renames). */
   starter_key?: string;
   photo_required: boolean;
+  photo_half_credit?: boolean;
   created_by: string; // -> users.id (parent)
   active: boolean;
   /** Optional deadline (one-offs). Cron escalates reminders: 24h → 2h → overdue. */
@@ -161,6 +162,7 @@ export interface ChoreTemplate extends BaseRecord {
   due_time?: string;
   due_day?: number;
   photo_required: boolean;
+  photo_half_credit?: boolean;
   race?: boolean;
   reminder_time?: string;
   max_per_period?: number;
@@ -190,6 +192,8 @@ export interface Assignment extends BaseRecord {
   status: AssignmentStatus;
   /** Parent approval percentage; empty/0 on legacy rows means full credit. */
   credit_percent?: number;
+  /** Submitted without the normally required photo, at no more than half credit. */
+  photo_half_credit?: boolean;
   /** Server-computed deadline for this recurring cycle. */
   due_at?: string;
   completed_at?: string;
@@ -224,6 +228,9 @@ export interface SavingsGoal extends BaseRecord {
   child: string; // -> users.id
   name: string;
   target: number;
+  /** Locked dollar amount to two decimal places. Empty or missing when unavailable. */
+  target_dollars?: string;
+  target_goods_rate?: number;
   achieved: boolean;
   achieved_at?: string;
   /** Percentage of each approved earn auto-allocated to this goal. 0/unset = off. */

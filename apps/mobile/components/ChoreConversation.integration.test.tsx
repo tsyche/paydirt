@@ -19,6 +19,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({ default: {
   removeItem: async (key: string) => { storage.delete(key); },
 } }));
 vi.mock("react-native-sse", async () => ({ default: (await import("eventsource")).EventSource }));
+const proofAlert = vi.hoisted(() => vi.fn<(title: string, message: string, buttons: { text: string; onPress: () => void }[]) => void>());
 vi.mock("react-native", () => ({
   Image: ({ source, accessibilityLabel }: { source: { uri: string }; accessibilityLabel: string }) => createElement("img", { src: source.uri, alt: accessibilityLabel }),
   Platform: { OS: "android" }, AppState: {
@@ -27,7 +28,7 @@ vi.mock("react-native", () => ({
     appStateListeners.add(listener);
     return { remove: () => appStateListeners.delete(listener) };
   },
-}, Animated: { View: ({ children }: { children: ReactNode }) => createElement("div", null, children), Value: class { setValue() {} }, spring: () => ({ start() {} }) }, PanResponder: { create: () => ({ panHandlers: {} }) }, Alert: { alert: () => {} }, ScrollView: ({ children, ...props }: { children: ReactNode; style?: unknown }) => createElement("div", props, children), View: ({ children, ...props }: { children: ReactNode; style?: unknown }) => createElement("div", props, children), StyleSheet: { create: (s: unknown) => s } }));
+}, Animated: { View: ({ children }: { children: ReactNode }) => createElement("div", null, children), Value: class { setValue() {} }, spring: () => ({ start() {} }) }, PanResponder: { create: () => ({ panHandlers: {} }) }, Alert: { alert: proofAlert }, ScrollView: ({ children, ...props }: { children: ReactNode; style?: unknown }) => createElement("div", props, children), View: ({ children, ...props }: { children: ReactNode; style?: unknown }) => createElement("div", props, children), StyleSheet: { create: (s: unknown) => s } }));
 vi.mock("react-native-paper", () => {
   const Container = ({ children }: { children: ReactNode }) => createElement("section", null, children);
   return {
@@ -154,6 +155,25 @@ describe("Native chore conversations (real PocketBase)", () => {
   async function write(view: ReactTestRenderer, body: string) {
     await act(async () => { input(view).props.onChangeText(body); await new Promise((done) => setTimeout(done, 20)); });
   }
+  it("asks for explicit half-credit consent before submitting a photo-required chore without proof", async () => {
+    const a = await assignment({ photo_required: true, photo_half_credit: true });
+    const view = await mount(a.id);
+    try {
+      proofAlert.mockClear();
+      await write(view, "I finished but don't have a photo");
+      await act(async () => button(view, "Send note and mark done").props.onPress());
+      await vi.waitFor(() => expect(proofAlert).toHaveBeenCalled());
+      const [title, message, choices] = proofAlert.mock.lastCall!;
+      expect(title).toBe("Photo proof");
+      expect(message).toContain("5 Grit");
+      expect((await kid.getConversationAssignment(a.id)).status).toBe("assigned");
+      await act(async () => choices.find(({ text }) => text === "Submit for half credit")!.onPress());
+      await settle(view, "Status: completed");
+      expect((await kid.getConversationAssignment(a.id)).photo_half_credit).toBe(true);
+    } finally {
+      await act(async () => view.unmount());
+    }
+  });
   it("shows the private reference photo when a kid opens the rejected chore conversation", async () => {
     const a = await assignment();
     const view = await mount(a.id);

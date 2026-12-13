@@ -12,6 +12,39 @@ async function signIn(page: Page) {
   await expect(page.getByRole("tab", { name: /Approvals/ })).toBeVisible();
 }
 
+test("a parent reviews a missing-photo submission at no more than half credit", async ({ page }) => {
+  const parent = new PaydirtClient(PB_URL);
+  const kid = new PaydirtClient(PB_URL);
+  await parent.login("parent1@test.local", "password123");
+  await kid.login("child1@test.local", "password123");
+  const chore = await parent.createChore({
+    household: parent.currentUser!.household, name: `E2E half credit ${Date.now()}`, reward: 20,
+    type: "oneoff", created_by: parent.currentUser!.id, active: true, photo_required: true,
+  });
+  const assignment = await parent.assignChore(chore.id, kid.currentUser!.id);
+  try {
+    await signIn(page);
+    await page.getByRole("tab", { name: /Chores/ }).click();
+    await page.locator(".chore-row").filter({ hasText: chore.name }).getByRole("button", { name: "Edit chore" }).click();
+    const editor = page.locator(".card-filled").filter({ has: page.getByRole("button", { name: "Save", exact: true }) });
+    await editor.getByRole("checkbox", { name: "Allow half credit without a photo" }).check();
+    await editor.getByRole("button", { name: "Save", exact: true }).click();
+    await expect.poll(async () => (await parent.pb.collection("chores").getOne(chore.id)).photo_half_credit).toBe(true);
+    await kid.markComplete(assignment.id, undefined, "bank", "", true);
+    await page.getByRole("tab", { name: /Approvals/ }).click();
+    const row = page.locator(".card.row").filter({ hasText: chore.name });
+    await expect(row).toContainText("No photo · Up to 50% credit");
+    await row.locator("summary").filter({ hasText: "Partial credit" }).click();
+    await expect(row.getByRole("spinbutton", { name: "Credit percent" })).toHaveValue("50");
+    await expect(row.getByRole("spinbutton", { name: "Credit percent" })).toHaveAttribute("max", "50");
+    page.once("dialog", (dialog) => void dialog.accept());
+    await row.locator(".partial-credit-panel").getByRole("button", { name: "Approve 50%" }).click();
+    await expect.poll(async () => (await parent.getConversationAssignment(assignment.id)).credit_percent).toBe(50);
+  } finally {
+    await cleanupChores([chore.id]);
+  }
+});
+
 test("resubmission context is labelled and partial credit opens below Approve without moving it", async ({ page }) => {
   const parent = new PaydirtClient(PB_URL);
   const kid = new PaydirtClient(PB_URL);

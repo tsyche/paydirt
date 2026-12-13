@@ -25,8 +25,8 @@ import { TextInput } from "./TextInput";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { Assignment, Chore, Household, SavingsGoal, User, BonusMode } from "@paydirt/shared";
 import { adjustmentToGrit, type AdjustmentUnit } from "@paydirt/shared";
-import { GoalTargetInput } from "./GoalTargetInput";
-import { GOAL_NAME_MAX, GOAL_DETAILS_MAX, KUDOS_REASON_MAX, avatarUrl, currencyDisplayName, featureTip, errorMessage, kidAccent, kudosDefaultBucks, payLabel, householdDateTime, effectiveGoodsRate, formatTime12, validateAdjustBonus, submitAdjustBonus, partialBonusMessage } from "@paydirt/shared";
+import { GoalEditor } from "./GoalEditor";
+import { goalProgressTarget, goalTargetLabel, KUDOS_REASON_MAX, avatarUrl, currencyDisplayName, featureTip, errorMessage, kidAccent, kudosDefaultBucks, payLabel, householdDateTime, effectiveGoodsRate, formatTime12, validateAdjustBonus, submitAdjustBonus, partialBonusMessage } from "@paydirt/shared";
 import { client } from "../lib/client";
 import { isNetworkError } from "../lib/reachability";
 import { useReachability } from "../lib/useReachability";
@@ -88,10 +88,8 @@ export function KidDetail({
   const [kudosAmount, setKudosAmount] = useState("");
   const [kudosReason, setKudosReason] = useState("");
   const [goalOpen, setGoalOpen] = useState(false);
-  const [goalName, setGoalName] = useState("");
+  const [editingGoal, setEditingGoal] = useState<SavingsGoal>();
   const [openGoal, setOpenGoal] = useState<string | null>(null);
-  const [goalTarget, setGoalTarget] = useState("");
-  const [goalDetails, setGoalDetails] = useState("");
   const [goalsOpen, setGoalsOpen] = useState(false);
   const [recentOpen, setRecentOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -204,25 +202,6 @@ export function KidDetail({
     }
   }
 
-  async function saveGoal() {
-    const target = Math.floor(Number(goalTarget));
-    if (!goalName.trim() || !(target > 0)) return;
-    setSaving(true);
-    try {
-      await client.createGoal(kidId, goalName.trim(), target, 0, goalDetails);
-      setGoalOpen(false);
-      setGoalName("");
-      setGoalTarget("");
-      setGoalDetails("");
-      setSnack("Goal added 🎯");
-      await reload();
-    } catch (e) {
-      setSnack(errorMessage(e));
-    } finally {
-      setSaving(false);
-    }
-  }
-
   function removeGoal(g: SavingsGoal) {
     Alert.alert("Delete goal", `Delete the "${g.name}" goal? Their balance isn't affected.`, [
       { text: "Cancel", style: "cancel" },
@@ -311,14 +290,15 @@ export function KidDetail({
         >
           {goalsOpen ? "▾" : "▸"} GOALS {goals.length > 0 ? `(${goals.length})` : ""}
         </Text>
-        {goalsOpen && (<Button mode="outlined" icon="flag-plus" onPress={() => { setGoalName(""); setGoalTarget(""); setGoalDetails(""); setGoalOpen(true); }} style={{ alignSelf: "flex-start" }}>
+        {goalsOpen && (<Button mode="outlined" icon="flag-plus" onPress={() => { setEditingGoal(undefined); setGoalOpen(true); }} style={{ alignSelf: "flex-start" }}>
           Set a goal
         </Button>)}
         {!goalsOpen ? null : goals.length === 0 ? (
           <Text style={[styles.empty, { color: theme.colors.onSurfaceVariant }]}>No savings goals yet.</Text>
         ) : (
           goals.map((g) => {
-            const progress = g.achieved ? 1 : Math.min((kid?.balance ?? 0) / g.target, 1);
+            const target = goalProgressTarget(g, goodsRate);
+            const progress = g.achieved ? 1 : Math.max(0, Math.min((kid?.balance ?? 0) / target, 1));
             return (
               <Card key={g.id} style={styles.card}>
                 <Card.Content>
@@ -331,9 +311,8 @@ export function KidDetail({
                     >
                       {g.achieved ? "🏆 " : ""}{g.name}
                     </Text>
-                    <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-                      {g.achieved ? "Done!" : `${roundGrit(kid?.balance ?? 0)}/${g.target}`}
-                    </Text>
+                    <IconButton icon="pencil-outline" size={18} accessibilityLabel={`Edit goal ${g.name}`}
+                      onPress={() => { setEditingGoal(g); setGoalOpen(true); }} style={{ margin: 0 }} />
                     <IconButton
                       icon="delete-outline"
                       size={18}
@@ -342,6 +321,9 @@ export function KidDetail({
                       style={{ margin: 0 }}
                     />
                   </View>
+                  <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
+                    {g.achieved ? "Done · " : `${roundGrit(kid?.balance ?? 0)} / `}{goalTargetLabel(target, g.target_dollars, currencyName)}
+                  </Text>
                   <ProgressBar progress={progress} style={styles.bar} color={accent} />
                   {openGoal === g.id && (
                     <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant, marginTop: 6 }}>
@@ -598,30 +580,15 @@ export function KidDetail({
         </Dialog>
       </Portal>
 
-      <Portal>
-        <Dialog visible={goalOpen} onDismiss={() => setGoalOpen(false)}>
-          <Dialog.Title>Set a goal for {kid?.display_name ?? "them"}</Dialog.Title>
-          <Dialog.Actions>
-            <Button onPress={() => setGoalOpen(false)}>Cancel</Button>
-            <Button onPress={saveGoal} disabled={saving || !goalName.trim() || !(Number(goalTarget) >= 1)}>
-              Add
-            </Button>
-          </Dialog.Actions>
-          <Dialog.Content>
-            <TextInput mode="outlined" label="What are they saving for?" value={goalName} onChangeText={setGoalName} maxLength={GOAL_NAME_MAX} autoFocus />
-            <GoalTargetInput key={String(goalOpen)} mode="outlined" currencyName={currencyName} goodsRate={goodsRate} onChange={(g) => setGoalTarget(Number.isFinite(g) ? String(g) : "")} style={[styles.reasonInput, { flex: 1 }]} />
-            <TextInput
-              mode="outlined"
-              label="Details (optional)"
-              value={goalDetails}
-              onChangeText={setGoalDetails}
-              maxLength={GOAL_DETAILS_MAX}
-              multiline
-              style={styles.reasonInput}
-            />
-          </Dialog.Content>
-        </Dialog>
-      </Portal>
+      {goalOpen && <GoalEditor goal={editingGoal}
+        title={editingGoal ? `Editing ${editingGoal.name}` : `Set a goal for ${kid?.display_name ?? "them"}`}
+        currencyName={currencyName} goodsRate={goodsRate} onClose={() => setGoalOpen(false)}
+        onSave={async (name, details, target) => {
+          if (editingGoal) await client.updateGoal(editingGoal.id, name, details, target);
+          else if (target) await client.createGoal(kidId, name, target, 0, details);
+          setSnack(editingGoal ? "Goal updated" : "Goal added 🎯");
+          await reload();
+        }} />}
 
       <Snackbar visible={!!snack} onDismiss={() => setSnack("")} duration={4000}>
         {snack}

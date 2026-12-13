@@ -1019,7 +1019,7 @@ button.danger-filled:disabled { box-shadow: none; }
 .goal-details { grid-column: 1 / -1; margin: 2px 0 0; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .goal-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto;
   gap: 4px 10px;
   align-items: center;
   padding: 8px 0 6px;
@@ -1046,7 +1046,7 @@ button.danger-filled:disabled { box-shadow: none; }
 .goal-name-open { white-space: normal; overflow-wrap: anywhere; }
 .goal-name-static { min-width: 0; overflow-wrap: anywhere; }
 .goal-name:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }
-.goal-progress { font-size: 13px; white-space: nowrap; }
+.goal-progress { font-size: 13px; text-align: right; }
 .goal-bar {
   grid-column: 1 / -1;
   height: 4px;

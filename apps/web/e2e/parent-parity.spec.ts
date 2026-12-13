@@ -195,7 +195,7 @@ test("pending delivery disappears when the foreground imports its worker receipt
   }
 });
 
-test("web goal dollar entry uses the kid rate and rounds the Grit target up", async ({ page }) => {
+test("web goals keep dollars fixed and preview a new target before saving", async ({ page }) => {
   const api = new PaydirtClient(PB_URL);
   await api.login("parent1@test.local", "password123");
   const kid = (await api.listChildren(api.currentUser!.household))[0]!;
@@ -211,7 +211,20 @@ test("web goal dollar entry uses the kid rate and rounds the Grit target up", as
     await expect(card.getByRole("status").filter({ hasText: "551" })).toContainText("551 Grit");
     await card.getByRole("button", { name: "Add goal", exact: true }).click();
     await expect(card.getByRole("button", { name: "Set a goal", exact: true })).toBeVisible();
-    expect((await api.listGoals(kid.id)).find((goal) => goal.name === name)?.target).toBe(551);
+    expect((await api.listGoals(kid.id)).find((goal) => goal.name === name)).toMatchObject({ target: 551, target_dollars: "12.51" });
+    await api.pb.collection("users").update(kid.id, { goods_rate: 48 });
+    await page.reload();
+    await page.getByRole("tab", { name: /Kids/ }).click();
+    await card.getByRole("button", { name: /Goals \(\d+\)/ }).click();
+    const row = card.locator(".goal-row").filter({ hasText: name });
+    await expect(row.getByText(/601 Grit · \$12\.51/)).toBeVisible();
+    await row.getByRole("button", { name, exact: true }).click();
+    await row.getByRole("button", { name: "Edit goal" }).click();
+    await card.getByRole("checkbox", { name: /Change target/ }).check();
+    await card.getByRole("spinbutton", { name: "Goal target (Grit)" }).fill("720");
+    await expect(card.getByRole("status").filter({ hasText: "720 Grit" })).toContainText("$15.00");
+    await card.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(row.getByText(/720 Grit · \$15\.00/)).toBeVisible();
   } finally {
     const admin = await adminPb();
     for (const goal of await api.listGoals(kid.id)) if (goal.name === name) await admin.collection("savings_goals").delete(goal.id);

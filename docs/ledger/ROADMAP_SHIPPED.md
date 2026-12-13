@@ -4,6 +4,7 @@
 
 ## Shipped index
 
+- [x] 2026-12-13 — Optional half credit without a photo (local implementation)
 - [x] 2026-12-13 — Banked-time queue confirmation and temporary delivery windows (local implementation)
 - [x] 2026-12-11 — Household shopping list (local implementation)
 - [x] 2026-12-11 — Denial proof photos in private chore conversations (local implementation)
@@ -236,6 +237,14 @@ Original requested scope:
 
 
 ## Archived entries
+
+### 2026-12-13 — Optional half credit without a photo
+
+Parents can opt in on photo-required chores and templates on web and mobile. Both kid layouts show the expected half reward before accepting a submission without a photo. Parents can award up to 50% using the existing approval controls. The server keeps that cap through approval and undo, even if the chore setting changes. A parent can send the chore back for fresh photo proof and full credit. Existing payout rules round screen-time credit down to five-minute blocks. If half credit pays nothing, the photo remains necessary.
+
+Original roadmap entry
+
+- **Optional half credit without a photo** — let parents opt in on photo-required chores on web and mobile. On both kid layouts, a child who skips the photo sees **Add a photo** or **Submit for half credit** and the expected reward before submitting. Flag the missing proof for parent review and open the existing partial-credit control at 50%. Apply the agreed policy server-side for Grit, screen time, and mixed rewards. Open decisions: whether a parent can override 50%, and whether the child can redo the chore with a photo for full credit.
 
 ### 2026-12-13 — Banked-time queue confirmation and temporary delivery windows
 

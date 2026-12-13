@@ -69,6 +69,7 @@ declare them in their own creation migration. Omitting them previously caused
 | type | select(`oneoff`,`recurring`) | required |
 | cadence | text | only for recurring (`daily`/`weekly`/custom) |
 | photo_required | bool | default false |
+| photo_half_credit | bool | parent opt-in for a photo-free submission capped at 50%. Applies only if proof is required and half credit pays something |
 | created_by | relation → users | parent |
 | active | bool | default true |
 | due_at | date | optional deadline; cron escalates reminders 24h → 2h → overdue |
@@ -94,6 +95,7 @@ One per assigned chore occurrence and child; recurring chores can have multiple 
 | time_choice | select(`bank`,`use`) | new submissions are forced to Bank, including old-APK requests; stored legacy Use now rows remain honored and frozen while awaiting approval |
 | due_at | date | server-computed recurring deadline, fixed at assignment creation; new rule applies to future assignments |
 | approved_at | date | set on parent approval |
+| photo_half_credit | bool | Accepted on a qualifying submission without proof. Caps approval at 50% until the chore is sent back and resubmitted with a fresh photo |
 | credit_percent | number | parent-only integer 1–100 on approval; legacy 0/unset = full credit; immutable while settled. Partial approval closes the assignment |
 | submission_note | text | owner-only completion note, up to 1,000 characters; captured atomically in the thread on submission, then cleared on later updates |
 | thread_actor | text | private server-owned API actor used for decision attribution; ignored from client input and hidden in responses |
@@ -301,14 +303,16 @@ crosses the target.
 |-------|------|-------|
 | child | relation → users | required; kid or parent may create/update/delete |
 | name | text | required |
-| target | number | required |
+| target | number | Grit target at entry; also used when a current conversion is unavailable |
+| target_dollars | text | locked two-decimal dollar amount from the kid’s effective rate when the target was set; blank for legacy goals and when conversion is unavailable |
+| target_goods_rate | number | effective Grit-per-dollar rate at entry; at a different rate, progress uses the locked dollars converted at the current rate |
 | achieved | bool | hook-set |
 | achieved_at | date | hook-set |
 | auto_save_percent | number | percentage-based notification on positive credits; no balance transfer or reservation |
 | details | text (max 500) | optional notes shown when the goal is expanded |
 
 ### `chore_templates`
-Household-saved chore blueprints (name, description, reward, type, cadence, `photo_required`, `race`, `reminder_time`, `max_per_period`) that pre-fill the create-chore form.
+Household-saved chore blueprints (name, description, reward, type, cadence, `photo_required`, `photo_half_credit`, `race`, `reminder_time`, `max_per_period`) that pre-fill the create-chore form.
 
 ### `chore_proposals`
 A kid pitches a chore + asking price; a parent approves (client creates the

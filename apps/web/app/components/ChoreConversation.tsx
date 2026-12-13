@@ -80,12 +80,12 @@ function Thread({ id, userId, startRejecting, close }: { id: string; userId: str
   async function decide(kind: "approve" | "reject") {
     if (!assignment || working.current) return;
     if (kind === "approve") {
-      const prompt = approveTimePrompt([{ chore: assignment.expand?.chore, timeChoice: assignment.time_choice }]);
+      const prompt = approveTimePrompt([{ chore: assignment.expand?.chore, timeChoice: assignment.time_choice, photoHalfCredit: assignment.photo_half_credit }]);
       if (prompt && !window.confirm(prompt)) return;
     }
     working.current = true; setBusy(true); setError("");
     try {
-      if (kind === "approve") await client.approveAssignment(id);
+      if (kind === "approve") await client.approveAssignment(id, assignment.photo_half_credit ? 50 : 100);
       else {
         const form = photos.length ? new FormData() : undefined;
         photos.forEach((photo) => form?.append("photos", photo));
@@ -113,7 +113,7 @@ function Thread({ id, userId, startRejecting, close }: { id: string; userId: str
       <p className="muted">Messages stay in this chore's history. Correct a message with a new reply.</p>
       {error && <p role="alert" className="error">{error}</p>}
       {assignment?.status === "completed" && <div className="inline" style={{ marginTop: 12 }}>
-        <button disabled={busy} onClick={() => void decide("approve")}>Approve chore</button>
+        <button disabled={busy} onClick={() => void decide("approve")}>{assignment.photo_half_credit ? "Approve 50% without a photo" : "Approve chore"}</button>
         <button disabled={busy} onClick={() => setRejecting(!rejecting)}>Reject chore</button>
       </div>}
       {rejecting && <div>

@@ -29,7 +29,7 @@ paydirt/
 
 ## Development
 
-Run `just` with no arguments for a scenario-based cheat sheet ("I want to do
+Run `just guide` for a scenario-based cheat sheet ("I want to do
 X → run Y"). It covers: first-time setup, day-to-day Expo+emulator dev, live
 Expo dev mode on a real phone, an already-installed APK that just needs the
 backend + web dashboard reachable, and shipping a release build. `just --list`

@@ -12,6 +12,7 @@ const { uploadAsync, requestCameraPermissionsAsync, launchCameraAsync, getPendin
   },
 );
 
+vi.mock("react-native", () => ({ Alert: { alert: vi.fn() } }));
 vi.mock("./client", () => ({
   client: { pb: { authStore } },
   pbUrl: "http://pb.test:3111",

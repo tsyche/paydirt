@@ -209,6 +209,31 @@ describe("Native parent controls (isolated PocketBase)", () => {
     } finally { await act(async () => view.unmount()); }
   });
 
+  it("shows a locked dollar target and previews a Grit edit before saving", async () => {
+    const goal = await parent.createGoal(target, "Native goal edit", 440);
+    const household = await parent.getHousehold(parent.currentUser!.household);
+    let view!: ReactTestRenderer;
+    try {
+      await parent.pb.collection("users").update(target, { goods_rate: 48 });
+      await act(async () => { view = create(createElement(KidDetail, { kidId: target, household, onClose() {} })); });
+      await settle(view, "GOALS");
+      const header = view.root.findAllByType("section").find((n) => n.props.accessibilityRole === "button" && Array.isArray(n.props.children) && n.props.children.some((c: unknown) => typeof c === "string" && c.includes("GOALS")))!;
+      await act(async () => header.props.onPress());
+      await settle(view, "480 Grit · $10.00");
+      const edit = view.root.findAllByType("button").find((n) => n.props.accessibilityLabel === `Edit goal ${goal.name}`)!;
+      await act(async () => edit.props.onPress());
+      await act(async () => button(view, "Change target").props.onPress());
+      await act(async () => view.root.findAllByType("input").find((n) => n.props.label === "Target (Grit)")!.props.onChangeText("720"));
+      expect(text(view)).toContain("720 Grit · $15.00");
+      await act(async () => button(view, "Save").props.onPress());
+      expect((await parent.listGoals(target)).find((g) => g.id === goal.id)).toMatchObject({ target: 720, target_dollars: "15.00" });
+    } finally {
+      if (view) await act(async () => view.unmount());
+      await parent.deleteGoal(goal.id);
+      await parent.pb.collection("users").update(target, { goods_rate: 44 });
+    }
+  });
+
   it("shows the native expiry preview before allowing an expiry change", async () => {
     const household = await parent.getHousehold(parent.currentUser!.household);
     let view!: ReactTestRenderer;

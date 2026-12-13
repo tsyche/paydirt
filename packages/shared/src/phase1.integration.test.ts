@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { PaydirtClient } from "./client";
 import { Collections } from "./collections";
+import { goalProgressTarget, previewGoalTarget } from "./goalTarget";
 import { cleanupChores } from "./integration.cleanup";
 import { completionFormWithPhoto } from "./integration.fixtures";
 import type { User } from "./types";
@@ -153,6 +154,57 @@ describe("Phase 1 features (live)", () => {
     // Cleanup: kid deletes their own goal; restore balance
     await kid2.deleteGoal(goal.id);
     await parent.adjustBalance(kid2User.id, -3, "goal test cleanup");
+  });
+
+  it("locks goal dollars across rate changes and uses the current Grit requirement for achievement", async () => {
+    const users = parent.pb.collection(Collections.Users);
+    const goals = kid2.pb.collection(Collections.SavingsGoals);
+    const original = await users.getOne<User>(kid2User.id);
+    const balance = await parent.getBalance(kid2User.id);
+    const dollars = Math.max(10, Math.ceil(balance / 10) + 1);
+    let goalId: string | undefined;
+    let credited = 0;
+    try {
+      await users.update(kid2User.id, { goods_rate: 10 });
+      const preview = previewGoalTarget(dollars, "dollars", 10)!;
+      const goal = await kid2.createGoal(kid2User.id, "Locked goal", preview);
+      goalId = goal.id;
+      expect(goal).toMatchObject({ target: dollars * 10, target_dollars: dollars.toFixed(2), achieved: false });
+
+      await users.update(kid2User.id, { goods_rate: 12 });
+      const renamed = await kid2.updateGoal(goal.id, "Renamed goal", "");
+      expect(renamed).toMatchObject({ target: dollars * 10, target_dollars: dollars.toFixed(2), achieved: false });
+      expect(goalProgressTarget(renamed, 12)).toBe(dollars * 12);
+      await expect(kid2.updateGoal(goal.id, "Stale preview", "", preview)).rejects.toThrow();
+
+      credited = dollars * 10 - balance;
+      await parent.adjustBalance(kid2User.id, credited, "Reach the old goal target");
+      expect(await goals.getOne(goal.id)).toMatchObject({ achieved: false });
+      await parent.adjustBalance(kid2User.id, dollars * 2, "Reach the current goal target");
+      credited += dollars * 2;
+      expect(await goals.getOne(goal.id)).toMatchObject({ target_dollars: dollars.toFixed(2), achieved: true });
+
+      const retarget = previewGoalTarget(dollars * 12 + 12, "grit", 12)!;
+      const updated = await kid2.updateGoal(goal.id, "Bigger goal", "New target", retarget);
+      expect(updated).toMatchObject({ target: dollars * 12 + 12, target_dollars: (dollars + 1).toFixed(2), achieved: false });
+    } finally {
+      if (goalId) await kid2.deleteGoal(goalId);
+      if (credited) await parent.adjustBalance(kid2User.id, -credited, "Locked goal test cleanup");
+      await users.update(kid2User.id, { goods_rate: original.goods_rate ?? 0 });
+    }
+  });
+
+  it("keeps the Grit target of an older goal when renamed", async () => {
+    const admin = new PaydirtClient(PB_URL);
+    await admin.pb.collection("_superusers").authWithPassword(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const goal = await admin.pb.collection(Collections.SavingsGoals).create({ child: kid2User.id, name: "Legacy goal", target: 80 });
+    try {
+      const renamed = await kid2.updateGoal(goal.id, "Renamed legacy goal", "");
+      expect(renamed).toMatchObject({ target: 80, target_dollars: "" });
+      expect(goalProgressTarget(renamed, 12)).toBe(80);
+    } finally {
+      await kid2.deleteGoal(goal.id);
+    }
   });
 
   it("streaks: an approved chore today registers a streak", async () => {

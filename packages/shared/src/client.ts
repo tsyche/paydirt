@@ -1,3 +1,4 @@
+import type { GoalTarget } from "./goalTarget";
 import type { EarnedBadge } from "./badges";
 import type { TraceGrant, TraceLedgerEntry } from "./grantTrace";
 import { errorMessage } from "./errors";
@@ -307,7 +308,7 @@ export class PaydirtClient {
   }
 
   /** Child marks a chore done. Optional photo proof (FormData on the platform side). */
-  markComplete(assignmentId: string, photo?: Blob, timeChoice: "bank" | "use" = "bank", note = ""): Promise<Assignment> {
+  markComplete(assignmentId: string, photo?: Blob, timeChoice: "bank" | "use" = "bank", note = "", acceptPhotoHalfCredit = false): Promise<Assignment> {
     const data: Record<string, unknown> = {
       status: "completed",
       completed_at: new Date().toISOString(),
@@ -316,6 +317,10 @@ export class PaydirtClient {
       needs_help: false,
     };
     if (photo) data.photo = photo;
+    if (acceptPhotoHalfCredit) {
+      data.photo_half_credit = true;
+      data.photo = null;
+    }
     return this.pb.collection(Collections.Assignments).update<Assignment>(assignmentId, data);
   }
 
@@ -923,17 +928,25 @@ export class PaydirtClient {
   createGoal(
     childId: string,
     name: string,
-    target: number,
+    target: number | GoalTarget,
     autoSavePercent?: number,
     details?: string,
   ): Promise<SavingsGoal> {
     return this.pb.collection(Collections.SavingsGoals).create<SavingsGoal>({
       child: childId,
       name,
-      target,
+      ...(typeof target === "number" ? { target } : target),
       achieved: false,
       auto_save_percent: autoSavePercent ?? 0,
       ...(details?.trim() ? { details: details.trim() } : {}),
+    });
+  }
+
+  updateGoal(goalId: string, name: string, details: string, target?: GoalTarget): Promise<SavingsGoal> {
+    return this.pb.collection(Collections.SavingsGoals).update<SavingsGoal>(goalId, {
+      name,
+      details: details.trim(),
+      ...target,
     });
   }
 

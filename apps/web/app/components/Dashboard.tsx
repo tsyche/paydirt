@@ -32,7 +32,7 @@ import type {
   User,
 } from "@paydirt/shared";
 import { kidsAtLimit, knownChoreNames, GOAL_NAME_MAX, GOAL_DETAILS_MAX, parseAssignDraft, serializeAssignDraft, AVATAR_COLORS, REACTIONS, undoApprovalPrompt, avatarUrl, currencyDisplayName, effectiveGoodsRate, kidAccent, kudosDefaultBucks, KUDOS_REASON_MAX, bankedTimeLabel, errorMessage, limitLabel, limitUnit, payLabel, approveTimePrompt, summarizeMonthActivity, waitingActionCount, payMode, validatePay, MINUTES_STEP, MAX_REWARD_MINUTES, validateAdjustBonus, submitAdjustBonus, partialBonusMessage, filterChoresByName } from "@paydirt/shared";
-import { adjustmentToGrit, goalTargetToGrit, type AdjustmentUnit, type BonusMode } from "@paydirt/shared";
+import { adjustmentToGrit, goalProgressTarget, goalTargetLabel, previewGoalTarget, type AdjustmentUnit, type BonusMode } from "@paydirt/shared";
 import { client } from "../lib/client";
 import { HouseholdSettings } from "./HouseholdSettings";
 import { RecurringDueFields } from "./RecurringDueFields";
@@ -157,6 +157,7 @@ export function Dashboard({
         chore: x.expand?.chore as Chore | undefined,
         kidName: (x.expand?.child as User | undefined)?.display_name,
         timeChoice: x.time_choice,
+        photoHalfCredit: x.photo_half_credit,
       })),
     );
     return msg === null || window.confirm(msg);
@@ -352,7 +353,7 @@ export function Dashboard({
               <GoalControl kid={kid} goodsRate={kidRate(kid)} currencyName={currencyName} onChanged={reload} />
             </div>
             <KidChores assignments={activeByKid[kid.id] ?? []} currencyName={currencyName} />
-            <GoalList kid={kid} goals={goalsByKid[kid.id] ?? []} onChanged={reload} />
+            <GoalList kid={kid} goodsRate={kidRate(kid)} currencyName={currencyName} goals={goalsByKid[kid.id] ?? []} onChanged={reload} />
             <KidEarnings
               kid={kid}
               currencyName={currencyName}
@@ -469,6 +470,7 @@ export function Dashboard({
                       🆘 Kid asked for help
                     </div>
                   )}
+                  {a.photo_half_credit && <p className="muted">No photo · Up to 50% credit</p>}
                   {(a.rejection_message || a.kid_response) && <ResubmissionInfo previousFeedback={a.rejection_message} childReply={a.kid_response} />}
                   {a.photo && (
                     <button
@@ -492,12 +494,12 @@ export function Dashboard({
                   onClick={() => {
                     if (!confirmApprove([a])) return;
                     party();
-                    act(() => client.approveAssignment(a.id));
+                    act(() => client.approveAssignment(a.id, a.photo_half_credit ? 50 : 100));
                   }}
                 >
-                  Approve
+                  {a.photo_half_credit ? "Approve 50%" : "Approve"}
                 </button>
-                {a.expand?.chore && <PartialCredit chore={a.expand.chore as Chore} currency={currencyName} onApprove={(percent) => act(() => client.approveAssignment(a.id, percent))} />}
+                {a.expand?.chore && <PartialCredit chore={a.expand.chore as Chore} currency={currencyName} maxPercent={a.photo_half_credit ? 50 : 99} onApprove={(percent) => act(() => client.approveAssignment(a.id, percent))} />}
                 <ConversationButton assignmentId={a.id} />
 
                 <RejectChoreButton assignmentId={a.id} />
@@ -966,15 +968,20 @@ function LedgerToggle({ kidId, kidName }: { kidId: string; kidName: string }) {
 function GoalList({
   kid,
   goals,
+  goodsRate,
+  currencyName,
   onChanged,
 }: {
   kid: User;
   goals: SavingsGoal[];
+  goodsRate: number;
+  currencyName: string;
   onChanged: () => void;
 }) {
   const [section, setSection] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [error, setError] = useState("");
+  const [editing, setEditing] = useState<string | null>(null);
   if (goals.length === 0) return null;
 
   async function remove(g: SavingsGoal) {
@@ -1010,7 +1017,12 @@ function GoalList({
       </button>
       {section && goals.map((g) => {
         const open = expanded.has(g.id);
-        const pct = g.achieved ? 100 : Math.min(100, Math.round((kid.balance / g.target) * 100));
+        const target = goalProgressTarget(g, goodsRate);
+        const pct = g.achieved ? 100 : Math.max(0, Math.min(100, Math.round((kid.balance / target) * 100)));
+        if (editing === g.id) return (
+          <GoalControl key={g.id} goal={g} kid={kid} goodsRate={goodsRate} currencyName={currencyName}
+            onChanged={onChanged} onCancel={() => setEditing(null)} />
+        );
         return (
           <div className="goal-row goal-row-click" key={g.id} onClick={() => toggle(g.id)}>
             <button
@@ -1024,7 +1036,7 @@ function GoalList({
               {g.name}
             </button>
             <span className="goal-progress muted">
-              {g.achieved ? "done!" : `${roundGrit(kid.balance)}/${g.target}`}
+              {g.achieved ? "Done · " : `${roundGrit(kid.balance)} / `}{goalTargetLabel(target, g.target_dollars, currencyName)}
             </span>
             <button
               className="sm"
@@ -1038,7 +1050,10 @@ function GoalList({
               <div style={{ width: `${pct}%` }} />
             </div>
             {open && (
-              <p className="goal-details muted">{g.details || "No details."}</p>
+              <div className="goal-details">
+                <p className="muted">{g.details || "No details."}</p>
+                <button className="sm" onClick={(e) => { e.stopPropagation(); setEditing(g.id); }}>Edit goal</button>
+              </div>
             )}
           </div>
         );
@@ -1048,26 +1063,35 @@ function GoalList({
   );
 }
 
-function GoalControl({ kid, goodsRate, currencyName, onChanged }: { kid: User; goodsRate: number; currencyName: string; onChanged: () => void }) {
+function GoalControl({ kid, goodsRate, currencyName, onChanged, goal, onCancel }: {
+  kid: User; goodsRate: number; currencyName: string; onChanged: () => void;
+  goal?: SavingsGoal; onCancel?: () => void;
+}) {
   const [open, setOpen] = useState(false);
-  const [name, setName] = useState("");
+  const [name, setName] = useState(goal?.name ?? "");
   const [target, setTarget] = useState("");
   const [unit, setUnit] = useState<AdjustmentUnit>("grit");
-  const [details, setDetails] = useState("");
+  const [changeTarget, setChangeTarget] = useState(!goal);
+  const [details, setDetails] = useState(goal?.details ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const targetNum = goalTargetToGrit(Number(target), unit, goodsRate);
+  const preview = previewGoalTarget(Number(target), unit, goodsRate);
+  const valid = !!name.trim() && (!changeTarget || !!preview);
+
+  function close() {
+    setError("");
+    setOpen(false);
+    onCancel?.();
+  }
 
   async function save() {
-    if (!name.trim() || !(targetNum > 0)) return;
+    if (!valid || busy) return;
     setBusy(true);
     setError("");
     try {
-      await client.createGoal(kid.id, name.trim(), targetNum, 0, details);
-      setName("");
-      setDetails("");
-      setTarget("");
-      setOpen(false);
+      if (goal) await client.updateGoal(goal.id, name.trim(), details, changeTarget ? preview ?? undefined : undefined);
+      else if (preview) await client.createGoal(kid.id, name.trim(), preview, 0, details);
+      close();
       onChanged();
     } catch (e) {
       setError(errorMessage(e));
@@ -1076,61 +1100,60 @@ function GoalControl({ kid, goodsRate, currencyName, onChanged }: { kid: User; g
     }
   }
 
+  if (!goal && !open) return (
+    <button className="sm" onClick={() => { setName(""); setTarget(""); setDetails(""); setUnit("grit"); setOpen(true); }}>
+      Set a goal
+    </button>
+  );
+
   return (
-    <>
-      {!open && (
-        <button className="sm" onClick={() => { setName(""); setTarget(""); setDetails(""); setUnit("grit"); setError(""); setOpen(true); }}>
-          Set a goal
-        </button>
-      )}
-      {open && (
-        <div className="stack panel-full">
-          <div className="inline">
-            <input
-              placeholder="What are they saving for?"
-              maxLength={GOAL_NAME_MAX}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              style={{ flex: 1 }}
-            />
-            <input
-              type="number"
-              min={unit === "dollars" ? 0.01 : 1}
-              step={unit === "dollars" ? 0.01 : 1}
-              value={target}
-              onChange={(e) => setTarget(e.target.value)}
-              style={{ width: 110 }}
-              placeholder={unit === "dollars" ? "Target ($)" : "Target"}
-              aria-label={unit === "dollars" ? "Goal target ($)" : `Goal target (${currencyName})`}
-            />
-            <button className="sm" disabled={unit === "grit" && !(goodsRate > 0)}
-              aria-label={unit === "grit" ? "Enter target in dollars" : `Enter target in ${currencyName}`}
-              onClick={() => { setTarget(""); setUnit(unit === "grit" ? "dollars" : "grit"); }}>
-              {unit === "grit" ? "$" : currencyName}
-            </button>
-            <button
-              className="primary sm"
-              onClick={save}
-              disabled={busy || !name.trim() || !(targetNum > 0)}
-            >
-              Add goal
-            </button>
-            <button className="sm" onClick={() => { setOpen(false); setError(""); }}>
-              Cancel
-            </button>
-          </div>
-          {unit === "dollars" && Number.isFinite(targetNum) && <p role="status">≈ {targetNum} {currencyName} ({goodsRate} per $1)</p>}
-          <textarea
-            placeholder="Details (optional)"
-            maxLength={GOAL_DETAILS_MAX}
-            rows={2}
-            value={details}
-            onChange={(e) => setDetails(e.target.value)}
+    <div className="stack panel-full">
+      {goal && <EditHeader title={`Editing ${goal.name}`} busy={busy} saveDisabled={!valid} error={error} onSave={save} onCancel={close} />}
+      <div className="inline">
+        <input
+          placeholder="What are they saving for?"
+          aria-label="Goal name"
+          maxLength={GOAL_NAME_MAX}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          style={{ flex: 1 }}
+        />
+        {changeTarget && <>
+          <input
+            type="number"
+            min={unit === "dollars" ? 0.01 : 1}
+            step={unit === "dollars" ? 0.01 : 1}
+            value={target}
+            onChange={(e) => setTarget(e.target.value)}
+            style={{ width: 110 }}
+            placeholder={unit === "dollars" ? "Target ($)" : "Target"}
+            aria-label={unit === "dollars" ? "Goal target ($)" : `Goal target (${currencyName})`}
           />
-        </div>
-      )}
-      {error && <p className="error panel-full">{error}</p>}
-    </>
+          <button className="sm" disabled={unit === "grit" && !(goodsRate > 0)}
+            aria-label={unit === "grit" ? "Enter target in dollars" : `Enter target in ${currencyName}`}
+            onClick={() => { setTarget(""); setUnit(unit === "grit" ? "dollars" : "grit"); }}>
+            {unit === "grit" ? "$" : currencyName}
+          </button>
+        </>}
+        {!goal && <>
+          <button className="primary sm" onClick={save} disabled={busy || !valid}>Add goal</button>
+          <button className="sm" onClick={close} disabled={busy}>Cancel</button>
+        </>}
+      </div>
+      {goal && <label>
+        <input type="checkbox" checked={changeTarget} onChange={(e) => setChangeTarget(e.target.checked)} /> Change target
+        {" · "}{goalTargetLabel(goalProgressTarget(goal, goodsRate), goal.target_dollars, currencyName)}
+      </label>}
+      {changeTarget && preview && <p role="status">{goalTargetLabel(preview.target, preview.target_dollars, currencyName)}</p>}
+      <textarea
+        placeholder="Details (optional)"
+        maxLength={GOAL_DETAILS_MAX}
+        rows={2}
+        value={details}
+        onChange={(e) => setDetails(e.target.value)}
+      />
+      {!goal && error && <p className="error">{error}</p>}
+    </div>
   );
 }
 
@@ -1500,6 +1523,7 @@ function ChoreRow({
     (chore.cadence as "daily" | "weekly" | "monthly") ?? "weekly"
   );
   const [photoRequired, setPhotoRequired] = useState(chore.photo_required);
+  const [photoHalfCredit, setPhotoHalfCredit] = useState(!!chore.photo_half_credit);
   const [race, setRace] = useState(chore.race ?? false);
   const [remindAt, setRemindAt] = useState(chore.reminder_time ?? "");
   const [limit, setLimit] = useState(chore.max_per_period ?? 0);
@@ -1520,6 +1544,7 @@ function ChoreRow({
     setType(chore.type);
     setCadence((chore.cadence as "daily" | "weekly" | "monthly") ?? "weekly");
     setPhotoRequired(chore.photo_required);
+    setPhotoHalfCredit(!!chore.photo_half_credit);
     setRace(chore.race ?? false);
     setRemindAt(chore.reminder_time ?? "");
     setLimit(chore.max_per_period ?? 0);
@@ -1547,6 +1572,7 @@ function ChoreRow({
         type,
         cadence: type === "recurring" ? cadence : undefined,
         photo_required: photoRequired,
+        photo_half_credit: photoRequired && photoHalfCredit,
         race,
         reminder_time: remindAt,
         max_per_period: limit,
@@ -1634,6 +1660,7 @@ function ChoreRow({
           <input type="checkbox" checked={photoRequired} onChange={(e) => setPhotoRequired(e.target.checked)} />
           📷 Photo required
         </label>
+        {photoRequired && <label className="inline"><input type="checkbox" checked={photoHalfCredit} onChange={(e) => setPhotoHalfCredit(e.target.checked)} /> Allow half credit without a photo</label>}
         <label className="inline" style={{ gap: 6, cursor: "pointer" }}>
           <input type="checkbox" checked={race} onChange={(e) => setRace(e.target.checked)} />
           🏁 Race
@@ -1751,6 +1778,7 @@ function CreateChore({
   const [type, setType] = useState<"oneoff" | "recurring">("oneoff");
   const [cadence, setCadence] = useState<"daily" | "weekly" | "monthly">("weekly");
   const [photoRequired, setPhotoRequired] = useState(false);
+  const [photoHalfCredit, setPhotoHalfCredit] = useState(false);
   const [race, setRace] = useState(false);
   const [dueAt, setDueAt] = useState("");
   const [remindAt, setRemindAt] = useState("");
@@ -1779,6 +1807,7 @@ function CreateChore({
       setCadence(template.cadence);
     }
     setPhotoRequired(template.photo_required ?? false);
+    setPhotoHalfCredit(!!template.photo_half_credit);
     setRace(template.race ?? false);
     setRemindAt(template.reminder_time ?? "");
     setLimit(template.max_per_period ?? 0);
@@ -1807,6 +1836,7 @@ function CreateChore({
     setType("oneoff");
     setCadence("weekly");
     setPhotoRequired(false);
+    setPhotoHalfCredit(false);
     setRace(false);
     setDueAt("");
     setRemindAt("");
@@ -1835,6 +1865,7 @@ function CreateChore({
         type,
         cadence: type === "recurring" ? cadence : undefined,
         photo_required: photoRequired,
+        photo_half_credit: photoRequired && photoHalfCredit,
         race,
         due_at: dueAt ? localDateInstant(dueAt) : "",
         reminder_time: remindAt,
@@ -1877,6 +1908,7 @@ function CreateChore({
         type,
         cadence: type === "recurring" ? cadence : undefined,
         photo_required: photoRequired,
+        photo_half_credit: photoRequired && photoHalfCredit,
         race,
         reminder_time: remindAt,
         max_per_period: limit,
@@ -1965,6 +1997,7 @@ function CreateChore({
           />
           📷 Photo required
         </label>
+        {photoRequired && <label className="inline"><input type="checkbox" checked={photoHalfCredit} onChange={(e) => setPhotoHalfCredit(e.target.checked)} /> Allow half credit without a photo</label>}
         <label className="inline" style={{ gap: 6, cursor: "pointer" }}>
           <input
             type="checkbox"

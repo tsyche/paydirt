@@ -4,12 +4,12 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { Alert, ScrollView, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Button, Dialog, Portal, Text } from "react-native-paper";
-import { approveTimePrompt, conversationEventLabel, conversationSource, errorMessage, householdDateTime, type ChoreMessage } from "@paydirt/shared";
+import { approveTimePrompt, currencyDisplayName, conversationEventLabel, conversationSource, errorMessage, householdDateTime, type ChoreMessage } from "@paydirt/shared";
 import { TextInput } from "./TextInput";
 import { client } from "../lib/client";
 import { useRealtimeResume } from "../lib/useRealtimeResume";
 import { chooseTimeReward } from "../lib/chooseTimeReward";
-import { completeWithoutPhoto, takePhotoAndComplete } from "../lib/completeWithPhoto";
+import { choosePhotoProof, completeWithoutPhoto, takePhotoAndComplete } from "../lib/completeWithPhoto";
 
 type Chore = Awaited<ReturnType<typeof client.getConversationAssignment>>;
 type Draft = { body: string; key: string; pending?: boolean };
@@ -69,13 +69,19 @@ function Thread({ id, userId, close }: { id: string; userId: string; close: () =
     try {
       await save(request);
       if (submit && assignment) {
-        const choice = await chooseTimeReward(assignment.expand?.chore);
+        const chore = assignment.expand?.chore;
+        const needsPhoto = chore?.photo_required || assignment.status === "rejected";
+        const proof = assignment.status !== "rejected" && chore?.photo_required && chore.photo_half_credit
+          ? await choosePhotoProof(chore, currencyDisplayName(await client.getHousehold(chore.household)))
+          : needsPhoto ? "photo" : "none";
+        if (!proof) return;
+        const choice = await chooseTimeReward(chore);
         if (!choice) return;
-        if (assignment.expand?.chore?.photo_required || assignment.status === "rejected") {
+        if (proof === "photo") {
           const result = await takePhotoAndComplete(id, choice, request.body);
           if (result === "no-permission") throw new Error("Camera permission is needed for this chore.");
           if (result === "cancelled") return;
-        } else await completeWithoutPhoto(id, choice, request.body);
+        } else await completeWithoutPhoto(id, choice, request.body, proof === "half");
       } else await client.sendChoreMessage(id, request.body, request.key);
       await AsyncStorage.removeItem(storageKey); setDraft({ body: "", key: "" }); await load();
     } catch (e) {
@@ -86,12 +92,12 @@ function Thread({ id, userId, close }: { id: string; userId: string; close: () =
   async function decide(kind: "approve" | "reject") {
     if (!assignment || working.current) return;
     if (kind === "approve") {
-      const prompt = approveTimePrompt([{ chore: assignment.expand?.chore, timeChoice: assignment.time_choice }]);
+      const prompt = approveTimePrompt([{ chore: assignment.expand?.chore, timeChoice: assignment.time_choice, photoHalfCredit: assignment.photo_half_credit }]);
       if (prompt && !await new Promise<boolean>((resolve) => Alert.alert("Approve chore", prompt, [{ text: "Cancel", onPress: () => resolve(false) }, { text: "Approve", onPress: () => resolve(true) }], { cancelable: false }))) return;
     }
     working.current = true; setBusy(true); setError("");
     try {
-      if (kind === "approve") await client.approveAssignment(id); else await sendBackWithPhotos(id, reason, photos);
+      if (kind === "approve") await client.approveAssignment(id, assignment.photo_half_credit ? 50 : 100); else await sendBackWithPhotos(id, reason, photos);
       setRejecting(false); setReason(""); setPhotos([]); await load();
     } catch (e) { setError(errorMessage(e)); }
     finally { working.current = false; setBusy(false); }
@@ -115,7 +121,7 @@ function Thread({ id, userId, close }: { id: string; userId: string; close: () =
       <Text variant="bodySmall">Messages stay in this chore's history. Correct with a new reply.</Text>
       {!parent && ["assigned", "rejected"].includes(assignment?.status || "") && <Button disabled={busy || !ready || !draft.body.trim() || !!draft.pending} onPress={() => void send(true)}>Send note and mark done</Button>}
       {parent && assignment?.status === "completed" && <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
-        <Button disabled={busy} onPress={() => void decide("approve")}>Approve chore</Button>
+        <Button disabled={busy} onPress={() => void decide("approve")}>{assignment.photo_half_credit ? "Approve 50% without a photo" : "Approve chore"}</Button>
         <Button disabled={busy} onPress={() => setRejecting(!rejecting)}>Reject chore</Button>
       </View>}
       {rejecting && <><TextInput label="Reason for return" value={reason} maxLength={500} onChangeText={setReason} /><DenialPhotoPicker assets={photos} onChange={setPhotos} disabled={busy} /><Button disabled={busy} onPress={() => void decide("reject")}>Confirm rejection</Button></>}
