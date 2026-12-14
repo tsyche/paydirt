@@ -352,6 +352,19 @@ describe("Native parent controls (isolated PocketBase)", () => {
       await press("Great work ×2");
       expect(text(view)).toContain("Helped a sibling");
       expect(text(view)).toContain("Kept trying");
+      await act(async () => button(view, "Close").props.onPress());
+      const historyToggle = () => view.root.findAllByType("button").find((node) =>
+        node.props.accessibilityLabel === "Great work ×2" && node.props.accessibilityState?.expanded !== undefined,
+      );
+      expect(historyToggle()?.props.accessibilityState.expanded).toBe(false);
+      await act(async () => historyToggle()!.props.onPress());
+      await settle(view, "Helped a sibling");
+      expect(historyToggle()?.props.accessibilityState.expanded).toBe(true);
+      await act(async () => button(view, "Archived awards").props.onPress());
+      await settle(view, "No archived items.");
+      await act(async () => historyToggle()!.props.onPress());
+      expect(text(view)).not.toContain("Archived awards");
+      expect(text(view)).not.toContain("No archived items.");
       for (const award of [first, second]) {
         expect((await parent.pb.collection("kudos").getOne(award.id)).seen_at).toBeFalsy();
       }

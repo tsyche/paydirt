@@ -1,7 +1,8 @@
 import { roundGrit } from "@paydirt/shared";
 import { useState } from "react";
 import { useWindowDimensions } from "react-native";
-import { Appbar, Button, Chip, Dialog, Portal, Text } from "react-native-paper";
+import { Appbar, Button, Chip, Dialog, Portal, Text, useTheme } from "react-native-paper";
+import { useKidPreview } from "../lib/kidPreview";
 import { bankSummary } from "@paydirt/shared";
 
 export interface GritRow {
@@ -33,6 +34,8 @@ export function GritButton({
   total?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const preview = useKidPreview();
+  const { colors } = useTheme();
   const { width } = useWindowDimensions();
   const bank = bankSummary(rows.filter((r) => typeof r.balance === "number"), goodsRate, screenRate);
   const shown = total ? bank.total.balance : (bank.rows[0]?.balance ?? 0);
@@ -41,8 +44,8 @@ export function GritButton({
     `${roundGrit(n)} ${currency}${usd(dollars)} · ≈${minutes} min`;
   return (
     <>
-      {width < 400 ? (
-        <Appbar.Action icon="cash" accessibilityLabel={label} onPress={() => setOpen(true)} />
+      {preview || width < 400 ? (
+        <Appbar.Action icon="cash" color={preview ? colors.onSecondaryContainer : undefined} accessibilityLabel={label} onPress={() => setOpen(true)} />
       ) : (
         <Chip compact icon="cash" onPress={() => setOpen(true)} accessibilityLabel={label} testID="grit-chip">
           {roundGrit(shown)}

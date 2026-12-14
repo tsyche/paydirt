@@ -30,7 +30,7 @@ vi.mock("expo-file-system/legacy", () => ({}));
 vi.mock("@react-native-community/datetimepicker", () => ({ DateTimePickerAndroid: { open() {} } }));
 const chooseAlert = vi.hoisted(() => ({ index: -1, message: "" }));
 vi.mock("react-native", () => ({
-  ScrollView: ({ children }: { children: ReactNode }) => createElement("div", null, children),
+  ScrollView: ({ children, ...props }: { children: ReactNode }) => createElement("div", props, children),
   Pressable: ({ children, ...props }: { children: ReactNode | ((state: { pressed: boolean }) => ReactNode) }) =>
     createElement("button", props, typeof children === "function" ? children({ pressed: false }) : children),
   TouchableOpacity: (props: object) => createElement("button", props),
@@ -54,7 +54,7 @@ vi.mock("react-native", () => ({
     appStateListeners.add(listener);
     return { remove: () => appStateListeners.delete(listener) };
   },
-}, View: ({ children }: { children: ReactNode }) => createElement("div", null, children), StyleSheet: { create: (s: unknown) => s } }));
+}, View: ({ children, ...props }: { children: ReactNode }) => createElement("div", props, children), StyleSheet: { create: (s: unknown) => s } }));
 vi.mock("react-native-paper", () => {
   const Container = ({ children }: { children: ReactNode }) => createElement("section", null, children);
   return {
@@ -84,7 +84,7 @@ vi.mock("react-native-paper", () => {
     Button: (props: object) => createElement("button", props),
     Switch: (props: object) => createElement("input", props),
     Icon: () => null, IconButton: (props: object) => createElement("button", props), ProgressBar: () => null,
-    useTheme: () => ({ colors: {} }),
+    useTheme: () => ({ colors: { secondaryContainer: "#c3efd2", onSecondaryContainer: "#102f20" } }),
   };
 });
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -201,13 +201,28 @@ describe("Native earned-time controls (real PocketBase)", () => {
       });
       expect(text(view)).toContain(`Viewing as ${previewKid.display_name}`);
       expect(text(view)).toContain("Read-only preview");
+      expect(view.root.findAllByType("div").find((node) => node.props.testID === "kid-preview-banner")?.props.style).toContainEqual({ backgroundColor: "#c3efd2" });
+      expect(text(view)).not.toContain(`Hi, ${previewKid.display_name}`);
       await settle(view, "Saving for");
       expect(view.root.findAllByType("button").find((b) => b.props.accessibilityLabel === "Ask to spend")?.props.disabled).toBe(true);
+      const mainScroll = () => view.root.findAllByType("div").find((node) => node.props.refreshControl);
+      const homeScroll = mainScroll();
+      expect(homeScroll).toBeDefined();
       await act(async () => view.root.findByType("nav").props.onTabPress({ route: { key: "chores" } }));
       await settle(view, "Take out trash");
+      expect(mainScroll()).toBeDefined();
+      expect(mainScroll()).not.toBe(homeScroll);
+      const choreHeading = view.root.findAllByType("div").find((node) =>
+        node.children.some((child) => typeof child !== "string" && child.props.children === "My chores"),
+      );
+      expect(choreHeading?.props.style).toMatchObject({ flexWrap: "wrap" });
       await act(async () => view.root.findByType("nav").props.onTabPress({ route: { key: "home" } }));
       expect(text(view).indexOf("Streak history")).toBeLessThan(text(view).indexOf("Badges"));
-      await act(async () => view.root.findAllByType("button").find((button) => button.props.accessibilityLabel === "First chore")?.props.onPress());
+      const badge = view.root.findAllByType("button").find((item) => item.props.accessibilityLabel === "First chore");
+      expect(badge?.props.style).toContainEqual(expect.objectContaining({ flexDirection: "row" }));
+      const badgeShelf = view.root.findAllByType("div").find((node) => node.props.horizontal && node.findAllByType("button").includes(badge!));
+      expect(badgeShelf?.props.contentContainerStyle).toMatchObject({ alignItems: "center" });
+      await act(async () => badge!.props.onPress());
       expect(text(view)).toContain("Get 1 chore approved.");
       expect(text(view)).toContain("Progress: 0/1");
       await act(async () => button(view, "Close").props.onPress());
@@ -217,9 +232,7 @@ describe("Native earned-time controls (real PocketBase)", () => {
       expect(text(view)).toContain("+5 Grit");
       expect(text(view)).not.toContain("2026-01-01");
       await act(async () => button(view, "Close").props.onPress());
-      const menu = view.root.findAllByType("button").find((b) => b.props.testID === "header-menu")!;
-      await act(async () => menu.props.onPress());
-      const alerts = view.root.findAllByType("button").find((b) => b.props.title === "Alerts")!;
+      const alerts = view.root.findAllByType("button").find((b) => b.props.accessibilityLabel === "Alerts")!;
       await act(async () => alerts.props.onPress());
       await settle(view, "Visible in kid preview");
       expect(button(view, "Send test").props.disabled).toBe(true);
@@ -244,6 +257,8 @@ describe("Native earned-time controls (real PocketBase)", () => {
     try {
       await act(async () => { view = create(<KidPreview kid={simpleKid} onClose={() => {}} />); });
       await settle(view, "Preview savings goal");
+      expect(text(view)).toContain(`Viewing as ${simpleKid.display_name}`);
+      expect(view.root.findAllByType("div").find((node) => node.props.testID === "kid-preview-banner")?.props.style).toContainEqual({ backgroundColor: "#c3efd2" });
       expect(text(view)).toContain("We’re out of something");
       expect(text(view)).toContain("Saving for");
       expect(button(view, "15 min").props.disabled).toBe(true);

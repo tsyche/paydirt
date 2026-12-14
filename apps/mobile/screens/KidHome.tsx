@@ -1,3 +1,4 @@
+import { KidScreenHeader } from "../components/KidScreenHeader";
 import { useKidPreview } from "../lib/kidPreview";
 import { roundGrit } from "@paydirt/shared";
 import { ShoppingListButton } from "../components/ShoppingList";
@@ -16,7 +17,6 @@ import { ArchiveRow } from "../components/ArchiveActions";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, View, ScrollView, StyleSheet, RefreshControl } from "react-native";
 import {
-  Appbar,
   BottomNavigation,
   Card,
   Text,
@@ -335,10 +335,8 @@ export function KidHome({
   }, earnedBadges);
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
-      <Appbar.Header statusBarHeight={0}>
-        {readOnly && <Appbar.BackAction accessibilityLabel="Exit kid view" onPress={onLogout} />}
-        <Appbar.Content title={`${me.avatar_emoji ? me.avatar_emoji + " " : ""}Hi, ${user.display_name}`} />
+    <SafeAreaView style={styles.container} edges={readOnly ? [] : ["top"]}>
+      <KidScreenHeader name={me.display_name} greeting={`${me.avatar_emoji ? me.avatar_emoji + " " : ""}Hi, ${user.display_name}`} onClose={onLogout}>
         <GritButton
           rows={[
             { id: me.id, display_name: "You", balance: me.balance, goods_rate: me.goods_rate },
@@ -349,12 +347,12 @@ export function KidHome({
           screenRate={screenRate(household)}
         />
         <HeaderMenu userId={user.id} onLogout={onLogout} />
-      </Appbar.Header>
-      {readOnly && <Text accessibilityRole="header">Viewing as {me.display_name} · Read-only preview</Text>}
+      </KidScreenHeader>
 
       <OfflineBanner />
 
       <ScrollView
+        key={tab}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} />}
@@ -1199,7 +1197,7 @@ const styles = StyleSheet.create({
   spendButtonLabel: { fontWeight: "700" },
 
   heading: { marginTop: 8, marginBottom: 4, fontWeight: "700" },
-  headingRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  headingRow: { flexDirection: "row", flexWrap: "wrap", columnGap: 8, justifyContent: "space-between", alignItems: "center" },
 
   choreCard: { borderRadius: 16, marginBottom: 2 },
   historyCard: { opacity: 0.75 },
@@ -1212,7 +1210,7 @@ const styles = StyleSheet.create({
   doneBtn: { marginTop: 10, borderRadius: 12 },
   doneBtnContent: { paddingVertical: 6 },
   doneBtnLabel: { fontSize: 15, fontWeight: "700" },
-  buttonRow: { flexDirection: "row", gap: 8, marginTop: 8 },
+  buttonRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 },
   utilityRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 4, marginTop: 2 },
   offeredNote: { opacity: 0.6 },
   dueChip: { alignSelf: "flex-start", marginTop: 4 },

@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Button, Dialog, Portal, Text, useTheme } from "react-native-paper";
-import { householdDateTime, localDateLabel, streakBadgeUnlocks, type Badge, type KudosAward, type StreakHistoryEntry } from "@paydirt/shared";
+import { localDateLabel, streakBadgeUnlocks, type Badge, type KudosAward, type StreakHistoryEntry } from "@paydirt/shared";
+import { KudosAwardDetails } from "./KudosHistory";
 import { client } from "../lib/client";
 
 /**
@@ -44,23 +45,16 @@ export function BadgeShelf({ childId, badges, kudos, currency }: { childId: stri
                 backgroundColor: b.earned
                   ? theme.colors.secondaryContainer
                   : theme.colors.surfaceVariant,
-                opacity: b.earned ? 1 : 0.55,
               },
             ]}
           >
             <Text style={styles.icon}>{b.earned ? b.icon : "🔒"}</Text>
-            <Text
-              variant="labelSmall"
-              numberOfLines={1}
-              style={{ color: theme.colors.onSurface, textAlign: "center" }}
-            >
-              {b.label}
-            </Text>
-            {b.progress ? (
-              <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>
-                {b.progress}
+            <View style={styles.badgeText}>
+              <Text variant="labelMedium" style={{ color: b.earned ? theme.colors.onSecondaryContainer : theme.colors.onSurfaceVariant }}>
+                {b.label}
               </Text>
-            ) : null}
+              {b.progress && <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>{b.progress}</Text>}
+            </View>
           </Pressable>
         ))}
       </ScrollView>
@@ -71,10 +65,7 @@ export function BadgeShelf({ childId, badges, kudos, currency }: { childId: stri
             <ScrollView style={styles.details} contentContainerStyle={styles.detailRows}>
               <Text>{selected.description}</Text>
               {selected.id === "great_work" && kudos.map((award) => (
-                <View key={award.id} style={styles.detailRows}>
-                  <Text variant="titleSmall">{award.reason || "Great work!"}</Text>
-                  <Text>{householdDateTime(award.created)}{award.bucks > 0 ? ` · +${award.bucks} ${currency}` : ""}</Text>
-                </View>
+                <KudosAwardDetails key={award.id} award={award} currencyName={currency} />
               ))}
               {selected.earned && selected.streakDays ? (
                 <StreakBadgeDetails key={`${childId}:${selected.id}`} childId={childId} threshold={selected.streakDays} badge={selected} />
@@ -122,18 +113,21 @@ function StreakBadgeDetails({ childId, threshold, badge }: { childId: string; th
 }
 
 const styles = StyleSheet.create({
-  wrap: { marginTop: 4 },
+  wrap: { marginTop: 4, alignSelf: "stretch" },
   title: { letterSpacing: 1, textTransform: "uppercase", fontSize: 11, marginBottom: 6 },
-  row: { gap: 8, paddingRight: 8 },
+  row: { gap: 8, alignItems: "center" },
   badge: {
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    flexDirection: "row",
     alignItems: "center",
-    gap: 2,
-    minWidth: 84,
+    gap: 8,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    minHeight: 44,
+    maxWidth: 200,
   },
-  icon: { fontSize: 28 },
+  badgeText: { flexShrink: 1 },
+  icon: { fontSize: 20 },
   details: { maxHeight: 340 },
   detailRows: { gap: 8, paddingVertical: 8 },
 });

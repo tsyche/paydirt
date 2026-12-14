@@ -1,3 +1,4 @@
+import { KidScreenHeader } from "../components/KidScreenHeader";
 import { useKidPreview } from "../lib/kidPreview";
 import { ShoppingListButton } from "../components/ShoppingList";
 import { BadgeShelf } from "../components/BadgeShelf";
@@ -14,7 +15,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { householdDateTime } from "@paydirt/shared";
 import { BackHandler, View, ScrollView, StyleSheet, RefreshControl } from "react-native";
 import {
-  Appbar,
   Text,
   Button,
   Dialog,
@@ -42,6 +42,7 @@ import { changeAvatar } from "../lib/uploadAvatar";
 import { BroadcastReplies } from "../components/BroadcastReplies";
 import { Celebration } from "../components/Celebration";
 import { GritButton } from "../components/GritButton";
+import { OfflineBanner } from "../components/OfflineBanner";
 import { HeaderMenu } from "../components/HeaderMenu";
 import { GritTransfers } from "../components/GritTransfers";
 import { KudosHistory } from "../components/KudosHistory";
@@ -248,10 +249,8 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
   const accentColor = kidAccent(user.color, theme.colors.primary);
 
   return (
-    <SafeAreaView style={styles.container} edges={["top"]}>
-      <Appbar.Header statusBarHeight={0}>
-        {readOnly && <Appbar.BackAction accessibilityLabel="Exit kid view" onPress={onLogout} />}
-        <Appbar.Content title={`Hi ${user.display_name}! 👋`} />
+    <SafeAreaView style={styles.container} edges={readOnly ? [] : ["top"]}>
+      <KidScreenHeader name={me.display_name} greeting={`Hi ${user.display_name}! 👋`} onClose={onLogout}>
         <GritButton
           rows={[{ id: user.id, display_name: "You", balance, goods_rate: me.goods_rate }]}
           currency={currencyName}
@@ -259,8 +258,8 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
           screenRate={rate}
         />
         <HeaderMenu userId={user.id} onLogout={onLogout} />
-      </Appbar.Header>
-      {readOnly && <Text accessibilityRole="header">Viewing as {me.display_name} · Read-only preview</Text>}
+      </KidScreenHeader>
+      <OfflineBanner />
 
       <ScrollView
         keyboardShouldPersistTaps="handled"
