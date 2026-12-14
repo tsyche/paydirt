@@ -108,7 +108,7 @@ export function KidDetail({
         client.pb.collection("users").getOne<User>(kidId),
         client.listActiveAssignmentsForChild(kidId),
         client.listGoals(kidId),
-        client.listApprovedHistory(kidId, 25),
+        client.listApprovedHistory(kidId, 50),
       ]);
       setKid(freshKid);
       setAssignments(list as Expanded[]);

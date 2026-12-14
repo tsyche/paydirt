@@ -1,3 +1,5 @@
+import type { StreakHistoryEntry } from "./types";
+
 // Badge shelf — the playful layer over the ledger. Pure computation so both
 // apps (and tests) agree on what a kid has earned. Numbers come from history,
 // streaks, goals, and balance; nothing here mutates state.
@@ -27,6 +29,7 @@ export interface Badge {
   earned: boolean;
   description: string;
   earnedAt?: string;
+  streakDays?: number;
   reward?: string;
   /** Progress toward the next tier, e.g. "3/10" — null when earned or no cap. */
   progress: string | null;
@@ -78,6 +81,7 @@ export function computeBadges(stats: BadgeStats, history: EarnedBadge[] = []): B
       earned,
       description: requirement,
       earnedAt: record?.earned_at,
+      streakDays: def.stat === "streakDays" ? def.threshold : undefined,
       reward: record && record.reward > 0 ? `${record.reward} ${record.currency}` : undefined,
       progress: earned ? null : `${def.stat === "balance" ? Math.floor(value) : value}/${def.threshold}`,
     };
@@ -98,4 +102,13 @@ export function shouldCelebrate(prev: number | null, next: number, calmMode: boo
   if (calmMode) return false;
   if (prev === null) return false;
   return next > prev;
+}
+
+/** A streak can reach each threshold once, even as that streak grows. */
+export function streakBadgeUnlocks(history: Pick<StreakHistoryEntry, "id" | "first_day" | "days" | "milestones">[], threshold: number) {
+  return history.filter((row) => row.days >= threshold).map((row) => {
+    const date = new Date(`${row.first_day}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + threshold - 1);
+    return { id: row.id, day: date.toISOString().slice(0, 10), reward: row.milestones?.[threshold] };
+  });
 }

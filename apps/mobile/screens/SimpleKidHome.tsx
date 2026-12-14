@@ -259,7 +259,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
         <KudosHistory awards={kudos} currencyName={currencyName} simple />
         <GritTransfers user={me} available={kidBankSummary(balance, [], bankRequests).available} currency={currencyName} onSent={reload} />
         <StreakHistory child={user.id} days={me.streak_count ?? 0} />
-        {!calm && <BadgeShelf badges={computeBadges({
+        {!calm && <BadgeShelf childId={user.id} badges={computeBadges({
           approvedCount: history.length,
           streakDays: me.streak_count ?? 0,
           goalsAchieved: bankGoals.filter((goal) => goal.achieved).length,

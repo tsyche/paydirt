@@ -50,7 +50,7 @@ describe("mobile approval layout", () => {
     const source = readFileSync(new URL("../screens/ParentHome.tsx", import.meta.url), "utf8");
     expect(source).not.toContain("Alert.prompt(");
     expect(source).toContain('label="What needs redone?"');
-    expect(source).toContain("client.rejectAssignment(assignmentId, rejectionReason.trim())");
+    expect(source).toContain("sendBackWithPhotos(rejectingAssignmentId, rejectionReason.trim(), rejectionPhotos)");
     expect(source).toContain("They will see this message.");
   });
 

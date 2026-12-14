@@ -365,7 +365,7 @@ export function KidHome({
               animated={!calm}
             />
             <StreakHistory child={user.id} days={streak} />
-            {!calm && <BadgeShelf badges={badges} kudos={kudos} currency={currencyName} />}
+            {!calm && <BadgeShelf childId={user.id} badges={badges} kudos={kudos} currency={currencyName} />}
             <KudosHistory awards={kudos} currencyName={currencyName} />
             <GritTransfers user={me} available={kidBankSummary(me.balance, [], bankRequests).available} currency={currencyName} onSent={reload} />
             <MyBank expiringGrit={expiringGrit} earnedTime={<EarnedTimeBank childId={user.id} kidControl />} balance={me.balance} currency={currencyName} goodsRate={goodsRate} screenRate={screenRate(household)} assignments={assignments} goals={goals} requests={bankRequests} grants={bankGrants} />

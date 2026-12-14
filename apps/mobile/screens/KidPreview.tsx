@@ -4,7 +4,7 @@ import { Appbar, Text, useTheme } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   avatarUrl, bankView, computeBadges, currencyDisplayName, effectiveGoodsRate, kidAccent, payLabel, screenRate,
-  type Assignment, type Chore, type EarnedBadge, type Household, type SavingsGoal, type User,
+  type Assignment, type Chore, type EarnedBadge, type Household, type KudosAward, type SavingsGoal, type User,
 } from "@paydirt/shared";
 import { BadgeShelf } from "../components/BadgeShelf";
 import { ChoreSummaryCard } from "../components/ChoreSummaryCard";
@@ -30,11 +30,15 @@ export function KidPreview({ kid, household, assignments, goals, approvedCount, 
   onClose: () => void;
 }) {
   const { colors } = useTheme();
+  const [kudos, setKudos] = useState<KudosAward[]>([]);
   const [earned, setEarned] = useState<EarnedBadge[]>([]);
   useEffect(() => {
     let current = true;
     void client.listEarnedBadges(kid.id).then((records) => {
       if (current) setEarned(records);
+    }).catch(() => {});
+    void client.listKudosForChild(kid.id).then((awards) => {
+      if (current) setKudos(awards);
     }).catch(() => {});
     return () => { current = false; };
   }, [kid.id]);
@@ -74,12 +78,12 @@ export function KidPreview({ kid, household, assignments, goals, approvedCount, 
           accent={accent}
         />}
         <StreakHistory child={kid.id} days={kid.streak_count ?? 0} />
-        {!kid.calm_mode && <BadgeShelf badges={computeBadges({
+        {!kid.calm_mode && <BadgeShelf childId={kid.id} badges={computeBadges({
           approvedCount,
           streakDays: kid.streak_count ?? 0,
           goalsAchieved: goals.filter((goal) => goal.achieved).length,
           balance: kid.balance,
-        }, earned)} currency={currency} />}
+        }, earned)} kudos={kudos} currency={currency} />}
         <Text variant="titleLarge" accessibilityRole="header" style={styles.choreHeading}>My chores</Text>
         {assignments.length === 0 && <Text style={{ color: colors.onSurfaceVariant }}>No chores in progress.</Text>}
         {assignments.map((assignment) => {

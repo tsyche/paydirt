@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { computeBadges, earnedBadges, shouldCelebrate } from "./badges";
+import { computeBadges, earnedBadges, shouldCelebrate, streakBadgeUnlocks } from "./badges";
 
 const EMPTY = { approvedCount: 0, streakDays: 0, goalsAchieved: 0, balance: 0 };
 
@@ -68,4 +68,17 @@ describe("shouldCelebrate", () => {
   it("respects the calm-mode dial", () => {
     expect(shouldCelebrate(10, 15, true)).toBe(false);
   });
+});
+
+it("counts each streak once per tier and shows the milestone date and reward", () => {
+  const rows = [
+    { id: "a", child: "kid", first_day: "2026-12-29", last_day: "2027-01-04", days: 7, milestones: { 3: { amount: 5, currency: "Grit" } } },
+    { id: "b", child: "kid", first_day: "2026-12-20", last_day: "2026-12-22", days: 3 },
+    { id: "c", child: "kid", first_day: "2026-12-16", last_day: "2026-12-17", days: 2 },
+  ];
+  expect(streakBadgeUnlocks(rows, 3)).toEqual([
+    { id: "a", day: "2026-12-31", reward: { amount: 5, currency: "Grit" } },
+    { id: "b", day: "2026-12-22", reward: undefined },
+  ]);
+  expect(streakBadgeUnlocks(rows, 7).map((row) => row.day)).toEqual(["2027-01-04"]);
 });

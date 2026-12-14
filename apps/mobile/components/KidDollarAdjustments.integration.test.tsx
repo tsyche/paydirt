@@ -319,4 +319,43 @@ describe("Native parent controls (isolated PocketBase)", () => {
       expect(rows.filter((row) => row.reason?.startsWith("Native dollar ")).map((row) => row.amount).sort((a, b) => a - b)).toEqual([-109.56, 110]);
     } finally { await act(async () => view.unmount()); }
   });
+
+  it("shows repeated streaks and each kudos award in the read-only kid preview", async () => {
+    const admin = new PaydirtClient(url);
+    await admin.pb.collection("_superusers").authWithPassword("admin@paydirt.local", "password123");
+    const child = await parent.pb.collection("users").getOne(target);
+    await admin.pb.collection("earned_badges").create({ child: target, badge: "streak_30", earned_at: "2026-04-30 12:00:00Z" });
+    for (const month of ["04", "06"]) {
+      await admin.pb.collection("streak_history").create({
+        child: target, first_day: `2026-${month}-01`, last_day: `2026-${month}-30`, days: 30,
+        milestones: { 30: { amount: 30, currency: "Grit" } },
+      });
+    }
+    const first = await parent.giveKudos(target, 5, "Helped a sibling");
+    const second = await parent.giveKudos(target, 7, "Kept trying");
+    const household = await parent.getHousehold(parent.currentUser!.household);
+    let view!: ReactTestRenderer;
+    await act(async () => { view = create(createElement(KidDetail, { kidId: target, household, onClose() {} })); });
+    try {
+      await settle(view, child.display_name);
+      const press = async (label: string) => {
+        const item = view.root.findAllByType("button").find((node) => node.props.accessibilityLabel === label);
+        expect(item).toBeDefined();
+        await act(async () => item!.props.onPress());
+      };
+      await press(`View as ${child.display_name}`);
+      await settle(view, "30-day streak");
+      await press("30-day streak");
+      await settle(view, "Earned 2 times");
+      await act(async () => button(view, "Close").props.onPress());
+      await settle(view, "Great work ×2");
+      await press("Great work ×2");
+      expect(text(view)).toContain("Helped a sibling");
+      expect(text(view)).toContain("Kept trying");
+      for (const award of [first, second]) {
+        expect((await parent.pb.collection("kudos").getOne(award.id)).seen_at).toBeFalsy();
+      }
+    } finally { await act(async () => view.unmount()); }
+  });
+
 });
