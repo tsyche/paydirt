@@ -15,9 +15,18 @@ routerAdd("POST", "/api/paydirt/shopping-items/{id}/resolve", (e) => {
 
 routerAdd("GET", "/api/paydirt/shopping-items/mine", (e) => {
   const household = e.auth.getString("household");
-  if (e.auth.getString("role") !== "child" || !household) throw new ForbiddenError("Only kids can open their personal requests.");
+  const previewChild = e.requestInfo().query.child;
+  let child = e.auth.id;
+  if (!household) throw new ForbiddenError("Choose a household kid.");
+  if (previewChild && e.auth.getString("role") === "parent") {
+    const [target] = e.app.findRecordsByFilter("users", "id = {:id} && role = 'child' && household = {:household}", "", 1, 0, { id: previewChild, household });
+    if (!target) throw new ForbiddenError("Choose a household kid.");
+    child = target.id;
+  } else if (previewChild || e.auth.getString("role") !== "child") {
+    throw new ForbiddenError("Only kids can open their personal requests.");
+  }
   const items = e.app.findRecordsByFilter("shopping_items", "household = {:household}", "-updated", 0, 0, { household })
-    .filter((item) => item.getStringSlice("requested_by").includes(e.auth.id));
+    .filter((item) => item.getStringSlice("requested_by").includes(child));
   return e.json(200, items.map((item) => ({
     id: item.id,
     name: item.getString("name"),

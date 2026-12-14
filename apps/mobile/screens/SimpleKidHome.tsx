@@ -1,3 +1,4 @@
+import { useKidPreview } from "../lib/kidPreview";
 import { ShoppingListButton } from "../components/ShoppingList";
 import { BadgeShelf } from "../components/BadgeShelf";
 import { computeBadges, type EarnedBadge } from "@paydirt/shared";
@@ -11,7 +12,7 @@ import { OccurrenceLabel } from "../components/OccurrenceLabel";
 import { HelpRequestButton } from "../components/HelpRequestButton";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { householdDateTime } from "@paydirt/shared";
-import { View, ScrollView, StyleSheet, RefreshControl } from "react-native";
+import { BackHandler, View, ScrollView, StyleSheet, RefreshControl } from "react-native";
 import {
   Appbar,
   Text,
@@ -53,6 +54,13 @@ import type { TimeGrant } from "@paydirt/shared";
 type Expanded = Assignment & { expand?: { chore?: Chore } };
 
 export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => void }) {
+  const previewChild = useKidPreview();
+  const readOnly = !!previewChild;
+  useEffect(() => {
+    if (!readOnly) return;
+    const back = BackHandler.addEventListener("hardwareBackPress", () => { onLogout(); return true; });
+    return () => back.remove();
+  }, [readOnly, onLogout]);
   const theme = useTheme();
   const [me, setMe] = useState<User>(user);
   const [balance, setBalance] = useState(user.balance);
@@ -95,7 +103,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
         client.listGoals(user.id),
         client.listSpendRequestsForChild(user.id),
         client.listQueuedGrantsForChild(user.id),
-        client.listApprovedHistory(user.id, 50),
+        client.listApprovedHistory(user.id, 50, previewChild),
       ]);
       await Promise.all([
         client.listEarnedBadges(user.id).then(setEarnedBadges).catch(() => {}),
@@ -114,6 +122,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
       setBankRequests(requests);
       setBankGrants(grants);
       setHistory(past as Expanded[]);
+      if (readOnly) return;
       const unseen = awards.filter((award) => !award.seen_at && !acknowledgedKudos.current.has(award.id));
       if (
         unseen.length === 0 &&
@@ -134,9 +143,9 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
     } finally {
       setRefreshing(false);
     }
-  }), [user.id, user.household]);
+  }), [user.id, user.household, previewChild, readOnly]);
 
-  useGrantStatusRefresh(bankRequests.filter((grant) => grant.grant_status === "queued").length + bankGrants.filter((grant) => grant.grant_status === "queued").length, reload);
+  useGrantStatusRefresh(readOnly ? 0 : bankRequests.filter((grant) => grant.grant_status === "queued").length + bankGrants.filter((grant) => grant.grant_status === "queued").length, reload);
 
   useEffect(() => {
     void reload();
@@ -151,7 +160,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
     let unsub: (() => void) | undefined;
     let disposed = false;
     client
-      .subscribeToKidUpdates(user.id, () => void reload())
+      .subscribeToKidUpdates(user.id, () => void reload(), previewChild)
       .then((u) => {
         if (disposed) u();
         else unsub = u;
@@ -161,9 +170,10 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
       disposed = true;
       unsub?.();
     };
-  }, [user.id, reload]);
+  }, [user.id, reload, previewChild]);
 
   async function sendReply(broadcastId: string, code: string) {
+    if (readOnly) return;
     try {
       await client.sendBroadcastReply(broadcastId, user.id, code);
       setReplies((r) => ({ ...r, [broadcastId]: code }));
@@ -174,6 +184,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
   }
 
   async function requestHelp(id: string, requested: boolean) {
+    if (readOnly) return;
     try {
       await client.setHelpRequested(id, requested);
       await reload();
@@ -184,6 +195,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
   }
 
   async function askScreenTime(minutes: ScreenPreset) {
+    if (readOnly) return;
     try {
       await client.submitScreenTimeRequest(user.id, minutes, rate);
       setSnack(`Asked for ${minutes} minutes! Waiting for Mom/Dad 📱`);
@@ -193,6 +205,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
   }
 
   async function markDone(id: string, note = "") {
+    if (readOnly) return;
     const choice = await chooseTimeReward(assignments.find((a) => a.id === id)?.expand?.chore);
     if (!choice) return;
     try {
@@ -205,6 +218,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
   }
 
   async function markDoneWithPhoto(id: string, note = "") {
+    if (readOnly) return;
     try {
       const assignment = assignments.find((a) => a.id === id);
       const chore = assignment?.expand?.chore;
@@ -236,6 +250,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
       <Appbar.Header statusBarHeight={0}>
+        {readOnly && <Appbar.BackAction accessibilityLabel="Exit kid view" onPress={onLogout} />}
         <Appbar.Content title={`Hi ${user.display_name}! 👋`} />
         <GritButton
           rows={[{ id: user.id, display_name: "You", balance, goods_rate: me.goods_rate }]}
@@ -245,6 +260,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
         />
         <HeaderMenu userId={user.id} onLogout={onLogout} />
       </Appbar.Header>
+      {readOnly && <Text accessibilityRole="header">Viewing as {me.display_name} · Read-only preview</Text>}
 
       <ScrollView
         keyboardShouldPersistTaps="handled"
@@ -254,7 +270,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
         <ShoppingListButton simple />
         <SimpleBalanceHero user={me} balance={balance} currency={currencyName} bank={bank}
           accent={accentColor} animated={!calm}
-          onAvatarPress={() => void changeAvatar(user.id, setSnack).then((ok) => { if (ok) void reload(); })} />
+          onAvatarPress={readOnly ? undefined : () => void changeAvatar(user.id, setSnack).then((ok) => { if (ok) void reload(); })} />
 
         <KudosHistory awards={kudos} currencyName={currencyName} simple />
         <GritTransfers user={me} available={kidBankSummary(balance, [], bankRequests).available} currency={currencyName} onSent={reload} />
@@ -277,7 +293,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
                 <Button
                   key={m}
                   mode="contained-tonal"
-                  disabled={cost > balance}
+                  disabled={readOnly || cost > balance}
                   style={styles.presetButton}
                   contentStyle={styles.doneButtonContent}
                   labelStyle={styles.doneButtonLabel}
@@ -321,6 +337,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
               else await markDone(a.id, note);
             }} /> : <Button
               mode="contained"
+              disabled={readOnly}
               style={styles.doneButton}
               contentStyle={styles.doneButtonContent}
               labelStyle={styles.doneButtonLabel}
@@ -357,6 +374,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
             }} /> : <Button
               mode="contained"
               buttonColor={theme.colors.error}
+              disabled={readOnly}
               style={styles.doneButton}
               contentStyle={styles.doneButtonContent}
               labelStyle={styles.doneButtonLabel}

@@ -364,8 +364,7 @@ Server-only last-sent household dates for the one-day and seven-day Grit expiry 
 
 ### `inbox`
 Per-user copy of every push the server sends (also during quiet hours), so
-people can review and clear past alerts. Owner can list/view/delete; clients
-can't create or edit. Written by `logToInbox()` in [lib/ntfy.js](../pocketbase/pb_hooks/lib/ntfy.js); the daily
+people can review and clear past alerts. Owners can read and delete their own alerts. Parents can read alerts of children in their household for the read-only mobile preview. Clients cannot create or edit alerts. Written by `logToInbox()` in [lib/ntfy.js](../pocketbase/pb_hooks/lib/ntfy.js); the daily
 cron prunes unarchived items older than 30 days. Archived alerts are retained; resolving their linked action still removes them. Deleting an item never affects real data.
 
 | Field | Type | Notes |
@@ -387,8 +386,7 @@ Personal display preferences, separate from the source records and ledger.
 Each immutable row has a required `user` relation and exactly one source relation:
 `inbox`, `kudos`, `assignment`, `spend_request`, or `time_grant`. Unique partial
 indexes prevent duplicate archives for the same user/source. Source deletion
-cascades to its archive row. Only the owner can list/view/delete the preference;
-creation validates access and forces the current user as owner. Only approved
+cascades to its archive row. Owners and same-household parents can read a child’s archive preferences. Only the owner can delete a preference. Creation validates access and forces the current user as owner. Only approved
 chores and settled screen-time grants are eligible; pending work stays visible.
 
 Archive creation hides the item for that viewer; deleting the preference restores

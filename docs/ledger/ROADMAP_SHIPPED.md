@@ -4,6 +4,7 @@
 
 ## Shipped index
 
+- [x] 2026-12-14 — Read-only kid preview parity (local implementation)
 - [x] 2026-12-13 — Optional half credit without a photo (local implementation)
 - [x] 2026-12-13 — Banked-time queue confirmation and temporary delivery windows (local implementation)
 - [x] 2026-12-11 — Household shopping list (local implementation)
@@ -237,6 +238,14 @@ Original requested scope:
 
 
 ## Archived entries
+
+### 2026-12-14 — Read-only kid preview parity
+
+The parent’s mobile preview renders the child’s standard or simplified screen, including chores, bank, goals, family content, alerts, archives, and badge history. It uses the parent’s session with child-scoped reads. Child actions and automatic acknowledgments are disabled. Device-specific appearance and unread state stay on the child’s device.
+
+Original roadmap entry
+
+- **Read-only kid preview parity** — the parent’s mobile preview shares the kid badge shelf and streak history. It uses a shorter layout and omits My Bank, goal and reward screens, family content, and kid alerts and history. Reuse kid views with a read-only mode if full preview parity is needed.
 
 ### 2026-12-13 — Optional half credit without a photo
 

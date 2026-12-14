@@ -1,3 +1,4 @@
+import { useKidPreview } from "../lib/kidPreview";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -17,6 +18,7 @@ export function EarnedTimeBank({ childId, kidControl = false, detail = true }: {
   const [traceId, setTraceId] = useState("");
   const [historyLimit, setHistoryLimit] = useState(5);
   const [deliveryLimit, setDeliveryLimit] = useState(5);
+  const readOnly = !!useKidPreview();
   const [bank, setBank] = useState<Bank | null>(null);
   const [deliveryWindow, setDeliveryWindow] = useState<Awaited<ReturnType<typeof client.getDeliveryWindow>> | null>(null);
   const [minutes, setMinutes] = useState(15);
@@ -47,12 +49,12 @@ export function EarnedTimeBank({ childId, kidControl = false, detail = true }: {
     return () => { active = false; unsubscribe?.(); };
   }, [childId, reload]);
   useEffect(() => {
-    if (!kidControl) return;
+    if (!kidControl || readOnly) return;
     void AsyncStorage.getItem(storageKey).then((raw) => {
       if (raw) setPending(JSON.parse(raw) as Pending);
       setReady(true);
     }).catch((e) => setError(errorMessage(e)));
-  }, [kidControl, storageKey]);
+  }, [kidControl, storageKey, readOnly]);
   async function confirmQueue(window: Awaited<ReturnType<typeof client.getDeliveryWindow>>) {
     const next = window.nextAt ? householdDateTime(window.nextAt) : "";
     const time = window.nextAt ? formatTime12(householdDateTimeInput(window.nextAt).slice(11)) : "";
@@ -65,6 +67,7 @@ export function EarnedTimeBank({ childId, kidControl = false, detail = true }: {
     ));
   }
   async function redeem() {
+    if (readOnly) return;
     if (running.current || !ready) return;
     running.current = true; setBusy(true); setError(""); setNotice("");
     let request = pending || { minutes: selected, key: `${Date.now()}-${Math.random().toString(36).slice(2)}`, allowQueue: false };
@@ -196,14 +199,15 @@ export function EarnedTimeBank({ childId, kidControl = false, detail = true }: {
         <Text>{selected} min</Text>
         <Button accessibilityLabel="Use 15 more minutes" disabled={busy || !!pending || selected + 15 > maximum} onPress={() => setMinutes(selected + 15)}>+15</Button>
       </View>
-      <Button mode="contained" loading={busy} disabled={busy || !ready || (!pending && selected > maximum)} onPress={() => { void redeem(); }}>
+      <Button mode="contained" loading={busy} disabled={readOnly || busy || !ready || (!pending && selected > maximum)} onPress={() => { void redeem(); }}>
         {pending ? `Retry Use ${selected} minutes` : `Use ${selected} minutes`}
       </Button>
       {!!error && <Text accessibilityRole="alert" style={{ color: "#b3261e" }}>{error}</Text>}
       {!!notice && <Text accessibilityRole="alert">{notice}</Text>}
       {totals && totals.available < 15 && <Text>Save at least 15 minutes to use time.</Text>}
       {pending && <Text>A request is saved on this device. Retry to confirm its result before starting another.</Text>}
-      {bank?.grants.filter(canCancelTimeGrant).map((grant) => <Button key={grant.id} disabled={busy} onPress={async () => {
+      {bank?.grants.filter(canCancelTimeGrant).map((grant) => <Button key={grant.id} disabled={readOnly || busy} onPress={async () => {
+        if (readOnly) return;
         setBusy(true);
         try { await client.cancelSavedTime(grant.redemption!); await reload(); }
         catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }

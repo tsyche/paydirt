@@ -1,3 +1,4 @@
+import { useKidPreview } from "../lib/kidPreview";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -12,6 +13,7 @@ type Payment = { recipient: string; name: string; amount: number; key: string };
 export function GritTransfers({ user, available, currency, onSent }: {
   user: User; available: number; currency: string; onSent: () => Promise<void>;
 }) {
+  const readOnly = !!useKidPreview();
   const [open, setOpen] = useState(false);
   const [siblings, setSiblings] = useState<User[] | null>(null);
   const [history, setHistory] = useState<CurrencyTransaction[]>([]);
@@ -42,11 +44,12 @@ export function GritTransfers({ user, available, currency, onSent }: {
     return () => { active = false; unsubscribe?.(); };
   }, [loadHistory, user.id]);
   useEffect(() => {
+    if (readOnly) return;
     void AsyncStorage.getItem(storageKey).then((raw) => {
       if (raw) { setPending(JSON.parse(raw) as Payment); setOpen(true); }
       setReady(true);
     }).catch((e) => setError(errorMessage(e)));
-  }, [storageKey]);
+  }, [storageKey, readOnly]);
 
   useEffect(() => {
     if (!open) return;
@@ -63,7 +66,7 @@ export function GritTransfers({ user, available, currency, onSent }: {
   const valid = /^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(normalized) &&
     Number.isSafeInteger(Math.round(amount * 100)) && amount > 0 && amount <= available + 1e-9;
   async function send() {
-    if (running.current || !ready || (!pending && (!recipient || !valid))) return;
+    if (readOnly || running.current || !ready || (!pending && (!recipient || !valid))) return;
     const payment = pending ?? (recipient && {
       recipient: recipient.id, name: recipient.display_name, amount, key: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
     });
@@ -111,7 +114,7 @@ export function GritTransfers({ user, available, currency, onSent }: {
               <TextInput label={`Amount (${currency})`} value={input} onChangeText={setInput} keyboardType="decimal-pad" maxLength={16} editable={!busy} />
             </> : siblings && <Text>Payments need another kid in your household.</Text>}
           </>}
-          {(pending || !!siblings?.length) && <Button mode="contained" loading={busy} disabled={busy || !ready || (!pending && (!recipient || !valid))} onPress={() => void send()}>
+          {(pending || !!siblings?.length) && <Button mode="contained" loading={busy} disabled={readOnly || busy || !ready || (!pending && (!recipient || !valid))} onPress={() => void send()}>
             {pending ? "Retry payment" : recipient && valid ? `Send ${amount} to ${recipient.display_name}` : `Send ${currency}`}
           </Button>}
           {!!error && <HelperText type="error" visible>{error}</HelperText>}

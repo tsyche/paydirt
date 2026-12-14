@@ -1,3 +1,4 @@
+import { useKidPreview } from "../lib/kidPreview";
 import { useEffect, useState } from "react";
 import { errorMessage, householdDateTime } from "@paydirt/shared";
 import { View } from "react-native";
@@ -18,6 +19,7 @@ export function KudosHistory({
   currencyName: string;
   simple?: boolean;
 }) {
+  const previewChild = useKidPreview();
   const theme = useTheme();
   const [open, setOpen] = useState(simple);
   const { version } = useArchives();
@@ -27,10 +29,10 @@ export function KudosHistory({
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
-    void client.listArchivedIds("kudos").then((ids) => { if (active) { setHidden(new Set(ids)); setError(""); } })
+    void client.listArchivedIds("kudos", previewChild).then((ids) => { if (active) { setHidden(new Set(ids)); setError(""); } })
       .catch((e) => { if (active) setError(errorMessage(e)); });
     return () => { active = false; };
-  }, [version, retryKey]);
+  }, [version, retryKey, previewChild]);
   if (awards.length === 0) return null;
 
   return (

@@ -46,7 +46,7 @@ vi.mock("react-native-paper", () => {
     TextInput: Object.assign((props: object) => createElement("input", props), { Icon: () => null, Affix: () => null }),
     Card: Object.assign(Container, { Content: Container }), Text: Container, Button, IconButton: Button,
     Chip: Container, ProgressBar: () => null, Switch: (props: object) => createElement("input", props),
-    Snackbar: Container, Banner: () => null,
+    Surface: Container, Snackbar: Container, Banner: () => null,
     useTheme: () => ({ colors: { primary: "#123456", error: "#aa0000", secondaryContainer: "#eeeeee" } }),
   };
 });

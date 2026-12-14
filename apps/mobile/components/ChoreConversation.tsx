@@ -1,3 +1,4 @@
+import { useKidPreview } from "../lib/kidPreview";
 import type { ImagePickerAsset } from "expo-image-picker";
 import { DenialPhotoPicker, DenialPhotos, sendBackWithPhotos } from "./DenialPhotos";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
@@ -30,13 +31,15 @@ export function ConversationProvider({ children, userId, notificationRoute }: {
     if (!userId || !notificationRoute?.inboxId) return;
     let active = true;
     void client.pb.collection("inbox").getOne(notificationRoute.inboxId).then((item) => {
-      const target = conversationSource(item.source); if (active && target) setId(target);
+      const target = conversationSource(item.source);
+      if (active && item.user === userId && target) setId(target);
     }).catch(() => {});
     return () => { active = false; };
   }, [notificationRoute, userId]);
   return <Context.Provider value={setId}>{children}{id && userId && <Thread key={`${userId}:${id}`} id={id} userId={userId} close={() => setId(null)} />}</Context.Provider>;
 }
 function Thread({ id, userId, close }: { id: string; userId: string; close: () => void }) {
+  const readOnly = !!useKidPreview();
   const [assignment, setAssignment] = useState<Chore | null>(null);
   const [messages, setMessages] = useState<ChoreMessage[]>([]);
   const [draft, setDraft] = useState<Draft>({ body: "", key: "" });
@@ -50,19 +53,21 @@ function Thread({ id, userId, close }: { id: string; userId: string; close: () =
   const storageKey = `paydirt.conversation:${userId}:${id}`;
   const load = useCallback(async () => {
     try {
-      const [a, rows] = await Promise.all([client.getConversationAssignment(id), client.listChoreMessages(id)]);
+      const [a, rows] = await Promise.all([client.getConversationAssignment(id), client.listChoreMessages(id, readOnly ? userId : undefined)]);
+      if (readOnly && a.child !== userId) throw new Error("This conversation is unavailable in this kid view.");
       setAssignment(a); setMessages(rows);
     } catch (e) { setError(errorMessage(e)); }
-  }, [id]);
+  }, [id, readOnly, userId]);
   useRealtimeResume(load, false);
   useEffect(() => {
-    void AsyncStorage.getItem(storageKey).then((raw) => { if (raw) setDraft(JSON.parse(raw)); setReady(true); }).catch((e) => setError(errorMessage(e)));
+    if (!readOnly) void AsyncStorage.getItem(storageKey).then((raw) => { if (raw) setDraft(JSON.parse(raw)); setReady(true); }).catch((e) => setError(errorMessage(e)));
     void load(); let active = true, stop: (() => void) | undefined;
     void client.subscribeToConversation(id, () => { void load(); }).then((s) => { if (active) stop = s; else s(); }).catch((e) => setError(errorMessage(e)));
     return () => { active = false; stop?.(); };
-  }, [id, storageKey, load]);
+  }, [id, storageKey, load, readOnly]);
   async function save(value: Draft) { await AsyncStorage.setItem(storageKey, JSON.stringify(value)); setDraft(value); }
   async function send(submit = false) {
+    if (readOnly) return;
     if (working.current || !ready || !draft.body.trim()) return;
     working.current = true; setBusy(true); setError("");
     const request = { body: draft.body.trim(), key: draft.key || `${Date.now()}-${Math.random().toString(36).slice(2)}`, pending: !submit };
@@ -90,6 +95,7 @@ function Thread({ id, userId, close }: { id: string; userId: string; close: () =
     } finally { working.current = false; setBusy(false); }
   }
   async function decide(kind: "approve" | "reject") {
+    if (readOnly) return;
     if (!assignment || working.current) return;
     if (kind === "approve") {
       const prompt = approveTimePrompt([{ chore: assignment.expand?.chore, timeChoice: assignment.time_choice, photoHalfCredit: assignment.photo_half_credit }]);
@@ -115,7 +121,7 @@ function Thread({ id, userId, close }: { id: string; userId: string; close: () =
         {!!message.denial_photos?.length && <DenialPhotos message={message} />}
       </View>)}
     </ScrollView></Dialog.ScrollArea>
-    <Dialog.Content style={{ gap: 8, paddingTop: 12 }}>
+    {!readOnly && <Dialog.Content style={{ gap: 8, paddingTop: 12 }}>
       <TextInput label="Message" accessibilityLabel="Message" style={{ minHeight: 70, maxHeight: 120 }} multiline maxLength={1000} value={draft.body} disabled={busy || !ready || !!draft.pending} onChangeText={(body) => { setDraft({ body, key: "" }); void AsyncStorage.setItem(storageKey, JSON.stringify({ body, key: "" })).catch((e) => setError(errorMessage(e))); }} />
       {!!error && <Text accessibilityRole="alert">{error}</Text>}
       <Text variant="bodySmall">Messages stay in this chore's history. Correct with a new reply.</Text>
@@ -125,7 +131,8 @@ function Thread({ id, userId, close }: { id: string; userId: string; close: () =
         <Button disabled={busy} onPress={() => setRejecting(!rejecting)}>Reject chore</Button>
       </View>}
       {rejecting && <><TextInput label="Reason for return" value={reason} maxLength={500} onChangeText={setReason} /><DenialPhotoPicker assets={photos} onChange={setPhotos} disabled={busy} /><Button disabled={busy} onPress={() => void decide("reject")}>Confirm rejection</Button></>}
-    </Dialog.Content>
-    <Dialog.Actions><Button disabled={busy} onPress={close}>Close conversation</Button><Button mode="contained" disabled={busy || !ready || !draft.body.trim()} loading={busy} onPress={() => void send()}>{draft.pending ? "Retry message" : "Send message"}</Button></Dialog.Actions>
+    </Dialog.Content>}
+    {readOnly && !!error && <Dialog.Content><Text accessibilityRole="alert">{error}</Text></Dialog.Content>}
+    <Dialog.Actions><Button disabled={busy} onPress={close}>Close conversation</Button>{!readOnly && <Button mode="contained" disabled={busy || !ready || !draft.body.trim()} loading={busy} onPress={() => void send()}>{draft.pending ? "Retry message" : "Send message"}</Button>}</Dialog.Actions>
   </Dialog></Portal>;
 }

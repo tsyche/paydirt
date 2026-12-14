@@ -277,8 +277,8 @@ export class PaydirtClient {
   }
 
   /** A kid's approved history, newest first, capped (default 50). */
-  async listApprovedHistory(childId: string, limit = 50): Promise<Assignment[]> {
-    const hidden = new Set(await this.listArchivedIds("assignment"));
+  async listApprovedHistory(childId: string, limit = 50, archiveUserId?: string): Promise<Assignment[]> {
+    const hidden = new Set(await this.listArchivedIds("assignment", archiveUserId));
     const page = await visibleHistoryPage<Assignment>(async (after, count) => {
       const result = await this.pb.collection(Collections.Assignments).getList<Assignment>(1, count + 1, {
         filter: this.pb.filter("child = {:c} && status = 'approved'" +
@@ -328,9 +328,9 @@ export class PaydirtClient {
     return this.pb.collection(Collections.Assignments).getOne(id, { expand: "chore" });
   }
 
-  listChoreMessages(assignmentId: string): Promise<ChoreMessage[]> {
+  listChoreMessages(assignmentId: string, childId?: string): Promise<ChoreMessage[]> {
     return this.pb.collection(Collections.ChoreMessages).getFullList<ChoreMessage>({
-      filter: this.pb.filter("assignment = {:id}", { id: assignmentId }), sort: "sequence",
+      filter: this.pb.filter("assignment = {:id}" + (childId ? " && child = {:child}" : ""), { id: assignmentId, child: childId || "" }), sort: "sequence",
     });
   }
 
@@ -578,13 +578,13 @@ export class PaydirtClient {
     });
   }
 
-  listShoppingItems(): Promise<ShoppingItem[]> {
-    if (this.isParent) {
+  listShoppingItems(previewChildId?: string): Promise<ShoppingItem[]> {
+    if (this.isParent && !previewChildId) {
       return this.pb.collection(Collections.ShoppingItems).getFullList<ShoppingItem>({
         sort: "-updated", expand: "requested_by", requestKey: null,
       });
     }
-    return this.pb.send<ShoppingItem[]>("/api/paydirt/shopping-items/mine", { requestKey: null });
+    return this.pb.send<ShoppingItem[]>("/api/paydirt/shopping-items/mine", { requestKey: null, query: { child: previewChildId } });
   }
 
   subscribeToShoppingList(refresh: () => void): Promise<() => void> {
@@ -1088,33 +1088,33 @@ export class PaydirtClient {
     return this.pb.collection("archives").delete(id);
   }
 
-  async listArchivedIds(kind: ArchiveKind): Promise<string[]> {
+  async listArchivedIds(kind: ArchiveKind, userId = this.currentUser?.id || ""): Promise<string[]> {
     const rows = await this.pb.collection("archives").getFullList<ArchivedItem>({
-      filter: this.pb.filter("user = {:user} && " + kind + " != ''", { user: this.currentUser?.id || "" }), fields: kind,
+      filter: this.pb.filter("user = {:user} && " + kind + " != ''", { user: userId }), fields: kind,
     });
     return rows.map((row) => row[kind]!).filter(Boolean);
   }
 
-  async listArchivesPage(after?: ArchivedItem, limit = 5, kind?: ArchiveKind): Promise<HistoryPage<ArchivedItem>> {
+  async listArchivesPage(after?: ArchivedItem, limit = 5, kind?: ArchiveKind, userId = this.currentUser?.id || ""): Promise<HistoryPage<ArchivedItem>> {
     const result = await this.pb.collection("archives").getList<ArchivedItem>(1, limit + 1, {
       filter: this.pb.filter("user = {:user}" + (kind ? ` && ${kind} != ''` : "") +
         (after ? " && (created < {:at} || (created = {:at} && id < {:id}))" : ""),
-        { user: this.currentUser?.id || "", at: after?.created || "", id: after?.id || "" }),
+        { user: userId, at: after?.created || "", id: after?.id || "" }),
       expand: "inbox,kudos,assignment.chore,spend_request,time_grant", sort: "-created,-id",
     });
     return { items: result.items.slice(0, limit), hasMore: result.items.length > limit };
   }
 
-  subscribeToArchives(onChange: () => void): Promise<() => void> {
+  subscribeToArchives(onChange: () => void, userId = this.currentUser?.id || ""): Promise<() => void> {
     return this.pb.collection("archives").subscribe("*", onChange, {
-      filter: this.pb.filter("user = {:user}", { user: this.currentUser?.id || "" }),
+      filter: this.pb.filter("user = {:user}", { user: userId }),
     });
   }
 
   async subscribeToInbox(userId: string, onChange: () => void): Promise<() => void> {
     const stops = await Promise.all([
       this.pb.collection(Collections.Inbox).subscribe("*", onChange, { filter: this.pb.filter("user = {:u}", { u: userId }) }),
-      this.subscribeToArchives(onChange),
+      this.subscribeToArchives(onChange, userId),
     ]);
     return () => { for (const stop of stops) stop(); };
   }
@@ -1124,13 +1124,13 @@ export class PaydirtClient {
       filter: this.pb.filter("user = {:u}", { u: userId }), fields: "id",
       requestKey: `inbox-notification-ids:${userId}`,
     });
-    const hidden = new Set(await this.listArchivedIds("inbox"));
+    const hidden = new Set(await this.listArchivedIds("inbox", userId));
     return rows.map((row) => row.id).filter((id) => !hidden.has(id));
   }
 
-  /** Newest-first alert history for one user (the API rules only let you read your own). */
+  /** Newest-first alert history, filtered by the requested user’s archives. */
   async listInbox(userId: string, limit = 50): Promise<InboxItem[]> {
-    const hidden = new Set(await this.listArchivedIds("inbox"));
+    const hidden = new Set(await this.listArchivedIds("inbox", userId));
     const page = await visibleHistoryPage<InboxItem>(async (after, count) => {
       const result = await this.pb.collection(Collections.Inbox).getList<InboxItem>(1, count + 1, {
         filter: this.pb.filter("user = {:u}" + (after ? " && (created < {:at} || (created = {:at} && id < {:id}))" : ""),
@@ -1178,11 +1178,11 @@ export class PaydirtClient {
    * record (balance/streak). Fires `onChange` on any event; callers are
    * expected to re-fetch. Returns an unsubscribe function.
    */
-  async subscribeToKidUpdates(childId: string, onChange: () => void): Promise<() => void> {
+  async subscribeToKidUpdates(childId: string, onChange: () => void, archiveUserId?: string): Promise<() => void> {
     const unsubs = await Promise.all([
       this.pb.collection(Collections.TimeLedger).subscribe("*", onChange, { filter: this.pb.filter("child = {:c}", { c: childId }) }),
       this.pb.collection(Collections.TimeRedemptions).subscribe("*", onChange, { filter: this.pb.filter("child = {:c}", { c: childId }) }),
-      this.subscribeToArchives(onChange),
+      this.subscribeToArchives(onChange, archiveUserId),
       this.pb.collection(Collections.Assignments).subscribe("*", onChange, {
         filter: this.pb.filter("child = {:c} || swap_to = {:c}", { c: childId }),
       }),

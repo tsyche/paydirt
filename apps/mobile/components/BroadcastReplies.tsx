@@ -1,3 +1,4 @@
+import { useKidPreview } from "../lib/kidPreview";
 import { StyleSheet, View } from "react-native";
 import { Chip, Text, useTheme } from "react-native-paper";
 import { REPLY_OPTIONS, replyLabel } from "@paydirt/shared";
@@ -13,6 +14,7 @@ export function BroadcastReplies({
   big?: boolean;
   onReply: (code: string) => void;
 }) {
+  const readOnly = !!useKidPreview();
   const theme = useTheme();
   if (sent) {
     return (
@@ -27,6 +29,7 @@ export function BroadcastReplies({
         <Chip
           key={o.code}
           compact={!big}
+          disabled={readOnly}
           onPress={() => onReply(o.code)}
           accessibilityLabel={`Reply ${o.label}`}
           textStyle={big ? { fontSize: 20 } : undefined}

@@ -1,3 +1,4 @@
+import { useKidPreview } from "../lib/kidPreview";
 import { View } from "react-native";
 import { Button, Text } from "react-native-paper";
 import { goalTargetLabel, previewGoalTarget, type AdjustmentUnit } from "@paydirt/shared";
@@ -10,6 +11,7 @@ export function GoalTargetInput({ currencyName, goodsRate, value, onChange, mode
   currencyName: string; goodsRate: number; value: GoalTargetDraft; onChange: (draft: GoalTargetDraft) => void;
   mode?: "flat" | "outlined"; style?: object;
 }) {
+  const readOnly = !!useKidPreview();
   const { raw, unit } = value;
   const preview = previewGoalTarget(Number(raw), unit, goodsRate);
   const label = unit === "dollars" ? "Target ($)" : `Target (${currencyName})`;
@@ -20,10 +22,11 @@ export function GoalTargetInput({ currencyName, goodsRate, value, onChange, mode
         label={mode === "outlined" ? label : undefined}
         accessibilityLabel={label}
         placeholder={unit === "dollars" ? "Cost $" : "Cost"}
+        editable={!readOnly}
         value={raw} onChangeText={(next) => onChange({ raw: next, unit })}
         keyboardType={unit === "dollars" ? "decimal-pad" : "number-pad"} style={style}
       />
-      <Button compact mode="outlined" disabled={unit === "grit" && !(goodsRate > 0)}
+      <Button compact mode="outlined" disabled={readOnly || (unit === "grit" && !(goodsRate > 0))}
         accessibilityLabel={unit === "grit" ? "Enter target in dollars" : `Enter target in ${currencyName}`}
         onPress={() => onChange({ raw: "", unit: unit === "grit" ? "dollars" : "grit" })}>
         {unit === "grit" ? "$" : currencyName}

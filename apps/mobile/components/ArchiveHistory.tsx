@@ -1,3 +1,4 @@
+import { useKidPreview } from "../lib/kidPreview";
 import { ConversationButton, ConversationLink } from "./ChoreConversation";
 import { useCallback } from "react";
 import { View } from "react-native";
@@ -8,8 +9,9 @@ import { useHistoryFeed } from "../lib/useHistoryFeed";
 import { useArchives } from "./ArchiveActions";
 
 export function ArchiveHistory({ kind }: { kind?: ArchiveKind }) {
+  const previewChild = useKidPreview();
   const { version, restore, working } = useArchives();
-  const fetchPage = useCallback((after: ArchivedItem | undefined, limit: number) => client.listArchivesPage(after, limit, kind), [kind]);
+  const fetchPage = useCallback((after: ArchivedItem | undefined, limit: number) => client.listArchivesPage(after, limit, kind, previewChild), [kind, previewChild]);
   const history = useHistoryFeed(fetchPage, version);
   return <View style={{ gap: 12, padding: 16 }}>
     <Text variant="titleMedium">Archived</Text>
@@ -21,7 +23,7 @@ export function ArchiveHistory({ kind }: { kind?: ArchiveKind }) {
       <Text variant="bodySmall">Archived {householdDateTime(item.created)}</Text>
       {item.assignment && <ConversationButton assignmentId={item.assignment} />}
       <ConversationLink source={item.expand?.inbox?.source} />
-      <Button icon="restore" disabled={working} onPress={() => void restore(item.id)}>Restore</Button>
+      <Button icon="restore" disabled={working || !!previewChild} onPress={() => void restore(item.id)}>Restore</Button>
     </View>)}
     {history.error && <><Text accessibilityRole="alert">{history.error}</Text><Button onPress={() => void history.reload()}>Retry</Button></>}
     {history.hasMore && <Button disabled={history.busy} onPress={() => void history.loadMore()}>Show more</Button>}

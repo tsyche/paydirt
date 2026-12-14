@@ -1,3 +1,4 @@
+import { useKidPreview } from "../lib/kidPreview";
 import { roundGrit } from "@paydirt/shared";
 import type { ReactNode } from "react";
 import { Image, View, StyleSheet, TouchableOpacity } from "react-native";
@@ -48,6 +49,7 @@ export function ClaimHero({
   /** Count the number up when the balance increases. Off in calm mode. */
   animated?: boolean;
 }) {
+  const readOnly = !!useKidPreview();
   const theme = useTheme();
   const shown = useCountUp(balance, animated);
   return (
@@ -89,6 +91,7 @@ export function ClaimHero({
         <Text style={[styles.todo, { color: theme.colors.onSurfaceVariant }]}>{toDoLabel}</Text>
         {onSpend ? (
           <ChunkyButton
+            disabled={readOnly}
             label="Ask to spend"
             icon="cash-multiple"
             tone="secondary"

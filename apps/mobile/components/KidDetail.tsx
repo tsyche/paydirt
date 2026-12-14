@@ -108,7 +108,7 @@ export function KidDetail({
         client.pb.collection("users").getOne<User>(kidId),
         client.listActiveAssignmentsForChild(kidId),
         client.listGoals(kidId),
-        client.listApprovedHistory(kidId, 50),
+        client.listApprovedHistory(kidId, 25),
       ]);
       setKid(freshKid);
       setAssignments(list as Expanded[]);
@@ -222,14 +222,7 @@ export function KidDetail({
   const toDo = assignments.filter((a) => a.status === "assigned").length;
 
   if (preview && kid) {
-    return <KidPreview
-      kid={kid}
-      household={household}
-      assignments={assignments}
-      goals={goals}
-      approvedCount={history.length}
-      onClose={() => setPreview(false)}
-    />;
+    return <KidPreview kid={kid} onClose={() => setPreview(false)} />;
   }
 
   return (

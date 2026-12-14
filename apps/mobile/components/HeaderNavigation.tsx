@@ -5,7 +5,7 @@ import { Appbar, Badge, Menu } from "react-native-paper";
 
 /** Direct navigation needs both a tablet classification and room for all actions. */
 export function HeaderNavigation({ unread, onInbox, onTheme, onLogout, onSettings, overviewAction }: {
-  unread: boolean; onInbox: () => void; onTheme: () => void; onLogout: () => void; onSettings?: () => void; overviewAction?: ReactNode;
+  unread: boolean; onInbox: () => void; onTheme?: () => void; onLogout?: () => void; onSettings?: () => void; overviewAction?: ReactNode;
 }) {
   const { width } = useWindowDimensions();
   const direct = deviceType === DeviceType.TABLET && width >= 768;
@@ -19,9 +19,9 @@ export function HeaderNavigation({ unread, onInbox, onTheme, onLogout, onSetting
       {direct ? <>
         <Appbar.Action icon={unread ? "bell-badge" : "bell-outline"} accessibilityLabel={unread ? "Alerts, new alerts" : "Alerts"} onPress={onInbox} />
         {overviewAction}
-        <Appbar.Action icon="palette-outline" accessibilityLabel="Theme and colors" onPress={onTheme} />
+        {onTheme && <Appbar.Action icon="palette-outline" accessibilityLabel="Theme and colors" onPress={onTheme} />}
         {onSettings ? <Appbar.Action icon="cog-outline" accessibilityLabel="Household settings" onPress={onSettings} /> : null}
-        <Appbar.Action icon="logout" accessibilityLabel="Sign out" onPress={confirmLogout} />
+        {onLogout && <Appbar.Action icon="logout" accessibilityLabel="Sign out" onPress={confirmLogout} />}
       </> : <>
         {overviewAction}
         <Menu
@@ -40,14 +40,14 @@ export function HeaderNavigation({ unread, onInbox, onTheme, onLogout, onSetting
           </View>
         }
       >
-        <Menu.Item leadingIcon="palette-outline" title="Theme and colors" onPress={pick(onTheme)} />
+        {onTheme && <Menu.Item leadingIcon="palette-outline" title="Theme and colors" onPress={pick(onTheme)} />}
         <Menu.Item
           leadingIcon={unread ? "bell-badge" : "bell-outline"}
           title={unread ? "Alerts (new)" : "Alerts"}
           onPress={pick(onInbox)}
         />
         {onSettings ? <Menu.Item leadingIcon="cog-outline" title="Household settings" onPress={pick(onSettings)} /> : null}
-        <Menu.Item leadingIcon="logout" title="Sign out" onPress={pick(onLogout)} />
+        {onLogout && <Menu.Item leadingIcon="logout" title="Sign out" onPress={pick(onLogout)} />}
       </Menu></>}
   </>);
 }

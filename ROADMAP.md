@@ -113,8 +113,6 @@ The API grant path and manual fallback are implemented; historical milestones ar
 The owner accepted the November 24 pass on November 29; its original scope and field/action
 comparison are in the [shipped ledger](docs/ledger/ROADMAP_SHIPPED.md#parent-parity-pass-2026-11-24). Remaining rollout/device checks are in the [acceptance plan](docs/plans/feature-acceptance.md).
 
-- **Read-only kid preview parity** — the parent’s mobile preview shares the kid badge shelf and streak history. It uses a shorter layout and omits My Bank, goal and reward screens, family content, and kid alerts and history. Reuse kid views with a read-only mode if full preview parity is needed.
-
 ## Backlog (unscheduled)
 
 - **AI in PayDirt (discussion)** — start by comparing parent-only chore drafting, suggestions for clearer feedback, and a weekly recap from household totals. A candidate first feature is turning a parent's rough chore note into editable instructions and a checklist. Decide what data can leave the household and whether local processing is required before selecting a model or provider. Keep approvals, rewards, and screen-time control with parents.

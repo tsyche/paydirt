@@ -1,3 +1,4 @@
+import { useKidPreview } from "../lib/kidPreview";
 import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Button, Card, Dialog, Portal, Text } from "react-native-paper";
@@ -18,6 +19,7 @@ export function ShoppingListButton({ parent = false, simple = false }: { parent?
 }
 
 function ShoppingList({ parent, onClose }: { parent: boolean; onClose: () => void }) {
+  const previewChild = useKidPreview();
   const [rows, setRows] = useState<ShoppingItem[] | null>(null);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -25,14 +27,14 @@ function ShoppingList({ parent, onClose }: { parent: boolean; onClose: () => voi
   const [history, setHistory] = useState(false);
 
   async function reload() {
-    setRows(await client.listShoppingItems());
+    setRows(await client.listShoppingItems(previewChild));
   }
 
   useEffect(() => {
     let active = true;
     let unsubscribe: (() => void) | undefined;
     const refresh = () => {
-      void client.listShoppingItems().then((items) => { if (active) setRows(items); })
+      void client.listShoppingItems(previewChild).then((items) => { if (active) setRows(items); })
         .catch((e) => { if (active) setError(errorMessage(e)); });
     };
     refresh();
@@ -41,10 +43,10 @@ function ShoppingList({ parent, onClose }: { parent: boolean; onClose: () => voi
       else { unsubscribe = stop; refresh(); }
     }).catch(() => {});
     return () => { active = false; unsubscribe?.(); };
-  }, [parent]);
+  }, [parent, previewChild]);
 
   async function run(action?: () => Promise<unknown>) {
-    if (busy) return;
+    if (busy || (previewChild && action)) return;
     setBusy(true);
     setError("");
     try {
@@ -74,11 +76,11 @@ function ShoppingList({ parent, onClose }: { parent: boolean; onClose: () => voi
       <Dialog visible dismissable={!busy} onDismiss={onClose} style={styles.dialog}>
         <Dialog.Title>{parent ? "Shopping list" : "We’re out of…"}</Dialog.Title>
         <Dialog.Content>
-          <TextInput label="Item name" maxLength={80} value={name} onChangeText={setName} disabled={busy}
+          <TextInput label="Item name" maxLength={80} value={name} onChangeText={setName} disabled={busy || !!previewChild}
             returnKeyType="done" onSubmitEditing={() => {
               if (name.trim()) void run(async () => { await client.requestShoppingItem(name); setName(""); });
             }} />
-          <Button mode="contained" icon="plus" disabled={busy || !name.trim()} onPress={() => void run(async () => {
+          <Button mode="contained" icon="plus" disabled={busy || !!previewChild || !name.trim()} onPress={() => void run(async () => {
             await client.requestShoppingItem(name);
             setName("");
           })}>Add item</Button>
@@ -87,7 +89,7 @@ function ShoppingList({ parent, onClose }: { parent: boolean; onClose: () => voi
         <Dialog.ScrollArea style={styles.list}>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
             {tiles.length > 0 && <View style={styles.staples}>
-              {tiles.map((tile) => <Button key={tile.name} mode="contained-tonal" icon="plus" disabled={busy}
+              {tiles.map((tile) => <Button key={tile.name} mode="contained-tonal" icon="plus" disabled={busy || !!previewChild}
                 onPress={() => void run(() => client.requestShoppingItem(tile.name))}>{tile.name}</Button>)}
             </View>}
             {rows && <Text variant="titleSmall">{parent ? "To buy" : "My requests"}</Text>}
@@ -101,8 +103,8 @@ function ShoppingList({ parent, onClose }: { parent: boolean; onClose: () => voi
                     {row.expand.requested_by.map((user) => user.display_name).join(", ")}
                   </Text>}
                   {parent && <View style={styles.actions}>
-                    <Button compact disabled={busy} onPress={() => void run(() => client.resolveShoppingItem(row.id, "dismissed"))}>Dismiss</Button>
-                    <Button compact mode="contained-tonal" icon="check" disabled={busy} onPress={() => void run(() => client.resolveShoppingItem(row.id, "bought"))}>Bought</Button>
+                    <Button compact disabled={busy || !!previewChild} onPress={() => void run(() => client.resolveShoppingItem(row.id, "dismissed"))}>Dismiss</Button>
+                    <Button compact mode="contained-tonal" icon="check" disabled={busy || !!previewChild} onPress={() => void run(() => client.resolveShoppingItem(row.id, "bought"))}>Bought</Button>
                   </View>}
                 </Card.Content>
               </Card>
@@ -114,8 +116,8 @@ function ShoppingList({ parent, onClose }: { parent: boolean; onClose: () => voi
           </ScrollView>
         </Dialog.ScrollArea>
         <Dialog.Actions>
-          <Button disabled={busy} onPress={() => void run()}>Refresh</Button>
-          <Button disabled={busy} onPress={onClose}>Close</Button>
+          <Button disabled={busy || !!previewChild} onPress={() => void run()}>Refresh</Button>
+          <Button disabled={busy || !!previewChild} onPress={onClose}>Close</Button>
         </Dialog.Actions>
       </Dialog>
     </Portal>

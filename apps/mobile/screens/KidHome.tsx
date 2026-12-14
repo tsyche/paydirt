@@ -1,3 +1,4 @@
+import { useKidPreview } from "../lib/kidPreview";
 import { roundGrit } from "@paydirt/shared";
 import { ShoppingListButton } from "../components/ShoppingList";
 import { StreakHistory } from "../components/StreakHistory";
@@ -107,6 +108,8 @@ export function KidHome({
   onLogout: () => void;
   notificationRoute?: { type: string | null; nonce: number } | null;
 }) {
+  const previewChild = useKidPreview();
+  const readOnly = !!previewChild;
   const theme = useTheme();
   const [me, setMe] = useState<User>(user);
   const [assignments, setAssignments] = useState<Expanded[]>([]);
@@ -133,7 +136,7 @@ export function KidHome({
   const [remindFor, setRemindFor] = useState<Expanded | null>(null);
   const [swapFor, setSwapFor] = useState<Expanded | null>(null);
   const [snack, setSnack] = useState("");
-  const [tab, setTab] = useTabHistory("home");
+  const [tab, setTab] = useTabHistory("home", readOnly ? onLogout : undefined);
   const [celebrate, setCelebrate] = useState(0);
   const prevBalance = useRef<number | null>(null);
   const acknowledgedKudos = useRef(new Set<string>());
@@ -150,7 +153,7 @@ export function KidHome({
       const [freshMe, list, hist, gs, awards, swaps, kids, hh, bcs, reps, requests, grants] = await Promise.all([
         client.pb.collection("users").getOne<User>(user.id),
         client.listActiveAssignmentsForChild(user.id),
-        client.listApprovedHistory(user.id, 50),
+        client.listApprovedHistory(user.id, 50, previewChild),
         client.listGoals(user.id),
         client.listKudosForChild(user.id),
         client.listIncomingSwaps(user.id),
@@ -177,6 +180,7 @@ export function KidHome({
       setHousehold(hh);
       setBroadcasts(bcs);
       setReplies(Object.fromEntries(reps.map((r) => [r.broadcast, r.code])));
+      if (readOnly) return;
       const unseen = awards.filter((award) => !award.seen_at && !acknowledgedKudos.current.has(award.id));
       if (
         unseen.length === 0 &&
@@ -199,9 +203,9 @@ export function KidHome({
     } finally {
       setRefreshing(false);
     }
-  }), [user.id, user.household]);
+  }), [user.id, user.household, previewChild, readOnly]);
 
-  useGrantStatusRefresh(bankRequests.filter((grant) => grant.grant_status === "queued").length + bankGrants.filter((grant) => grant.grant_status === "queued").length, reload);
+  useGrantStatusRefresh(readOnly ? 0 : bankRequests.filter((grant) => grant.grant_status === "queued").length + bankGrants.filter((grant) => grant.grant_status === "queued").length, reload);
 
   useEffect(() => {
     void reload();
@@ -231,7 +235,7 @@ export function KidHome({
     let unsub: (() => void) | undefined;
     let disposed = false;
     client
-      .subscribeToKidUpdates(user.id, () => void reload())
+      .subscribeToKidUpdates(user.id, () => void reload(), previewChild)
       .then((u) => {
         if (disposed) u();
         else unsub = u;
@@ -241,7 +245,7 @@ export function KidHome({
       disposed = true;
       unsub?.();
     };
-  }, [user.id, reload]);
+  }, [user.id, reload, previewChild]);
 
   useEffect(() => {
     if (!leaderboardOpen || !household?.kids_see_stats || siblings.length === 0) return;
@@ -257,6 +261,7 @@ export function KidHome({
   }, [leaderboardOpen, siblings, household?.kids_see_stats]);
 
   const act = (fn: () => Promise<unknown>, okMessage?: string) => async () => {
+    if (readOnly) return;
     try {
       await fn();
       if (okMessage) setSnack(okMessage);
@@ -267,6 +272,7 @@ export function KidHome({
   };
 
   async function sendReply(broadcastId: string, code: string) {
+    if (readOnly) return;
     try {
       await client.sendBroadcastReply(broadcastId, user.id, code);
       setReplies((r) => ({ ...r, [broadcastId]: code }));
@@ -277,6 +283,7 @@ export function KidHome({
   }
 
   async function requestHelp(id: string, requested: boolean) {
+    if (readOnly) return;
     try {
       await client.setHelpRequested(id, requested);
       await reload();
@@ -287,12 +294,14 @@ export function KidHome({
   }
 
   async function markDone(id: string, note = "") {
+    if (readOnly) return;
     const choice = await chooseTimeReward(assignments.find((a) => a.id === id)?.expand?.chore);
     if (!choice) return;
     await act(() => completeWithoutPhoto(id, choice, note), "Marked done — waiting for approval!")();
   }
 
   async function markDoneWithPhoto(id: string, resubmit = false, note = "") {
+    if (readOnly) return;
     try {
       const assignment = assignments.find((a) => a.id === id);
       const chore = assignment?.expand?.chore;
@@ -328,6 +337,7 @@ export function KidHome({
   return (
     <SafeAreaView style={styles.container} edges={["top"]}>
       <Appbar.Header statusBarHeight={0}>
+        {readOnly && <Appbar.BackAction accessibilityLabel="Exit kid view" onPress={onLogout} />}
         <Appbar.Content title={`${me.avatar_emoji ? me.avatar_emoji + " " : ""}Hi, ${user.display_name}`} />
         <GritButton
           rows={[
@@ -340,6 +350,7 @@ export function KidHome({
         />
         <HeaderMenu userId={user.id} onLogout={onLogout} />
       </Appbar.Header>
+      {readOnly && <Text accessibilityRole="header">Viewing as {me.display_name} · Read-only preview</Text>}
 
       <OfflineBanner />
 
@@ -360,8 +371,8 @@ export function KidHome({
               screenMinutes={bank.screenMinutes}
               toDoLabel={toDo.length === 0 ? "Nothing to do — go play! 🎉" : `${toDo.length} chore${toDo.length === 1 ? "" : "s"} to do`}
               accent={accentColor}
-              onSpend={() => setSpendOpen(true)}
-              onAvatarPress={() => void changeAvatar(me.id, setSnack).then((ok) => { if (ok) void reload(); })}
+              onSpend={() => { if (!readOnly) setSpendOpen(true); }}
+              onAvatarPress={readOnly ? undefined : () => void changeAvatar(me.id, setSnack).then((ok) => { if (ok) void reload(); })}
               animated={!calm}
             />
             <StreakHistory child={user.id} days={streak} />
@@ -384,10 +395,10 @@ export function KidHome({
                     {a.expand?.chore ? ` (+${payLabel(a.expand.chore, currencyName)})` : ""}
                   </Text>
                   <View style={styles.buttonRow}>
-                    <Button mode="contained" onPress={act(() => client.respondToSwap(a, user.id, true), "It's yours now!")}>
+                    <Button mode="contained" disabled={readOnly} onPress={act(() => client.respondToSwap(a, user.id, true), "It's yours now!")}>
                       Take it
                     </Button>
-                    <Button mode="outlined" onPress={act(() => client.respondToSwap(a, user.id, false), "Passed.")}>
+                    <Button mode="outlined" disabled={readOnly} onPress={act(() => client.respondToSwap(a, user.id, false), "Passed.")}>
                       No thanks
                     </Button>
                   </View>
@@ -405,7 +416,7 @@ export function KidHome({
           <Text variant="titleMedium" style={styles.heading}>
             My chores
           </Text>
-          <Button compact icon="lightbulb-outline" onPress={() => setProposeOpen(true)}>
+          <Button compact disabled={readOnly} icon="lightbulb-outline" onPress={() => setProposeOpen(true)}>
             Suggest one
           </Button>
         </View>
@@ -441,12 +452,12 @@ export function KidHome({
                     <Text style={[styles.kidSaid, { color: theme.colors.onSurfaceVariant }]}>You said: {a.kid_response}</Text>
                   ) : null}
                   <View style={styles.buttonRow}>
-                    <Button mode="outlined" icon="reply" onPress={() => setReplyFor(a)}>
+                    <Button mode="outlined" disabled={readOnly} icon="reply" onPress={() => setReplyFor(a)}>
                       Reply
                     </Button>
                     {a.timer_minutes ? <ChoreTimer assignment={a} onStarted={reload} onComplete={async (note) => {
                       await markDoneWithPhoto(a.id, true, note);
-                    }} /> : <Button mode="contained" icon="camera" onPress={() => markDoneWithPhoto(a.id, true)}>
+                    }} /> : <Button mode="contained" disabled={readOnly} icon="camera" onPress={() => markDoneWithPhoto(a.id, true)}>
                       Redo with photo
                     </Button>}
                   </View>
@@ -460,6 +471,7 @@ export function KidHome({
                   }} /> : chore?.photo_required ? (
                     <ChunkyButton
                       label={chore.photo_half_credit ? "Mark done" : "Take photo & mark done"}
+                      disabled={readOnly}
                       onPress={() => markDoneWithPhoto(a.id)}
                       icon="camera"
                       style={styles.doneBtn}
@@ -467,6 +479,7 @@ export function KidHome({
                   ) : (
                     <ChunkyButton
                       label="Mark done"
+                      disabled={readOnly}
                       onPress={() => markDone(a.id)}
                       icon="check-circle"
                       style={styles.doneBtn}
@@ -474,9 +487,9 @@ export function KidHome({
                   )}
                   <View style={styles.utilityRow}>
                     <HelpRequestButton requested={!!a.needs_help} onChange={(requested) => requestHelp(a.id, requested)} />
-                    <IconButton icon="alarm" size={18} onPress={() => setRemindFor(a)} />
+                    <IconButton disabled={readOnly} icon="alarm" size={18} onPress={() => setRemindFor(a)} />
                     {siblings.length > 0 && !offered ? (
-                      <IconButton icon="swap-horizontal" size={18} onPress={() => setSwapFor(a)} />
+                      <IconButton disabled={readOnly} icon="swap-horizontal" size={18} onPress={() => setSwapFor(a)} />
                     ) : null}
                     {offered ? <Text variant="bodySmall" style={styles.offeredNote}>Swap offered…</Text> : null}
                     {a.kid_reminder_at ? <Text variant="bodySmall" style={styles.offeredNote}>⏰ set</Text> : null}
@@ -757,6 +770,7 @@ function GoalList({
   onEdit: (goal: SavingsGoal, name: string, details: string, target?: GoalTarget) => Promise<void>;
   onDelete: (goal: SavingsGoal) => void;
 }) {
+  const readOnly = !!useKidPreview();
   const [name, setName] = useState("");
   const [draft, setDraft] = useState(emptyGoalTarget);
   const [editing, setEditing] = useState<SavingsGoal>();
@@ -799,8 +813,8 @@ function GoalList({
                   {g.name}
                 </Text>
                 <View style={styles.goalRight}>
-                  <IconButton icon="pencil-outline" size={18} accessibilityLabel={`Edit goal ${g.name}`} onPress={() => setEditing(g)} />
-                  <IconButton icon="close" size={18} accessibilityLabel={`Delete goal ${g.name}`} onPress={() => onDelete(g)} />
+                  <IconButton disabled={readOnly} icon="pencil-outline" size={18} accessibilityLabel={`Edit goal ${g.name}`} onPress={() => setEditing(g)} />
+                  <IconButton disabled={readOnly} icon="close" size={18} accessibilityLabel={`Delete goal ${g.name}`} onPress={() => onDelete(g)} />
                 </View>
               </View>
               <Text variant="bodySmall">
@@ -819,6 +833,7 @@ function GoalList({
       <View>
         <TextInput
           dense
+          editable={!readOnly}
           placeholder="New goal (e.g. LEGO set)"
           value={name}
           onChangeText={setName}
@@ -826,7 +841,7 @@ function GoalList({
         />
         <View style={styles.goalForm}>
           <GoalTargetInput currencyName={currencyName} goodsRate={goodsRate} value={draft} onChange={setDraft} style={styles.goalTargetInput} />
-          <Button compact mode="contained-tonal" loading={busy} disabled={busy || !name.trim() || !preview} onPress={add}>
+          <Button compact mode="contained-tonal" loading={busy} disabled={readOnly || busy || !name.trim() || !preview} onPress={add}>
             Add
           </Button>
         </View>

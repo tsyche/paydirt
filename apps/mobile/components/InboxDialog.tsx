@@ -1,3 +1,4 @@
+import { useKidPreview } from "../lib/kidPreview";
 import { ConversationLink } from "./ChoreConversation";
 import { useCallback, useEffect, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -9,6 +10,7 @@ import { ArchiveRow, useArchives } from "./ArchiveActions";
 import { ArchiveHistory } from "./ArchiveHistory";
 
 export function InboxDialog({ userId, visible, onDismiss }: { userId: string; visible: boolean; onDismiss: () => void }) {
+  const readOnly = !!useKidPreview();
   const [items, setItems] = useState<InboxItem[]>([]);
   const [error, setError] = useState("");
   const [tab, setTab] = useState("alerts");
@@ -26,6 +28,7 @@ export function InboxDialog({ userId, visible, onDismiss }: { userId: string; vi
     return () => { disposed = true; stop?.(); };
   }, [visible, userId, load]);
   async function sendTest() {
+    if (readOnly) return;
     try {
       const res = await client.sendTestNotification();
       await load();
@@ -51,7 +54,7 @@ export function InboxDialog({ userId, visible, onDismiss }: { userId: string; vi
         </ArchiveRow>)}
       </View>}
     </ScrollView></Dialog.ScrollArea>
-    <Dialog.Actions><Button onPress={() => void sendTest()}>Send test</Button><Button onPress={onDismiss}>Done</Button></Dialog.Actions>
+    <Dialog.Actions><Button disabled={readOnly} onPress={() => void sendTest()}>Send test</Button><Button onPress={onDismiss}>Done</Button></Dialog.Actions>
   </Dialog></Portal>;
 }
 

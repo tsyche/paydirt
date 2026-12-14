@@ -23,12 +23,22 @@ vi.mock("@react-native-async-storage/async-storage", () => ({ default: {
 vi.mock("react-native-sse", async () => ({ default: (await import("eventsource")).EventSource }));
 vi.mock("react-native-safe-area-context", () => ({ SafeAreaView: ({ children }: { children: ReactNode }) => createElement("main", null, children) }));
 vi.mock("@expo/vector-icons", () => ({ MaterialCommunityIcons: () => null }));
+vi.mock("expo-device", () => ({ deviceType: 1, DeviceType: { TABLET: 2 } }));
+vi.mock("expo-notifications", () => ({}));
+vi.mock("expo-image-picker", () => ({}));
+vi.mock("expo-file-system/legacy", () => ({}));
+vi.mock("@react-native-community/datetimepicker", () => ({ DateTimePickerAndroid: { open() {} } }));
 const chooseAlert = vi.hoisted(() => ({ index: -1, message: "" }));
 vi.mock("react-native", () => ({
   ScrollView: ({ children }: { children: ReactNode }) => createElement("div", null, children),
-  Pressable: (props: object) => createElement("button", props),
+  Pressable: ({ children, ...props }: { children: ReactNode | ((state: { pressed: boolean }) => ReactNode) }) =>
+    createElement("button", props, typeof children === "function" ? children({ pressed: false }) : children),
   TouchableOpacity: (props: object) => createElement("button", props),
   Image: () => null,
+  Platform: { OS: "android" },
+  useWindowDimensions: () => ({ width: 400 }),
+  useColorScheme: () => "light",
+  RefreshControl: () => null,
   Text: ({ children }: { children: ReactNode }) => createElement("span", null, children),
   Animated: { Value: class { setValue() {} } },
   AccessibilityInfo: { isReduceMotionEnabled: async () => false },
@@ -50,10 +60,18 @@ vi.mock("react-native-paper", () => {
   return {
     Appbar: {
       Header: Container,
+      Action: (props: object) => createElement("button", props),
       BackAction: (props: object) => createElement("button", props),
       Content: ({ title }: { title: string }) => createElement("h1", null, title),
     },
     Banner: Container,
+    Badge: Container,
+    Snackbar: Container,
+    Chip: Container,
+    List: { Accordion: Container, Item: Container, Icon: Container },
+    SegmentedButtons: (props: object) => createElement("select", props),
+    BottomNavigation: { Bar: (props: object) => createElement("nav", props) },
+    Menu: Object.assign(({ visible, anchor, children }: { visible: boolean; anchor: ReactNode; children: ReactNode }) => createElement("section", null, anchor, visible ? children : null), { Item: (props: object) => createElement("button", props) }),
     Surface: Container,
     Portal: Container,
     Dialog: Object.assign(({ visible, children }: { visible: boolean; children: ReactNode }) => visible ? createElement("section", null, children) : null, {
@@ -65,7 +83,7 @@ vi.mock("react-native-paper", () => {
     TextInput: (props: object) => createElement("input", props),
     Button: (props: object) => createElement("button", props),
     Switch: (props: object) => createElement("input", props),
-    Icon: () => null, ProgressBar: () => null,
+    Icon: () => null, IconButton: (props: object) => createElement("button", props), ProgressBar: () => null,
     useTheme: () => ({ colors: {} }),
   };
 });
@@ -169,26 +187,25 @@ describe("Native earned-time controls (real PocketBase)", () => {
   it("renders the kid preview under the parent session without kid actions", async () => {
     const { KidPreview } = await import("../screens/KidPreview");
     const previewKid = await parent.pb.collection("users").getOne<NonNullable<typeof kid.currentUser>>(kid.currentUser!.id);
-    const [household, assignments] = await Promise.all([
-      parent.getHousehold(previewKid.household),
-      parent.listActiveAssignmentsForChild(previewKid.id),
-    ]);
     const streak = await admin.collection("streak_history").create({
       child: previewKid.id, first_day: "2026-01-01", last_day: "2026-01-03", days: 3,
       milestones: { 3: { amount: 5, currency: "Grit" } },
     });
+    const alert = await admin.collection("inbox").create({ user: previewKid.id, title: "Visible in kid preview" });
     const close = vi.fn();
     let view!: ReactTestRenderer;
     await kid.login("parent1@test.local", "password123");
     try {
       await act(async () => {
-        view = create(<KidPreview kid={previewKid} household={household} assignments={assignments}
-          goals={[]} approvedCount={0} onClose={close} />);
+        view = create(<KidPreview kid={{ ...previewKid, simplified_mode: false }} onClose={close} />);
       });
       expect(text(view)).toContain(`Viewing as ${previewKid.display_name}`);
       expect(text(view)).toContain("Read-only preview");
-      expect(text(view)).toContain("Take out trash");
-      expect(text(view)).not.toContain("Ask to spend");
+      await settle(view, "Saving for");
+      expect(view.root.findAllByType("button").find((b) => b.props.accessibilityLabel === "Ask to spend")?.props.disabled).toBe(true);
+      await act(async () => view.root.findByType("nav").props.onTabPress({ route: { key: "chores" } }));
+      await settle(view, "Take out trash");
+      await act(async () => view.root.findByType("nav").props.onTabPress({ route: { key: "home" } }));
       expect(text(view).indexOf("Streak history")).toBeLessThan(text(view).indexOf("Badges"));
       await act(async () => view.root.findAllByType("button").find((button) => button.props.accessibilityLabel === "First chore")?.props.onPress());
       expect(text(view)).toContain("Get 1 chore approved.");
@@ -200,13 +217,81 @@ describe("Native earned-time controls (real PocketBase)", () => {
       expect(text(view)).toContain("+5 Grit");
       expect(text(view)).not.toContain("2026-01-01");
       await act(async () => button(view, "Close").props.onPress());
+      const menu = view.root.findAllByType("button").find((b) => b.props.testID === "header-menu")!;
+      await act(async () => menu.props.onPress());
+      const alerts = view.root.findAllByType("button").find((b) => b.props.title === "Alerts")!;
+      await act(async () => alerts.props.onPress());
+      await settle(view, "Visible in kid preview");
+      expect(button(view, "Send test").props.disabled).toBe(true);
+      await act(async () => button(view, "Done").props.onPress());
       expect(kid.currentUser?.role).toBe("parent");
       await act(async () => view.root.findByProps({ accessibilityLabel: "Exit kid view" }).props.onPress());
       expect(close).toHaveBeenCalledOnce();
     } finally {
       await act(async () => view?.unmount());
       await admin.collection("streak_history").delete(streak.id);
+      await admin.collection("inbox").delete(alert.id);
       await kid.login("child1@test.local", "password123");
+    }
+  });
+
+  it("uses the simplified kid layout with its bank and disabled screen-time requests", async () => {
+    const simpleKid = (await parent.listChildren(parent.currentUser!.household)).find((child) => child.simplified_mode)!;
+    const goal = await parent.createGoal(simpleKid.id, "Preview savings goal", 50);
+    const { KidPreview } = await import("../screens/KidPreview");
+    let view!: ReactTestRenderer;
+    await kid.login("parent1@test.local", "password123");
+    try {
+      await act(async () => { view = create(<KidPreview kid={simpleKid} onClose={() => {}} />); });
+      await settle(view, "Preview savings goal");
+      expect(text(view)).toContain("We’re out of something");
+      expect(text(view)).toContain("Saving for");
+      expect(button(view, "15 min").props.disabled).toBe(true);
+      expect(view.root.findAllByType("nav")).toHaveLength(0);
+    } finally {
+      if (view) await act(async () => view.unmount());
+      await parent.deleteGoal(goal.id);
+      await kid.login("child1@test.local", "password123");
+    }
+  });
+
+  it("scopes kid preview reads to the child and keeps alerts and archives read-only", async () => {
+    const childId = kid.currentUser!.id;
+    const sibling = new PaydirtClient(url);
+    await sibling.login("child2@test.local", "password123");
+    const siblingId = sibling.currentUser!.id;
+    const childAlert = await admin.collection("inbox").create({ user: childId, title: "Child-only preview alert" });
+    const siblingAlert = await admin.collection("inbox").create({ user: siblingId, title: "Sibling-only preview alert" });
+    const archived = await kid.archiveItem("inbox", childAlert.id);
+    const item = await kid.requestShoppingItem("Preview Macaroni");
+    const siblingItem = await sibling.requestShoppingItem("Preview Soup");
+    const outside = await admin.collection("households").create({ name: "Other preview household" });
+    const outsideParent = await admin.collection("users").create({
+      email: "preview-outsider@test.local", password: "password123", passwordConfirm: "password123",
+      role: "parent", household: outside.id, display_name: "Outside parent",
+    });
+    const outsider = new PaydirtClient(url);
+    await outsider.login("preview-outsider@test.local", "password123");
+    try {
+      expect(await parent.listInbox(childId)).not.toEqual(expect.arrayContaining([expect.objectContaining({ id: childAlert.id })]));
+      const page = await parent.listArchivesPage(undefined, 5, "inbox", childId);
+      expect(page.items).toEqual([expect.objectContaining({ id: archived.id, expand: { inbox: expect.objectContaining({ id: childAlert.id }) } })]);
+      expect(await outsider.listArchivesPage(undefined, 5, "inbox", childId)).toMatchObject({ items: [] });
+      expect(await outsider.listInbox(siblingId)).toEqual([]);
+      expect(await sibling.listArchivedIds("inbox", childId)).toEqual([]);
+      await expect(parent.restoreArchivedItem(archived.id)).rejects.toThrow();
+      await expect(parent.deleteInboxItem(siblingAlert.id)).rejects.toThrow();
+      expect((await parent.listShoppingItems(childId)).map((row) => row.id)).toEqual([item.id]);
+      await expect(outsider.listShoppingItems(childId)).rejects.toThrow();
+      await expect(sibling.listShoppingItems(childId)).rejects.toThrow();
+    } finally {
+      await kid.restoreArchivedItem(archived.id);
+      await admin.collection("inbox").delete(childAlert.id);
+      await admin.collection("inbox").delete(siblingAlert.id);
+      await admin.collection("shopping_items").delete(item.id);
+      await admin.collection("shopping_items").delete(siblingItem.id);
+      await admin.collection("users").delete(outsideParent.id);
+      await admin.collection("households").delete(outside.id);
     }
   });
 
