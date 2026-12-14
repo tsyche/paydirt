@@ -1296,7 +1296,7 @@ export function ParentHome({
               <TextInput mode="outlined" label="Instructions (optional, visible to kids)" value={choreNotes} onChangeText={setChoreNotes} multiline maxLength={1000} />
               <TextInput label="Timer minutes (0 = off, max 480)" value={timerMinutes} onChangeText={setTimerMinutes} keyboardType="number-pad" />
               {choreType === "recurring" && <RecurringDueFields cadence={choreCadence} time={choreDueTime} day={choreDueDay} onTime={setChoreDueTime} onDay={setChoreDueDay} />}
-              <PayModeFields
+              <PayModeFields goodsRate={goodsRate}
                 mode={chorePayMode}
                 reward={choreReward}
                 minutes={choreMinutes}
@@ -1433,7 +1433,7 @@ export function ParentHome({
                     <TextInput mode="outlined" label="Instructions (optional, visible to kids)" value={editNotes} onChangeText={setEditNotes} multiline maxLength={1000} />
                     <TextInput label="Timer minutes (0 = off, max 480)" value={editTimerMinutes} onChangeText={setEditTimerMinutes} keyboardType="number-pad" />
                     {editType === "recurring" && <RecurringDueFields cadence={editCadence} time={editDueTime} day={editDueDay} onTime={setEditDueTime} onDay={setEditDueDay} />}
-                    <PayModeFields
+                    <PayModeFields goodsRate={goodsRate}
                       mode={editPayMode}
                       reward={editReward}
                       minutes={editMinutes}

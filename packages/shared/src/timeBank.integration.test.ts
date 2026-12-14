@@ -463,11 +463,43 @@ describe("Earned-time bank (isolated PocketBase)", () => {
     expect(timeBankTotals(after.ledger, after.grants).available).toBe(timeBankTotals(before.ledger, before.grants).available + 30);
   });
 
+  it("caps chore earnings and holds space for cancelable redemptions", async () => {
+    const snapshot = await kid.getTimeBank(child());
+    const occupied = snapshot.ledger.reduce((sum, row) => sum + (row.kind === "earn" ? row.minutes : row.kind === "redeem" ? -row.minutes : 0), 0);
+    const limit = Math.max(15, occupied + 20);
+    expect(snapshot.limit).toBe(1440);
+    await expect(parent.updateHousehold(hh(), { time_bank_cap_minutes: 14 })).rejects.toThrow();
+    await parent.updateHousehold(hh(), { time_bank_cap_minutes: limit, grant_weekday_window: "none", grant_weekend_window: "none" });
+    await parent.pb.collection("users").update(child(), { fl_child_id: "123456789012", fl_device_id: "a".repeat(30) });
+    const clipped = await earn(45);
+    expect((await kid.getTimeBank(child())).ledger.find((row) => row.assignment === clipped.id)).toMatchObject({ kind: "earn", minutes: 20, capped_minutes: 25 });
+    const request = await kid.redeemSavedTime(15, "bank_cap_cancelable", true);
+    const atCap = await earn(30);
+    await kid.cancelSavedTime(request.id);
+    const bank = await kid.getTimeBank(child());
+    expect(bank.ledger.find((row) => row.assignment === atCap.id)).toMatchObject({ kind: "earn", minutes: 0, capped_minutes: 30 });
+    expect((await totals()).available).toBe(timeBankTotals(snapshot.ledger, snapshot.grants, snapshot.purchases).available + 20);
+    expect(bank.limit).toBe(limit);
+
+    await parent.pb.collection("users").update(child(), { fl_child_id: "", fl_device_id: "" });
+    const delivery = await kid.redeemSavedTime(15, "bank_cap_delivery", true);
+    const grant = (await kid.getTimeBank(child())).grants.find((row) => row.redemption === delivery.id)!;
+    expect(grant.grant_status).toBe("manual");
+    await parent.confirmBonusGrant(grant.id);
+    const reopened = await earn(30);
+    const after = await kid.getTimeBank(child());
+    expect(after.ledger.find((row) => row.assignment === reopened.id)).toMatchObject({ minutes: 15, capped_minutes: 15 });
+  });
+
   it("refuses rollback when it would destroy a populated saved-minute ledger", async () => {
     const exit = new Promise<void>((done) => server!.once("exit", () => done()));
     server!.kill(); await exit;
     const fixture = new DatabaseSync(join(root, "data/data.db"));
-    try { fixture.prepare("DELETE FROM chore_messages").run(); } finally { fixture.close(); }
+    try {
+      fixture.prepare("DELETE FROM chore_messages").run();
+      // Remove the cap-specific fixture so this test reaches the older ledger migration.
+      fixture.prepare("DELETE FROM time_ledger WHERE capped_minutes > 0").run();
+    } finally { fixture.close(); }
     const binary = join(repo, "pocketbase/pocketbase");
     execFileSync(binary, ["migrate", "down", rollbackCount(repo, 1717000045), "--dir", join(root, "data"), "--migrationsDir", join(repo, "pocketbase/pb_migrations")], { input: "y\n", stdio: ["pipe", "ignore", "ignore"] });
     expect(() => execFileSync(binary, ["migrate", "down", "1", "--dir", join(root, "data"),

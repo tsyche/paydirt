@@ -9,7 +9,7 @@ describe("mobile approval layout", () => {
     expect(parent).toContain("household && hhSettingsOpen && (");
     const settings = readFileSync(new URL("../components/HouseholdSettings.tsx", import.meta.url), "utf8");
     const bank = settings.slice(settings.indexOf('<SettingLabel label="Bank threshold'));
-    expect(bank).toMatch(/^<SettingLabel[^>]+\/>\s*<TextInput\s+keyboardType="numeric"\s+value=\{form.bank_threshold\}/);
+    expect(bank).toMatch(/^<SettingLabel[^>]+\/>\s*<CurrencyAmountInput\s+label="Bank threshold \(0 = off\)"[^>]*\bvalue=\{form.bank_threshold\}/);
   });
 
   it("shows an explicit add button and only removes the last window", () => {

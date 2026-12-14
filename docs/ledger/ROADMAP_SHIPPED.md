@@ -4,6 +4,7 @@
 
 ## Shipped index
 
+- [x] 2026-12-14 — Adjustable banked screen-time cap and mandatory warnings (local implementation)
 - [x] 2026-12-14 — Read-only kid preview parity (local implementation)
 - [x] 2026-12-13 — Optional half credit without a photo (local implementation)
 - [x] 2026-12-13 — Banked-time queue confirmation and temporary delivery windows (local implementation)
@@ -116,6 +117,15 @@
 - [x] 2026-06-28 — ntfy onboarding flow
 - [x] 2026-06-10 — MVP, Phase 1, and Phase 1.5 (migrated 2026-10-21)
 
+
+## Adjustable banked screen-time cap and mandatory warnings (2026-12-14)
+
+The household cap defaults to 24 hours per kid and is editable in minutes on
+web and mobile. Both kid layouts require an **I understand** acknowledgment at
+75%, 95%, and 100%. The full warning is red. Parents can see the tier on web
+and mobile. Pending redemptions occupy space until delivered, so a cancellation
+can return its minutes. Approval records the minutes that fit and the amount
+blocked by the cap. Reducing a cap preserves existing minutes.
 
 ## Kid settings one-editor redesign (2026-12-10)
 

@@ -272,7 +272,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
           onAvatarPress={readOnly ? undefined : () => void changeAvatar(user.id, setSnack).then((ok) => { if (ok) void reload(); })} />
 
         <KudosHistory awards={kudos} currencyName={currencyName} simple />
-        <GritTransfers user={me} available={kidBankSummary(balance, [], bankRequests).available} currency={currencyName} onSent={reload} />
+        <GritTransfers user={me} goodsRate={goodsRate} available={kidBankSummary(balance, [], bankRequests).available} currency={currencyName} onSent={reload} />
         <StreakHistory child={user.id} days={me.streak_count ?? 0} />
         {!calm && <BadgeShelf childId={user.id} badges={computeBadges({
           approvedCount: history.length,

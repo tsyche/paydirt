@@ -41,6 +41,6 @@ export function goalTargetLabel(target: number, dollars: string | undefined, cur
   if (dollars) return `${grit} · $${dollars}`;
   const estimate = toDollars(target, goodsRate);
   return estimate !== null && Number.isFinite(estimate)
-    ? `${grit} · about $${estimate.toFixed(2)} at the current rate`
+    ? `${grit} · about $${estimate.toFixed(2)}`
     : `${grit} · Dollar target unavailable`;
 }

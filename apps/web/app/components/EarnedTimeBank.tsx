@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createRefreshQueue, approvalTraceLabel, grantTraceLines, grantTraces, deliveryWindowLabel, errorMessage, householdDateTime, timeBankEventLabel, timeBankTotals, timeDeliveryOutcome, type DeliveryBatchItem, type DeliveryBatchResult } from "@paydirt/shared";
+import { createRefreshQueue, approvalTraceLabel, grantTraceLines, grantTraces, deliveryWindowLabel, errorMessage, householdDateTime, timeBankEventLabel, timeBankOccupiedMinutes, timeBankTotals, timeBankWarningLevel, timeBankWarningTitle, timeDeliveryOutcome, type DeliveryBatchItem, type DeliveryBatchResult } from "@paydirt/shared";
 import { client } from "../lib/client";
 
 type Bank = Awaited<ReturnType<typeof client.getTimeBank>>;
@@ -49,6 +49,7 @@ export function EarnedTimeBank({ childId }: { childId: string }) {
   }, [deliveryWindow?.temporaryUntil, reload]);
   const traces = useMemo(() => bank ? grantTraces(bank.ledger, bank.grants) : [], [bank]);
   const totals = bank && timeBankTotals(bank.ledger, bank.grants, bank.purchases);
+  const warning = bank ? timeBankWarningLevel(timeBankOccupiedMinutes(bank.ledger), bank.limit) : 0;
   const waiting = bank?.grants.filter((g) => g.grant_status === "queued" && !g.grant_window_override) ?? [];
   const queuedCount = bank?.grants.filter((g) => g.grant_status === "queued").length ?? 0;
   async function submitBatch(items: DeliveryBatchItem[], retry: boolean) {
@@ -81,7 +82,10 @@ export function EarnedTimeBank({ childId }: { childId: string }) {
   }
   return <section aria-label="Saved earned time">
     <details>
-      <summary>{totals ? `Banked time: ${totals.available} min` : error ? "Banked time unavailable" : "Loading banked time…"}</summary>
+      <summary>
+        {totals ? `Banked time: ${totals.available} min` : error ? "Banked time unavailable" : "Loading banked time…"}
+        {bank && warning !== 0 && <strong style={warning === 100 ? { color: "var(--danger)" } : undefined}> · {timeBankWarningTitle(warning, bank.limit)}</strong>}
+      </summary>
       {deliveryWindow && <p aria-label="Delivery window">{deliveryWindowLabel(deliveryWindow, queuedCount)}</p>}
       {deliveryWindow?.temporaryUntil ? <div className="inline">
         <button className="sm" disabled={busy} onClick={() => void updateTemporaryWindow(0)}>End temporary window</button>
@@ -126,6 +130,7 @@ export function EarnedTimeBank({ childId }: { childId: string }) {
       {bank.ledger.length === 0 && <p>No earned minutes yet.</p>}
       {bank.ledger.slice(0, historyLimit).map((row) => <div key={row.id}>
         <p>{row.kind === "earn" ? approvalTraceLabel(row) : `${householdDateTime(row.created)} · ${timeBankEventLabel(row.kind)} · ${row.minutes} min`}</p>
+        {!!row.capped_minutes && <p>{row.capped_minutes} min could not be saved because of the bank limit.</p>}
         {row.kind === "earn" && traces.filter((trace) => trace.sources.some(({ source }) => source.id === row.id)).map((trace) => <details key={trace.grant.id}>
           <summary>{householdDateTime(trace.grant.created)} · {timeDeliveryOutcome(trace.grant).title}</summary>
           <ul>{grantTraceLines(trace).map((line, index) => <li key={index}>{line}</li>)}</ul>

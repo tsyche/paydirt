@@ -1,3 +1,4 @@
+import { CurrencyAmountInput } from "./CurrencyAmountInput";
 import { roundGrit } from "@paydirt/shared";
 import { KidPreview } from "../screens/KidPreview";
 import { ChoreSummaryCard } from "./ChoreSummaryCard";
@@ -24,7 +25,7 @@ import {
 import { TextInput } from "./TextInput";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { Assignment, Chore, Household, SavingsGoal, User, BonusMode } from "@paydirt/shared";
-import { adjustmentToGrit, type AdjustmentUnit } from "@paydirt/shared";
+import { adjustmentToGrit, currencyAmountPreview, type AdjustmentUnit } from "@paydirt/shared";
 import { GoalEditor } from "./GoalEditor";
 import { goalProgressTarget, goalTargetLabel, KUDOS_REASON_MAX, avatarUrl, currencyDisplayName, featureTip, errorMessage, kidAccent, kudosDefaultBucks, payLabel, householdDateTime, effectiveGoodsRate, formatTime12, validateAdjustBonus, submitAdjustBonus, partialBonusMessage } from "@paydirt/shared";
 import { client } from "../lib/client";
@@ -97,7 +98,11 @@ export function KidDetail({
 
   const currencyName = currencyDisplayName(household);
   const goodsRate = effectiveGoodsRate(kid?.goods_rate, household?.goods_rate);
-  const adjustmentGrit = adjustSign * Math.abs(adjustmentToGrit(Number(amount), amountUnit, goodsRate));
+  const kudosGrit = Number(kudosAmount);
+  const validKudos = Number.isFinite(kudosGrit) && kudosGrit >= 1;
+  const adjustmentAmount = Number(amount.replace(",", "."));
+  const adjustmentGrit = adjustSign * Math.abs(adjustmentToGrit(adjustmentAmount, amountUnit, goodsRate));
+  const adjustmentPreview = currencyAmountPreview(Math.abs(adjustmentGrit), amountUnit, goodsRate, currencyName);
   const dollarValue =
     kid && goodsRate > 0 ? (kid.balance / goodsRate).toFixed(2) : null;
 
@@ -187,11 +192,10 @@ export function KidDetail({
   }
 
   async function saveKudos() {
-    const bucks = Number(kudosAmount);
-    if (!(bucks > 0)) return;
+    if (!validKudos) return;
     setSaving(true);
     try {
-      await client.giveKudos(kidId, bucks, kudosReason);
+      await client.giveKudos(kidId, kudosGrit, kudosReason);
       setKudosOpen(false);
       setSnack("Kudos sent ⭐");
       await reload();
@@ -269,9 +273,9 @@ export function KidDetail({
         <EarnedTimeBank childId={kidId} />
 
         <View style={styles.adjustRow}>
-          <ChunkyButton label="Bonus" icon="plus" onPress={() => openAdjust(1)} style={styles.adjustBtn} />
-          <ChunkyButton label="Deduct" icon="minus" tone="danger" onPress={() => openAdjust(-1)} style={styles.adjustBtn} />
-          <ChunkyButton label="Kudos" icon="star" onPress={openKudos} style={styles.adjustBtn} />
+          <ChunkyButton label="Bonus" icon="plus" disabled={!kid} onPress={() => openAdjust(1)} style={styles.adjustBtn} />
+          <ChunkyButton label="Deduct" icon="minus" tone="danger" disabled={!kid} onPress={() => openAdjust(-1)} style={styles.adjustBtn} />
+          <ChunkyButton label="Kudos" icon="star" disabled={!kid} onPress={openKudos} style={styles.adjustBtn} />
         </View>
 
         <Text
@@ -507,14 +511,13 @@ export function KidDetail({
                   label={amountUnit === "dollars" ? "Dollar amount ($)" : adjustMode === "both" ? `Grit (${currencyName})` : `Amount (${currencyName})`}
                   value={amount}
                   onChangeText={setAmount}
-                  keyboardType={amountUnit === "dollars" ? "decimal-pad" : "number-pad"}
+                  keyboardType="decimal-pad"
                   autoFocus={!timeApplied}
                   disabled={saving}
                 />
-                {amountUnit === "dollars" && <Text accessibilityLiveRegion="polite">
-                  {Number.isFinite(adjustmentGrit)
-                    ? `${adjustSign > 0 ? "Add" : "Deduct"} $${Math.abs(Number(amount)).toFixed(2)} = ${Math.abs(adjustmentGrit)} ${currencyName} (${goodsRate} ${currencyName} per $1)`
-                    : "Enter a dollar amount with no more than two decimal places and a valid dollar rate."}
+                {adjustmentPreview && <Text accessibilityLiveRegion="polite">{adjustmentPreview}</Text>}
+                {amountUnit === "dollars" && !Number.isFinite(adjustmentGrit) && <Text accessibilityLiveRegion="polite">
+                  Enter a dollar amount with no more than two decimal places.
                 </Text>}
               </>
             )}
@@ -547,19 +550,21 @@ export function KidDetail({
           <Dialog.Title>Give kudos to {kid?.display_name ?? "this kid"}</Dialog.Title>
           <Dialog.Actions>
             <Button onPress={() => setKudosOpen(false)}>Cancel</Button>
-            <Button onPress={saveKudos} disabled={saving || !(Number(kudosAmount) > 0)}>
+            <Button onPress={saveKudos} disabled={saving || !validKudos}>
               Give
             </Button>
           </Dialog.Actions>
           <Dialog.Content>
-            <TextInput
+            {kudosOpen && <CurrencyAmountInput
               mode="outlined"
+              currency={currencyName}
+              goodsRate={goodsRate}
               label={`Amount (${currencyName})`}
               value={kudosAmount}
               onChangeText={setKudosAmount}
-              keyboardType="number-pad"
               autoFocus
-            />
+              disabled={saving}
+            />}
             <TextInput
               mode="outlined"
               label="Why? (optional)"

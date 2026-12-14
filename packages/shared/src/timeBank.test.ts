@@ -1,7 +1,7 @@
 import { grantTraces } from "./grantTrace";
 import { bankedTimeLabel } from "./screenTime";
 import { describe, expect, it } from "vitest";
-import { canCancelTimeGrant, deliveryWindowLabel, timeBankTotals, timeDeliveryOutcome } from "./timeBank";
+import { canCancelTimeGrant, deliveryWindowLabel, timeBankCapMinutes, timeBankTotals, timeBankWarningLevel, timeDeliveryOutcome } from "./timeBank";
 import type { SpendRequest, TimeGrant, TimeLedgerEntry } from "./types";
 
 describe("earned-time accounting", () => {
@@ -87,4 +87,12 @@ it("attributes banked time oldest first and restores cancelled portions to their
     { sources: [["old", 10], ["recent", 5]], events: ["reserve", "release"] },
     { sources: [["old", 10], ["recent", 20]], events: ["reserve"] },
   ]);
+});
+
+it("warns at 75%, 95%, and 100% of the configured bank cap", () => {
+  const limit = timeBankCapMinutes();
+  expect(limit).toBe(1440);
+  expect([1079, 1080, 1367, 1368, 1439, 1440, 1500].map((minutes) => timeBankWarningLevel(minutes, limit)))
+    .toEqual([0, 75, 75, 95, 95, 100, 100]);
+  expect(timeBankWarningLevel(190, timeBankCapMinutes(200))).toBe(95);
 });

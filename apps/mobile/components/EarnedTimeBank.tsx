@@ -2,8 +2,9 @@ import { useKidPreview } from "../lib/kidPreview";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Button, Text } from "react-native-paper";
-import { createRefreshQueue, approvalTraceLabel, grantTraceLines, grantTraces, canCancelTimeGrant, deliveryWindowLabel, errorMessage, formatTime12, householdDateTime, householdDateTimeInput, timeBankEventLabel, timeBankTotals, timeDeliveryOutcome, type DeliveryBatchItem, type DeliveryBatchResult } from "@paydirt/shared";
+import { Button, Text, useTheme } from "react-native-paper";
+import { createRefreshQueue, approvalTraceLabel, grantTraceLines, grantTraces, canCancelTimeGrant, deliveryWindowLabel, errorMessage, formatTime12, householdDateTime, householdDateTimeInput, timeBankEventLabel, timeBankOccupiedMinutes, timeBankTotals, timeBankWarningLevel, timeBankWarningTitle, timeDeliveryOutcome, type DeliveryBatchItem, type DeliveryBatchResult } from "@paydirt/shared";
+import { TimeBankWarning } from "./TimeBankWarning";
 import { client } from "../lib/client";
 import { useRealtimeResume } from "../lib/useRealtimeResume";
 
@@ -14,6 +15,7 @@ type Pending = { minutes: number; key: string; allowQueue: boolean };
 export function EarnedTimeBank({ childId, kidControl = false, detail = true }: {
   childId: string; kidControl?: boolean; detail?: boolean;
 }) {
+  const { colors } = useTheme();
   const [expanded, setExpanded] = useState(false);
   const [traceId, setTraceId] = useState("");
   const [historyLimit, setHistoryLimit] = useState(5);
@@ -158,9 +160,16 @@ export function EarnedTimeBank({ childId, kidControl = false, detail = true }: {
   const maximum = Math.min(60, Math.floor((totals?.available || 0) / 15) * 15);
   const selected = pending?.minutes ?? Math.min(minutes, maximum || 15);
   const summary = totals ? `Banked time: ${totals.available} min` : error ? "Banked time unavailable" : "Loading banked time…";
-  if (!kidControl && !detail) return <Text>{summary}</Text>;
+  const warning = bank ? timeBankWarningLevel(timeBankOccupiedMinutes(bank.ledger), bank.limit) : 0;
+  const capStatus = bank && warning !== 0 ? (
+    <Text variant="labelLarge" style={{ color: warning === 100 ? colors.error : colors.tertiary }}>
+      {timeBankWarningTitle(warning, bank.limit)}
+    </Text>
+  ) : null;
+  if (!kidControl && !detail) return <View><Text>{summary}</Text>{capStatus}</View>;
   return <View style={{ gap: 10 }}>
     {!kidControl && <Button accessibilityLabel={expanded ? "Hide bank details" : "Show bank details"} icon={expanded ? "chevron-up" : "chevron-down"} onPress={() => setExpanded(!expanded)}>{summary}</Button>}
+    {!kidControl && capStatus}
     {(kidControl || expanded) && <>
     <Text variant="titleMedium" accessibilityRole="header">Saved earned time</Text>
     {!!deliveryWindow && <Text accessibilityLabel="Delivery window">{deliveryWindowLabel(deliveryWindow, queuedCount)}</Text>}
@@ -191,6 +200,13 @@ export function EarnedTimeBank({ childId, kidControl = false, detail = true }: {
     </View> : !kidControl ? <Text>Loading saved time…</Text> : null}
     {kidControl && <>
       <Text variant="headlineSmall">{totals ? `${totals.available} min saved` : "Loading saved time…"}</Text>
+      {capStatus}
+      {bank && !readOnly && <TimeBankWarning
+        key={`${childId}:${bank.limit}`}
+        storageKey={`paydirt-time-bank-warning:${childId}:${bank.limit}`}
+        level={warning}
+        limit={bank.limit}
+      />}
       <Text>Choose how much to use. The rest stays saved.</Text>
       <Text>15-minute steps · Up to 1 hour at a time · No Grit charge</Text>
       <Text variant="titleSmall">Time to use</Text>
@@ -239,6 +255,7 @@ export function EarnedTimeBank({ childId, kidControl = false, detail = true }: {
       <Text variant="titleSmall">Earned-time history</Text>
       {bank.ledger.slice(0, historyLimit).map((row) => <View key={row.id}>
         <Text>{!kidControl && row.kind === "earn" ? approvalTraceLabel(row) : `${householdDateTime(row.created)} · ${timeBankEventLabel(row.kind)} · ${row.minutes} min`}</Text>
+        {!!row.capped_minutes && <Text variant="bodySmall">{row.capped_minutes} min could not be saved because of the bank limit.</Text>}
         {!kidControl && row.kind === "earn" && traces.filter((trace) => trace.sources.some(({ source }) => source.id === row.id)).map((trace) => {
           const key = `${row.id}:${trace.grant.id}`;
           return <View key={key}>

@@ -2,7 +2,7 @@ import type { GoalTarget } from "./goalTarget";
 import type { EarnedBadge } from "./badges";
 import type { TraceGrant, TraceLedgerEntry } from "./grantTrace";
 import { errorMessage } from "./errors";
-import type { DeliveryBatchItem, DeliveryBatchResult } from "./timeBank";
+import { timeBankCapMinutes, type DeliveryBatchItem, type DeliveryBatchResult } from "./timeBank";
 import PocketBase from "pocketbase";
 import { expiryForecast, expiryLapse } from "./scheduling";
 import { Collections } from "./collections";
@@ -865,12 +865,14 @@ export class PaydirtClient {
   }
 
   async getTimeBank(childId: string, includeApproval = false) {
-    const [ledger, grants, purchases] = await Promise.all([
+    const householdId = this.currentUser?.household;
+    const [ledger, grants, purchases, household] = await Promise.all([
       this.pb.collection(Collections.TimeLedger).getFullList<TraceLedgerEntry>({ filter: this.pb.filter("child = {:c}", { c: childId }), sort: "-created,-id", requestKey: null, expand: includeApproval ? "assignment.chore" : undefined }),
       this.pb.collection(Collections.TimeGrants).getFullList<TraceGrant>({ filter: this.pb.filter("child = {:c}", { c: childId }), sort: "-created,-id", requestKey: null, expand: includeApproval ? "assignment.chore" : undefined }),
       this.listSpendRequestsForChild(childId),
+      householdId ? this.pb.collection(Collections.Households).getOne<Household>(householdId, { fields: "time_bank_cap_minutes", requestKey: null }) : null,
     ]);
-    return { ledger, grants, purchases };
+    return { ledger, grants, purchases, limit: timeBankCapMinutes(household?.time_bank_cap_minutes) };
   }
 
   redeemSavedTime(minutes: number, requestKey: string, allowQueue = false): Promise<{ id: string }> {
@@ -1179,6 +1181,7 @@ export class PaydirtClient {
    * expected to re-fetch. Returns an unsubscribe function.
    */
   async subscribeToKidUpdates(childId: string, onChange: () => void, archiveUserId?: string): Promise<() => void> {
+    const householdId = this.currentUser?.household;
     const unsubs = await Promise.all([
       this.pb.collection(Collections.TimeLedger).subscribe("*", onChange, { filter: this.pb.filter("child = {:c}", { c: childId }) }),
       this.pb.collection(Collections.TimeRedemptions).subscribe("*", onChange, { filter: this.pb.filter("child = {:c}", { c: childId }) }),
@@ -1199,6 +1202,7 @@ export class PaydirtClient {
         filter: this.pb.filter("child = {:c}", { c: childId }),
       }),
       this.pb.collection(Collections.Users).subscribe(childId, onChange),
+      ...(householdId ? [this.pb.collection(Collections.Households).subscribe(householdId, onChange)] : []),
     ]);
     return () => {
       for (const unsub of unsubs) void unsub();

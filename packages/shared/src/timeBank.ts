@@ -2,6 +2,37 @@ import { householdDateTime } from "./dates";
 import { sortWindows } from "./deliverySchedule";
 import type { SpendRequest, TimeGrant, TimeLedgerEntry } from "./types";
 
+export const DEFAULT_TIME_BANK_CAP_MINUTES = 24 * 60;
+export const TIME_BANK_WARNING_LEVELS = [75, 95, 100] as const;
+export type TimeBankWarningLevel = (typeof TIME_BANK_WARNING_LEVELS)[number];
+
+export function timeBankCapMinutes(configured?: number): number {
+  return configured && configured > 0 ? configured : DEFAULT_TIME_BANK_CAP_MINUTES;
+}
+
+// Count reserved minutes until delivered, so returning a reservation never overfills the bank.
+export function timeBankOccupiedMinutes(ledger: TimeLedgerEntry[]): number {
+  return Math.max(0, ledger.reduce((total, row) => total +
+    (row.kind === "earn" ? row.minutes : row.kind === "redeem" ? -row.minutes : 0), 0));
+}
+
+export function timeBankWarningLevel(occupied: number, limit: number): TimeBankWarningLevel | 0 {
+  let reached: TimeBankWarningLevel | 0 = 0;
+  for (const level of TIME_BANK_WARNING_LEVELS) {
+    if (occupied < limit * level / 100) break;
+    reached = level;
+  }
+  return reached;
+}
+
+export function timeBankLimitLabel(limit: number): string {
+  return limit % 60 ? `${limit.toLocaleString()} minutes` : `${limit / 60} ${limit === 60 ? "hour" : "hours"}`;
+}
+
+export function timeBankWarningTitle(level: TimeBankWarningLevel, limit: number): string {
+  return level === 100 ? `Time bank full (${timeBankLimitLabel(limit)})` : `Time bank at least ${level}% full`;
+}
+
 export function timeBankTotals(ledger: TimeLedgerEntry[], grants: TimeGrant[], purchases: SpendRequest[] = []) {
   const available = ledger.reduce((total, row) => total +
     (row.kind === "earn" || row.kind === "release" ? row.minutes : row.kind === "reserve" ? -row.minutes : 0), 0);

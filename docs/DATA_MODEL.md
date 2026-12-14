@@ -255,10 +255,17 @@ be retried safely, while live claims and uncertain receipts remain untouched.
 ### `time_ledger` and `time_redemptions`
 
 `time_ledger` is immutable and server-written: `child`, `kind` (`earn`, `reserve`,
-`redeem`, `release`), positive integer `minutes`, optional `assignment`/`redemption`,
+`redeem`, `release`), integer `minutes`, optional `assignment`/`redemption`,
 unique `event_key`, and `created`. Available saved minutes = earns + releases −
 reserves. Delivery (`redeem`) records history without charging again. An earn's
-`earn:<assignment>` key snapshots the approved amount and prevents double awards.
+`earn:<assignment>` key snapshots the payout and prevents double awards. An
+approval at the cap can record zero credited minutes and the amount withheld in
+`capped_minutes`, preserving the approval for streaks.
+
+`households.time_bank_cap_minutes` defaults to 1,440 minutes per kid when unset.
+The cap includes reserved minutes until delivery. Existing minutes survive a
+lower cap, and new approvals only add minutes that fit. Kids acknowledge the
+75%, 95%, and 100% warnings in the app, which remembers them on each device.
 
 `time_redemptions` stores `child`, `minutes`, `request_key`, `cancelled`, and
 `created`; `(child, request_key)` is unique. Kids can read only their own records;

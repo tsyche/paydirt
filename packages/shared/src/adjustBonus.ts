@@ -22,6 +22,13 @@ export function adjustmentToGrit(amount: number, unit: AdjustmentUnit, goodsRate
   return Number.isFinite(grit) ? grit : NaN;
 }
 
+/** Show the equivalent without exposing the conversion rate. */
+export function currencyAmountPreview(grit: number, unit: AdjustmentUnit, goodsRate: number, currency: string): string | null {
+  if (!Number.isFinite(grit) || grit === 0 || !Number.isFinite(goodsRate) || goodsRate <= 0) return null;
+  return unit === "dollars" ? `${grit.toLocaleString(undefined, { maximumFractionDigits: 8 })} ${currency}`
+    : `about $${(grit / goodsRate).toFixed(2)}`;
+}
+
 /** Manual bonus minutes come in multiples of this, same as the server hook. */
 export const BONUS_MINUTES_STEP = 5;
 export const BONUS_MINUTES_MIN = 5;

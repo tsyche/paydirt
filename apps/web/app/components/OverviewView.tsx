@@ -211,7 +211,6 @@ export function OverviewView({
         </tbody>
       </table>
       <p className="muted" style={{ fontSize: 12, margin: 0 }}>
-        Dollars use today's rate ({goodsRate > 0 ? `${goodsRate} ${currency} = $1` : "no dollar rate set"}); past periods shift if it changes.
         Potential is a ceiling: limits are advisory, one-offs are not counted, per-kid figures assume that kid wins every race (the total counts a race chore once), and screen minutes use {sRate} {currency}/min.
       </p>
     </div>

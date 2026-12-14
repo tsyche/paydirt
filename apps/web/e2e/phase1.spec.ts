@@ -37,7 +37,8 @@ test("approve a kid's chore idea at a negotiated reward", async ({ page }) => {
   // kid — it now lives in the Chores tab.
   await goTab(page, /Chores/);
   const review = page.locator(".chore-form");
-  await review.getByRole("spinbutton", { name: "Reward", exact: true }).fill("12");
+  await review.getByLabel("Reward unit", { exact: true }).selectOption("dollars");
+  await review.getByRole("spinbutton", { name: "Reward in dollars ($)", exact: true }).fill("1.20");
   await review.getByRole("button", { name: "Add chore", exact: true }).click();
   const choreRow = page
     .locator(".card.row")
@@ -246,7 +247,7 @@ test("co-parents panel lists the other parent on the web", async ({ page }) => {
   await expect(page.getByText(/Parent 2/)).toBeVisible();
 });
 
-test("parent gives a kid a kudos bonus from the web", async ({ page }) => {
+for (const unit of ["grit", "dollars"] as const) test(`parent gives Kudos in ${unit} from the web`, async ({ page }) => {
   const reason = `E2E kudos ${Date.now()}`;
   const parent = new PaydirtClient(PB_URL);
   await parent.login("parent1@test.local", PW);
@@ -254,6 +255,9 @@ test("parent gives a kid a kudos bonus from the web", async ({ page }) => {
     (user) => user.display_name === "Kid 1",
   )!;
   const startingBalance = kid.balance;
+  const household = await parent.getHousehold(kid.household);
+  const rate = kid.goods_rate || household.goods_rate || 0;
+  const expected = unit === "dollars" ? rate * 1.25 : 17;
   let awardId: string | undefined;
 
   try {
@@ -261,7 +265,15 @@ test("parent gives a kid a kudos bonus from the web", async ({ page }) => {
     await goTab(page, /Kids/);
     const card = page.getByTestId(`kid-card-${kid.id}`);
     await card.getByRole("button", { name: /Give kudos/ }).click();
-    await card.getByLabel(`Kudos amount for ${kid.display_name}`).fill("17");
+    const label = `Kudos amount for ${kid.display_name}`;
+    if (unit === "dollars") {
+      await card.getByLabel(`${label} unit`, { exact: true }).selectOption("dollars");
+      await card.getByLabel(`${label} in dollars ($)`, { exact: true }).fill("1.25");
+      await expect(card.getByText(`${expected} Grit`, { exact: true })).toBeVisible();
+    } else {
+      await card.getByLabel(label, { exact: true }).fill("17");
+      await expect(card.getByText(`about $${(17 / rate).toFixed(2)}`, { exact: true })).toBeVisible();
+    }
     await card.getByPlaceholder("Why? (optional)").fill(reason);
     await card.getByRole("button", { name: "Give", exact: true }).click();
     await expect(card.getByRole("button", { name: /Give kudos/ })).toBeVisible();
@@ -272,7 +284,7 @@ test("parent gives a kid a kudos bonus from the web", async ({ page }) => {
     awardId = (await parent.listKudosForChild(kid.id)).find(
       (award) => award.reason === reason,
     )!.id;
-    expect(await parent.getBalance(kid.id)).toBe(startingBalance + 17);
+    expect(await parent.getBalance(kid.id)).toBeCloseTo(startingBalance + expected, 8);
   } finally {
     if (awardId) {
       const admin = new PaydirtClient(PB_URL);

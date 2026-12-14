@@ -19,7 +19,7 @@ import { PayModeFields } from "./PayModeFields";
 
 function render(minutes: string) {
   return renderToStaticMarkup(createElement(PayModeFields, {
-    mode: "time", reward: "10", minutes, currencyName: "Grit",
+    mode: "time", reward: "10", minutes, currencyName: "Grit", goodsRate: 0,
     onMode: () => {}, onReward: () => {}, onMinutes: () => {},
   }));
 }

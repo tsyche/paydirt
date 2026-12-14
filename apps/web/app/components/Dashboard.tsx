@@ -1,5 +1,6 @@
 "use client";
 
+import { CurrencyAmountInput } from "./CurrencyAmountInput";
 import { roundGrit } from "@paydirt/shared";
 import { useGrantStatusRefresh } from "../lib/useGrantStatusRefresh";
 
@@ -32,7 +33,7 @@ import type {
   User,
 } from "@paydirt/shared";
 import { kidsAtLimit, knownChoreNames, GOAL_NAME_MAX, GOAL_DETAILS_MAX, parseAssignDraft, serializeAssignDraft, AVATAR_COLORS, REACTIONS, undoApprovalPrompt, avatarUrl, currencyDisplayName, effectiveGoodsRate, kidAccent, kudosDefaultBucks, KUDOS_REASON_MAX, bankedTimeLabel, errorMessage, limitLabel, limitUnit, payLabel, approveTimePrompt, summarizeMonthActivity, waitingActionCount, payMode, validatePay, MINUTES_STEP, MAX_REWARD_MINUTES, validateAdjustBonus, submitAdjustBonus, partialBonusMessage, filterChoresByName } from "@paydirt/shared";
-import { adjustmentToGrit, goalProgressTarget, goalTargetLabel, previewGoalTarget, type AdjustmentUnit, type BonusMode } from "@paydirt/shared";
+import { adjustmentToGrit, currencyAmountPreview, goalProgressTarget, goalTargetLabel, previewGoalTarget, type AdjustmentUnit, type BonusMode } from "@paydirt/shared";
 import { client } from "../lib/client";
 import { HouseholdSettings } from "./HouseholdSettings";
 import { RecurringDueFields } from "./RecurringDueFields";
@@ -343,7 +344,7 @@ export function Dashboard({
             <StreakHistory child={kid.id} />
             <EarnedTimeBank childId={kid.id} />
             <div className="inline kid-toolbar">
-              <AdjustControl kid={kid} goodsRate={kidRate(kid)} onAdjusted={reload} />
+              <AdjustControl kid={kid} goodsRate={kidRate(kid)} currencyName={currencyName} onAdjusted={reload} />
               <KudosControl
                 kid={kid}
                 household={household}
@@ -693,6 +694,8 @@ export function Dashboard({
           onAdded={reload}
         />
         <CreateChore
+          goodsRate={goodsRate}
+          currencyName={currencyName}
           household={householdId}
           parentId={user.id}
           onCreated={reload}
@@ -718,6 +721,7 @@ export function Dashboard({
           <ChoreRow
             key={c.id}
             chore={c}
+            goodsRate={goodsRate}
             kids={kids}
             assignedKidIds={assignedByChore[c.id]}
             atLimit={kidsAtLimit(c, recentAssignments)}
@@ -1241,7 +1245,7 @@ function CoParentsPanel({ householdId, selfId }: { householdId: string; selfId: 
   );
 }
 
-function AdjustControl({ kid, goodsRate, onAdjusted }: { kid: User; goodsRate: number; onAdjusted: () => void }) {
+function AdjustControl({ kid, goodsRate, currencyName, onAdjusted }: { kid: User; goodsRate: number; currencyName: string; onAdjusted: () => void }) {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<BonusMode>("grit");
   const [requestKey, setRequestKey] = useState("");
@@ -1255,6 +1259,7 @@ function AdjustControl({ kid, goodsRate, onAdjusted }: { kid: User; goodsRate: n
   const [timeApplied, setTimeApplied] = useState(false);
 
   const grit = adjustmentToGrit(amount, amountUnit, goodsRate);
+  const preview = currencyAmountPreview(Math.abs(grit), amountUnit, goodsRate, currencyName);
   const invalid = validateAdjustBonus({ mode, grit, minutes, reason }) !== null;
 
   function resetForm() {
@@ -1383,12 +1388,9 @@ function AdjustControl({ kid, goodsRate, onAdjusted }: { kid: User; goodsRate: n
           Cancel
         </button>
       </div>
-      {showGrit && amountUnit === "dollars" && (
-        <p role="status" className="muted" style={{ margin: 0 }}>
-          {Number.isFinite(grit)
-            ? `${amount < 0 ? "Deduct" : "Add"} $${Math.abs(amount).toFixed(2)} = ${Math.abs(grit)} grit (${goodsRate} grit per $1)`
-            : "Enter a dollar amount with no more than two decimal places and a valid dollar rate."}
-        </p>
+      {showGrit && preview && <p role="status" className="muted" style={{ margin: 0 }}>{preview}</p>}
+      {showGrit && amountUnit === "dollars" && !Number.isFinite(grit) && (
+        <p role="status" className="muted" style={{ margin: 0 }}>Enter a dollar amount with no more than two decimal places.</p>
       )}
       <p style={{ fontSize: 12, color: "var(--md-on-surface-variant)", margin: 0 }}>
         {mode === "time"
@@ -1415,6 +1417,7 @@ function KudosControl({
 }) {
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState(kudosDefaultBucks(household));
+  const goodsRate = effectiveGoodsRate(kid.goods_rate, household?.goods_rate);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -1426,7 +1429,7 @@ function KudosControl({
   }
 
   async function submit() {
-    if (!(amount > 0)) return;
+    if (!Number.isFinite(amount) || amount < 1) return;
     setBusy(true);
     setError("");
     try {
@@ -1457,15 +1460,8 @@ function KudosControl({
   return (
     <div className="stack panel-full">
       <div className="inline">
-        <input
-          type="number"
-          min={1}
-          step="any"
-          aria-label={`Kudos amount for ${kid.display_name}`}
-          value={amount}
-          onChange={(e) => setAmount(Number(e.target.value))}
-          style={{ width: 100 }}
-        />
+        <CurrencyAmountInput label={`Kudos amount for ${kid.display_name}`} currency={currencyName}
+          goodsRate={goodsRate} min={1} value={amount} onChange={setAmount} style={{ width: 100 }} />
         <input
           placeholder="Why? (optional)"
           maxLength={KUDOS_REASON_MAX}
@@ -1473,7 +1469,7 @@ function KudosControl({
           onChange={(e) => setReason(e.target.value)}
           style={{ flex: 1 }}
         />
-        <button className="primary sm" onClick={submit} disabled={busy || !(amount > 0)}>
+        <button className="primary sm" onClick={submit} disabled={busy || !Number.isFinite(amount) || amount < 1}>
           Give
         </button>
         <button className="sm" onClick={close}>
@@ -1481,7 +1477,7 @@ function KudosControl({
         </button>
       </div>
       <p style={{ fontSize: 12, color: "var(--md-on-surface-variant)", margin: 0 }}>
-        {amount || 0} {currencyName} for a rare great-work moment.
+        For a rare great-work moment.
       </p>
       {error && <p className="error">{error}</p>}
     </div>
@@ -1498,6 +1494,7 @@ function ChoreRow({
   chore,
   kids,
   assignedKidIds,
+  goodsRate,
   atLimit,
   currencyName,
   onChanged,
@@ -1505,6 +1502,7 @@ function ChoreRow({
   chore: Chore;
   kids: User[];
   assignedKidIds?: Set<string>;
+  goodsRate: number;
   atLimit?: Map<string, number>;
   currencyName: string;
   onChanged: () => void;
@@ -1566,7 +1564,7 @@ function ChoreRow({
         due_time: type === "recurring" ? dueTime : "",
         due_day: dueDay,
         name: name.trim(),
-        reward,
+        reward: mode === "time" ? 0 : reward,
         pay_mode: mode,
         reward_minutes: minutes,
         type,
@@ -1642,7 +1640,7 @@ function ChoreRow({
         <textarea aria-label="Chore instructions" placeholder="Instructions (optional, visible to kids)" value={notes} maxLength={1000} onChange={(e) => setNotes(e.target.value)} />
         <label>Timer minutes (0 = off)<input type="number" min={0} max={480} value={timerMinutes} onChange={(e) => setTimerMinutes(Number(e.target.value))} /></label>
         {type === "recurring" && <RecurringDueFields cadence={cadence} time={dueTime} day={dueDay} onTime={setDueTime} onDay={setDueDay} />}
-        <PayControls mode={mode} reward={reward} minutes={minutes} onMode={setMode} onReward={setReward} onMinutes={setMinutes} />
+        <PayControls currencyName={currencyName} goodsRate={goodsRate} mode={mode} reward={reward} minutes={minutes} onMode={setMode} onReward={setReward} onMinutes={setMinutes} />
         <select value={type} onChange={(e) => setType(e.target.value as "oneoff" | "recurring")}>
           <option value="oneoff">one-off</option>
           <option value="recurring">recurring</option>
@@ -1706,8 +1704,10 @@ function ChoreRow({
 
 /** Pay mode + amounts for a chore: bucks, screen minutes, or both. */
 function PayControls({
-  mode, reward, minutes, onMode, onReward, onMinutes,
+  mode, reward, minutes, onMode, onReward, onMinutes, currencyName, goodsRate,
 }: {
+  currencyName: string;
+  goodsRate: number;
   mode: PayMode;
   reward: number;
   minutes: number;
@@ -1723,15 +1723,8 @@ function PayControls({
         <option value="both">bucks + time</option>
       </select>
       {mode !== "time" && (
-        <input
-          type="number"
-          min={0}
-          value={reward}
-          onChange={(e) => onReward(Number(e.target.value))}
-          style={{ width: 90 }}
-          placeholder="Reward"
-          aria-label="Reward"
-        />
+        <CurrencyAmountInput label="Reward" currency={currencyName} goodsRate={goodsRate}
+          min={0} value={reward} onChange={onReward} style={{ width: 90 }} placeholder="Reward" />
       )}
       {mode !== "bucks" && (
         <input
@@ -1751,6 +1744,8 @@ function PayControls({
 }
 
 function CreateChore({
+  goodsRate,
+  currencyName,
   household,
   parentId,
   onCreated,
@@ -1760,6 +1755,8 @@ function CreateChore({
   onProposalClear,
 }: {
   household: string;
+  goodsRate: number;
+  currencyName: string;
   parentId: string;
   onCreated: () => void;
   template?: ChoreTemplate | null;
@@ -1859,7 +1856,7 @@ function CreateChore({
         due_day: dueDay,
         household,
         name: name.trim(),
-        reward,
+        reward: mode === "time" ? 0 : reward,
         pay_mode: mode,
         reward_minutes: minutes,
         type,
@@ -1902,7 +1899,7 @@ function CreateChore({
         due_day: dueDay,
         household,
         name: name.trim(),
-        reward,
+        reward: mode === "time" ? 0 : reward,
         pay_mode: mode,
         reward_minutes: minutes,
         type,
@@ -1959,7 +1956,7 @@ function CreateChore({
         </label>
       </div>
       <fieldset className="chore-form-section"><legend>Reward</legend>
-        <PayControls mode={mode} reward={reward} minutes={minutes} onMode={setMode} onReward={setReward} onMinutes={setMinutes} />
+        <PayControls currencyName={currencyName} goodsRate={goodsRate} mode={mode} reward={reward} minutes={minutes} onMode={setMode} onReward={setReward} onMinutes={setMinutes} />
       </fieldset>
       <fieldset className="chore-form-section"><legend>Schedule</legend>
         <div className="chore-form-fields">

@@ -1,11 +1,12 @@
 "use client";
 
+import { CurrencyAmountInput } from "./CurrencyAmountInput";
 import { ExpiryPreview } from "./ExpiryPreview";
 import { DeliverySchedule } from "./DeliverySchedule";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Household } from "@paydirt/shared";
-import { CURRENCY_PRESETS, DEFAULT_CURRENCY_NAME, currencyDisplayName, featureTip, kudosDefaultBucks, screenRate, sortSchedule } from "@paydirt/shared";
+import { CURRENCY_PRESETS, DEFAULT_CURRENCY_NAME, currencyDisplayName, featureTip, kudosDefaultBucks, screenRate, sortSchedule, timeBankCapMinutes } from "@paydirt/shared";
 import { client } from "../lib/client";
 
 function Tip({ k }: { k: string }) {
@@ -87,6 +88,7 @@ export function HouseholdSettings({
     grant_weekend_window: household.grant_weekend_window ?? "",
     grant_timezone: household.grant_timezone || "America/Los_Angeles",
     grant_expiry_days: household.grant_expiry_days ?? 0,
+    time_bank_cap_minutes: timeBankCapMinutes(household.time_bank_cap_minutes),
     expiry_days: household.expiry_days ?? 0,
     goods_rate: household.goods_rate ?? 0,
     screen_rate: screenRate(household),
@@ -107,15 +109,27 @@ export function HouseholdSettings({
   // Labels follow the currency name as it is typed, not the saved one.
   const cur = currencyDisplayName({ currency_name: form.currency_name });
 
+  const goodsRate = household.goods_rate ?? 0;
+  const moneyFields = [form.bank_threshold, form.kudos_default_bucks, form.screen_rate, form.allowance_amount,
+    form.streak_bonus_3, form.streak_bonus_7, form.streak_bonus_14, form.streak_bonus_30];
   const needsPreview = form.expiry_days > 0 && form.expiry_days !== (household.expiry_days ?? 0);
 
   async function save() {
+    if (moneyFields.some((value) => !Number.isFinite(value) || value < 0)) {
+      setError("Check the reward amounts before saving.");
+      return;
+    }
+    if (!Number.isSafeInteger(form.time_bank_cap_minutes) || form.time_bank_cap_minutes < 15) {
+      setError("Enter a whole number of at least 15 minutes for the time bank limit.");
+      return;
+    }
     if (needsPreview && previewedDays !== form.expiry_days) { setError("Wait for the expiry preview before saving."); return; }
     setBusy(true);
     setError("");
     try {
       await client.updateHousehold(household.id, {
         ...sortSchedule(form),
+        kudos_default_bucks: Math.max(1, form.kudos_default_bucks),
         currency_name: form.currency_name.trim(),
       });
       setOpen(false);
@@ -185,30 +199,26 @@ export function HouseholdSettings({
         </div>
         <div className="settings-row">
           <label>Bank threshold <Tip k="bank_threshold" /> <span className="muted">(0 = off)</span></label>
-          <input
-            type="number"
-            min={0}
-            value={form.bank_threshold}
-            onChange={(e) => setForm({ ...form, bank_threshold: num(e.target.value) })}
-            style={{ width: 90 }}
-          />
+          <CurrencyAmountInput label="Bank threshold (0 = off)" currency={cur} goodsRate={goodsRate}
+            value={form.bank_threshold} onChange={(value) => setForm({ ...form, bank_threshold: value })}
+            min={0} style={{ width: 90 }} />
         </div>
         <div className="settings-row">
           <label>⭐ Kudos default amount <Tip k="kudos_default_bucks" /></label>
-          <input
-            type="number"
-            min={1}
-            step="any"
-            value={form.kudos_default_bucks}
-            onChange={(e) => setForm({ ...form, kudos_default_bucks: Math.max(1, num(e.target.value)) })}
-            style={{ width: 90 }}
-          />
+          <CurrencyAmountInput label="Kudos default amount" currency={cur} goodsRate={goodsRate}
+            value={form.kudos_default_bucks} onChange={(value) => setForm({ ...form, kudos_default_bucks: value })}
+            min={1} style={{ width: 90 }} />
         </div>
         </details>
         <details className="settings-group"><summary>Screen-time delivery</summary>
         <div className="settings-row">
           <label>Queued grant expires after days (0 = never)
             <input type="number" min={0} max={365} value={form.grant_expiry_days} onChange={(e) => setForm({ ...form, grant_expiry_days: Number(e.target.value) })} />
+          </label>
+        </div>
+        <div className="settings-row">
+          <label>Time bank limit per kid (minutes)
+            <input type="number" min={15} step={1} value={form.time_bank_cap_minutes} onChange={(e) => setForm({ ...form, time_bank_cap_minutes: Number(e.target.value) })} />
           </label>
         </div>
         <DeliverySchedule value={form} onChange={(schedule) => setForm((old) => ({ ...old, ...schedule }))} />
@@ -238,15 +248,9 @@ export function HouseholdSettings({
         </div>
         <div className="settings-row">
           <label>📱 {cur} per screen-time minute <Tip k="screen_rate" /></label>
-          <input
-            type="number"
-            min={0}
-            step="any"
-            aria-label={`${cur} per screen-time minute`}
-            value={form.screen_rate}
-            onChange={(e) => setForm({ ...form, screen_rate: num(e.target.value) })}
-            style={{ width: 90 }}
-          />
+          <CurrencyAmountInput label="Screen-time price per minute" currency={cur} goodsRate={goodsRate}
+            value={form.screen_rate} onChange={(value) => setForm({ ...form, screen_rate: value })}
+            min={0} style={{ width: 90 }} />
         </div>
         </details>
         <details className="settings-group"><summary>Notifications</summary>
@@ -313,13 +317,9 @@ export function HouseholdSettings({
         <details className="settings-group"><summary>Allowance and streak bonuses</summary>
         <div className="settings-row">
           <label>💵 Allowance amount <Tip k="allowance_amount" /> <span className="muted">(0 = off)</span></label>
-          <input
-            type="number"
-            min={0}
-            value={form.allowance_amount}
-            onChange={(e) => setForm({ ...form, allowance_amount: num(e.target.value) })}
-            style={{ width: 90 }}
-          />
+          <CurrencyAmountInput label="Allowance amount (0 = off)" currency={cur} goodsRate={goodsRate}
+            value={form.allowance_amount} onChange={(value) => setForm({ ...form, allowance_amount: value })}
+            min={0} style={{ width: 90 }} />
         </div>
         <div className="settings-row">
           <label>💵 Allowance cadence <Tip k="allowance_cadence" /></label>
@@ -345,14 +345,9 @@ export function HouseholdSettings({
         ).map(({ key, label, placeholder }) => (
           <div className="settings-row" key={key}>
             <label>{label} <Tip k={key} /></label>
-            <input
-              type="number"
-              min={0}
-              value={form[key]}
-              placeholder={placeholder}
-              onChange={(e) => setForm({ ...form, [key]: num(e.target.value) })}
-              style={{ width: 90 }}
-            />
+            <CurrencyAmountInput label={label} currency={cur} goodsRate={goodsRate} min={0}
+              value={form[key]} onChange={(value) => setForm({ ...form, [key]: value })}
+              placeholder={placeholder} style={{ width: 90 }} />
           </div>
         ))}
         </details>

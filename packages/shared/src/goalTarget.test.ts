@@ -20,8 +20,8 @@ describe("goalTargetToGrit", () => {
 
 describe("goalTargetLabel", () => {
   it("shows a current-rate estimate for a Grit-only goal", () => {
-    expect(goalTargetLabel(5000, "", "Grit", 88)).toBe("5000 Grit · about $56.82 at the current rate");
-    expect(goalTargetLabel(5000, undefined, "Grit", 100)).toBe("5000 Grit · about $50.00 at the current rate");
+    expect(goalTargetLabel(5000, "", "Grit", 88)).toBe("5000 Grit · about $56.82");
+    expect(goalTargetLabel(5000, undefined, "Grit", 100)).toBe("5000 Grit · about $50.00");
   });
 
   it("preserves a locked dollar target and reports unavailable without a rate", () => {

@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import { createServer } from "node:net";
 import PocketBase from "pocketbase";
 import { PaydirtClient } from "@paydirt/shared";
-import { timeBankTotals } from "@paydirt/shared";
+import { timeBankOccupiedMinutes, timeBankTotals } from "@paydirt/shared";
 
 
 import { createElement, type ReactNode } from "react";
@@ -74,7 +74,7 @@ vi.mock("react-native-paper", () => {
     Menu: Object.assign(({ visible, anchor, children }: { visible: boolean; anchor: ReactNode; children: ReactNode }) => createElement("section", null, anchor, visible ? children : null), { Item: (props: object) => createElement("button", props) }),
     Surface: Container,
     Portal: Container,
-    Dialog: Object.assign(({ visible, children }: { visible: boolean; children: ReactNode }) => visible ? createElement("section", null, children) : null, {
+    Dialog: Object.assign(({ visible, children, ...props }: { visible: boolean; children: ReactNode }) => visible ? createElement("section", props, children) : null, {
       Title: Container, Content: Container, ScrollArea: Container, Actions: Container,
     }),
     Card: Object.assign(Container, { Content: Container }),
@@ -361,7 +361,7 @@ describe("Native earned-time controls (real PocketBase)", () => {
   }
   const button = (view: ReactTestRenderer, label: string) => view.root.findAllByType("button").find((b) => [b.props.children].flat().join("") === label)!;
 
-  it("sends Grit from the native payment card and shows incoming payments", async () => {
+  it.each(["grit", "dollars"])("sends native payments entered in %s and shows incoming history", async (unit) => {
     const { GritTransfers } = await import("./GritTransfers");
     const sender = kid.currentUser!;
     const receiver = (await kid.listChildren(sender.household)).find((child) => child.id !== sender.id)!;
@@ -370,7 +370,7 @@ describe("Native earned-time controls (real PocketBase)", () => {
     let view!: ReactTestRenderer;
     await act(async () => {
       view = create(createElement(GritTransfers, {
-        user: sender, available: startingBalance, currency: "Grit",
+        user: sender, available: startingBalance, currency: "Grit", goodsRate: 10,
         onSent: async () => { refreshed = true; },
       }));
     });
@@ -378,7 +378,8 @@ describe("Native earned-time controls (real PocketBase)", () => {
       await act(async () => { button(view, "Send Grit").props.onPress(); });
       await settle(view, receiver.display_name);
       await act(async () => { button(view, receiver.display_name).props.onPress(); });
-      await act(async () => { view.root.findByType("input").props.onChangeText("2.50"); });
+      if (unit === "dollars") await act(async () => button(view, "Use dollars ($)").props.onPress());
+      await act(async () => { view.root.findByType("input").props.onChangeText(unit === "dollars" ? "0.25" : "2.50"); });
       await act(async () => { button(view, `Send 2.5 to ${receiver.display_name}`).props.onPress(); });
       await settle(view, `Sent 2.5 Grit to ${receiver.display_name}.`);
       expect(text(view)).toContain(`Sent to ${receiver.display_name}`);
@@ -388,7 +389,7 @@ describe("Native earned-time controls (real PocketBase)", () => {
 
       const sibling = new PaydirtClient(url);
       await sibling.login("child2@test.local", "password123");
-      await act(async () => { await sibling.sendGrit(sender.id, 0.5, "native-payment-reply"); });
+      await act(async () => { await sibling.sendGrit(sender.id, 0.5, `native-payment-reply-${unit}`); });
       await settle(view, `Received from ${receiver.display_name}`);
       expect(await kid.getBalance(sender.id)).toBe(startingBalance - 2);
     } finally {
@@ -634,6 +635,68 @@ describe("Native earned-time controls (real PocketBase)", () => {
     expect(text(view)).not.toContain("min queued");
     expect(text(view)).not.toContain("Earned-time history");
     await act(async () => view.unmount());
+  });
+
+
+  it("lets a kid enter dollar purchase requests and chore suggestions", async () => {
+    const { KidHome } = await import("../screens/KidHome");
+    const user = kid.currentUser!;
+    const household = await parent.getHousehold(user.household);
+    const rate = user.goods_rate || household.goods_rate!;
+    let view!: ReactTestRenderer;
+    await act(async () => { view = create(<KidHome user={user} onLogout={() => {}} />); });
+    try {
+      await settle(view, "Money value");
+      await act(async () => view.root.findAllByType("button").find((node) => node.props.accessibilityLabel === "Ask to spend")!.props.onPress());
+      await act(async () => view.root.findAllByType("select").find((node) => node.props.buttons?.some((item: { value: string }) => item.value === "other"))!.props.onValueChange("other"));
+      const typeInto = async (label: string, value: string) => await act(async () => {
+        view.root.findAllByType("input").find((node) => node.props.label === label)!.props.onChangeText(value);
+      });
+      await typeInto("What do you want?", "Dollar purchase test");
+      await act(async () => button(view, "Use dollars ($)").props.onPress());
+      await typeInto("Grit in dollars ($)", "0.75");
+      await act(async () => button(view, "Send").props.onPress());
+      await settle(view, "Spend request sent");
+      const request = (await kid.listSpendRequestsForChild(user.id)).find((row) => row.description === "Dollar purchase test")!;
+      expect(request.amount).toBeCloseTo(0.75 * rate, 8);
+
+      await act(async () => view.root.findByType("nav").props.onTabPress({ route: { key: "chores" } }));
+      await act(async () => button(view, "Suggest one").props.onPress());
+      await typeInto("What will you do?", "Dollar chore suggestion test");
+      await act(async () => button(view, "Use dollars ($)").props.onPress());
+      await typeInto("Asking Grit in dollars ($)", "1.25");
+      await act(async () => button(view, "Send").props.onPress());
+      await settle(view, "Idea sent");
+      const proposal = (await parent.listPendingProposals(user.household)).find((row) => row.name === "Dollar chore suggestion test")!;
+      expect(proposal.reward_requested).toBeCloseTo(1.25 * rate, 8);
+    } finally {
+      await act(async () => view.unmount());
+    }
+  });
+
+  it("requires all reached bank warnings to be acknowledged and remembers them on remount", async () => {
+    const childId = kid.currentUser!.id;
+    const initial = await kid.getTimeBank(childId);
+    const limit = timeBankOccupiedMinutes(initial.ledger) + 120;
+    await parent.updateHousehold(parent.currentUser!.household, { time_bank_cap_minutes: limit });
+    await admin.collection("time_ledger").create({ child: childId, kind: "earn", minutes: 120, event_key: "cap_warning_fixture" });
+    let view = await mount(false);
+    try {
+      for (const message of ["Time bank at least 75% full", "Time bank at least 95% full", "You can’t bank any more time until you use some."]) {
+        await settle(view, message);
+        const dialog = view.root.findAllByType("section").find((section) => section.props.dismissable === false);
+        expect(dialog?.props.dismissableBackButton).toBe(false);
+        await act(async () => button(view, "I understand").props.onPress());
+      }
+      expect(button(view, "I understand")).toBeUndefined();
+      expect(text(view)).toContain("Time bank full");
+      await act(async () => view.unmount());
+      view = await mount(true);
+      await settle(view, "Time bank full");
+      expect(button(view, "I understand")).toBeUndefined();
+    } finally {
+      await act(async () => view.unmount());
+    }
   });
 
 });

@@ -64,7 +64,7 @@ function goalTargetLabel(goal, target, currency, rate) {
   if (dollars) return grit + " · $" + dollars;
   const estimate = rate > 0 ? target / rate : null;
   return estimate !== null && Number.isFinite(estimate)
-    ? grit + " · about $" + estimate.toFixed(2) + " at the current rate"
+    ? grit + " · about $" + estimate.toFixed(2) + ""
     : grit + " · Dollar target unavailable";
 }
 

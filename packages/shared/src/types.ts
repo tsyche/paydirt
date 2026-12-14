@@ -56,6 +56,7 @@ export interface Household extends BaseRecord {
   /** Household calendar timezone; blank defaults to America/Los_Angeles. */
   grant_timezone?: string;
   grant_expiry_days?: number;
+  time_bank_cap_minutes?: number;
 }
 
 // ─── Users ───────────────────────────────────────────────────────────────────
@@ -369,6 +370,7 @@ export interface TimeLedgerEntry extends Omit<BaseRecord, "updated"> {
   child: string;
   kind: "earn" | "reserve" | "redeem" | "release";
   minutes: number;
+  capped_minutes?: number;
   assignment?: string;
   redemption?: string;
   event_key: string;

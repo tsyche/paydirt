@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   partialBonusMessage,
   adjustmentToGrit,
+  currencyAmountPreview,
   submitAdjustBonus,
   validateAdjustBonus,
   validBonusMinutes,
@@ -9,6 +10,13 @@ import {
 import { effectiveGoodsRate } from "./overview";
 
 describe("dollar bonus and deduction amounts", () => {
+  it("previews both units without sharing the conversion rate", () => {
+    expect(currencyAmountPreview(88, "grit", 44, "Grit")).toBe("about $2.00");
+    expect(currencyAmountPreview(55.44, "dollars", 44, "Grit")).toBe("55.44 Grit");
+    expect(currencyAmountPreview(88, "grit", 0, "Grit")).toBeNull();
+    expect(currencyAmountPreview(NaN, "dollars", 44, "Grit")).toBeNull();
+  });
+
   it("converts signed dollars and cents without rounding away fractional grit", () => {
     expect(adjustmentToGrit(2.5, "dollars", 88)).toBe(220);
     expect(adjustmentToGrit(-2.5, "dollars", 88)).toBe(-220);

@@ -1,17 +1,17 @@
+import { CurrencyAmountInput } from "./CurrencyAmountInput";
 import { useKidPreview } from "../lib/kidPreview";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Button, Card, HelperText, Text } from "react-native-paper";
 import { createRefreshQueue, errorMessage, householdDateTime, type CurrencyTransaction, type User } from "@paydirt/shared";
-import { TextInput } from "./TextInput";
 import { client } from "../lib/client";
 import { useRealtimeResume } from "../lib/useRealtimeResume";
 
 type Payment = { recipient: string; name: string; amount: number; key: string };
 
-export function GritTransfers({ user, available, currency, onSent }: {
-  user: User; available: number; currency: string; onSent: () => Promise<void>;
+export function GritTransfers({ user, available, currency, goodsRate, onSent }: {
+  user: User; available: number; currency: string; goodsRate: number; onSent: () => Promise<void>;
 }) {
   const readOnly = !!useKidPreview();
   const [open, setOpen] = useState(false);
@@ -111,7 +111,7 @@ export function GritTransfers({ user, available, currency, onSent }: {
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
                 {siblings.map((kid) => <Button key={kid.id} mode={recipient?.id === kid.id ? "contained" : "outlined"} accessibilityState={{ selected: recipient?.id === kid.id }} disabled={busy} onPress={() => setRecipient(kid)}>{kid.display_name}</Button>)}
               </View>
-              <TextInput label={`Amount (${currency})`} value={input} onChangeText={setInput} keyboardType="decimal-pad" maxLength={16} editable={!busy} />
+              <CurrencyAmountInput label={`Amount (${currency})`} currency={currency} goodsRate={goodsRate} gritDecimals={2} value={input} onChangeText={setInput} maxLength={16} editable={!busy && !readOnly} />
             </> : siblings && <Text>Payments need another kid in your household.</Text>}
           </>}
           {(pending || !!siblings?.length) && <Button mode="contained" loading={busy} disabled={readOnly || busy || !ready || (!pending && (!recipient || !valid))} onPress={() => void send()}>

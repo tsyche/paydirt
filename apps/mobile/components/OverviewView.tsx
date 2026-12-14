@@ -152,7 +152,6 @@ export function OverviewView({
         </Card.Content>
       </Card>
       <Text variant="bodySmall" style={muted}>
-        Dollars use today's rate ({goodsRate > 0 ? `${goodsRate} ${currency} = $1` : "no dollar rate set"}); past periods shift if it changes.
         Potential is a ceiling: limits are advisory, one-offs are not counted, per-kid figures assume that kid wins every race (the total counts a race chore once). Screen minutes use {sRate} {currency}/min.
       </Text>
     </View>

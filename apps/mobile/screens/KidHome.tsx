@@ -1,3 +1,4 @@
+import { CurrencyAmountInput } from "../components/CurrencyAmountInput";
 import { KidScreenHeader } from "../components/KidScreenHeader";
 import { useKidPreview } from "../lib/kidPreview";
 import { roundGrit } from "@paydirt/shared";
@@ -376,7 +377,7 @@ export function KidHome({
             <StreakHistory child={user.id} days={streak} />
             {!calm && <BadgeShelf childId={user.id} badges={badges} streakDays={streak} kudos={kudos} currency={currencyName} />}
             <KudosHistory awards={kudos} currencyName={currencyName} />
-            <GritTransfers user={me} available={kidBankSummary(me.balance, [], bankRequests).available} currency={currencyName} onSent={reload} />
+            <GritTransfers user={me} goodsRate={goodsRate} available={kidBankSummary(me.balance, [], bankRequests).available} currency={currencyName} onSent={reload} />
             <MyBank expiringGrit={expiringGrit} earnedTime={<EarnedTimeBank childId={user.id} kidControl />} balance={me.balance} currency={currencyName} goodsRate={goodsRate} screenRate={screenRate(household)} assignments={assignments} goals={goals} requests={bankRequests} grants={bankGrants} />
 
         {swapsIn.length > 0 && (
@@ -679,6 +680,7 @@ export function KidHome({
       />
 
       <ProposeDialog
+        goodsRate={goodsRate}
         currencyName={currencyName}
         visible={proposeOpen}
         onClose={() => setProposeOpen(false)}
@@ -877,7 +879,7 @@ function SpendDialog({
   const [mode, setMode] = useState<"screen" | "other">("screen");
   const [amount, setAmount] = useState("10");
   const [description, setDescription] = useState("");
-  const dollars = goodsRate > 0 && Number(amount) > 0 ? (Number(amount) / goodsRate).toFixed(2) : null;
+  const grit = Number(amount.replace(",", "."));
 
   return (
     <Portal>
@@ -921,20 +923,11 @@ function SpendDialog({
                 onChangeText={setDescription}
                 style={styles.dialogInput}
               />
-              <TextInput
-                label={currencyName}
-                value={amount}
-                onChangeText={setAmount}
-                keyboardType="number-pad"
-              />
-              {Number(amount) > balance ? (
+              <CurrencyAmountInput label={currencyName} currency={currencyName} goodsRate={goodsRate}
+                value={amount} onChangeText={setAmount} />
+              {grit > balance ? (
                 <Text variant="bodySmall" style={styles.conversion}>
                   You only have {roundGrit(balance)} {currencyName}.
-                </Text>
-              ) : null}
-              {dollars ? (
-                <Text variant="bodySmall" style={styles.conversion}>
-                  ≈ ${dollars} in real money
                 </Text>
               ) : null}
             </>
@@ -945,8 +938,8 @@ function SpendDialog({
           {mode === "other" ? (
             <Button
               mode="contained"
-              disabled={!description.trim() || !(Number(amount) > 0) || Number(amount) > balance}
-              onPress={() => onSubmit(Number(amount), description.trim())}
+              disabled={!description.trim() || !(grit > 0) || grit > balance}
+              onPress={() => onSubmit(grit, description.trim())}
             >
               Send
             </Button>
@@ -968,17 +961,20 @@ function SpendDialog({
 
 function ProposeDialog({
   currencyName,
+  goodsRate,
   visible,
   onClose,
   onSubmit,
 }: {
   currencyName: string;
+  goodsRate: number;
   visible: boolean;
   onClose: () => void;
   onSubmit: (name: string, reward: number) => void;
 }) {
   const [name, setName] = useState("");
   const [reward, setReward] = useState("10");
+  const grit = Number(reward.replace(",", "."));
 
   return (
     <Portal>
@@ -991,19 +987,15 @@ function ProposeDialog({
             onChangeText={setName}
             style={styles.dialogInput}
           />
-          <TextInput
-            label={`Asking ${currencyName}`}
-            value={reward}
-            onChangeText={setReward}
-            keyboardType="number-pad"
-          />
+          <CurrencyAmountInput label={`Asking ${currencyName}`} currency={currencyName} goodsRate={goodsRate}
+            value={reward} onChangeText={setReward} />
         </Dialog.Content>
         <Dialog.Actions>
           <Button onPress={onClose}>Cancel</Button>
           <Button
             mode="contained"
-            disabled={!name.trim() || !(Number(reward) > 0)}
-            onPress={() => onSubmit(name.trim(), Number(reward))}
+            disabled={!name.trim() || !Number.isFinite(grit) || grit <= 0}
+            onPress={() => onSubmit(name.trim(), grit)}
           >
             Send
           </Button>

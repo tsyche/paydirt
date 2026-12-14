@@ -1,3 +1,4 @@
+import { CurrencyAmountInput } from "./CurrencyAmountInput";
 import { ExpiryPreview } from "./ExpiryPreview";
 import { DeliverySchedule } from "./DeliverySchedule";
 import { useState, type ReactNode } from "react";
@@ -12,7 +13,7 @@ import {
   } from "react-native-paper";
 import { TextInput } from "./TextInput";
 import { sortSchedule, type Household } from "@paydirt/shared";
-import { CURRENCY_PRESETS, DEFAULT_CURRENCY_NAME, currencyDisplayName, screenRate, errorMessage, featureTip, kudosDefaultBucks } from "@paydirt/shared";
+import { CURRENCY_PRESETS, DEFAULT_CURRENCY_NAME, currencyDisplayName, screenRate, errorMessage, featureTip, kudosDefaultBucks, timeBankCapMinutes } from "@paydirt/shared";
 import { client } from "../lib/client";
 
 function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {
@@ -73,6 +74,7 @@ export function HouseholdSettings({
     grant_weekend_window: household.grant_weekend_window ?? "",
     grant_timezone: household.grant_timezone || "America/Los_Angeles",
     grant_expiry_days: String(household.grant_expiry_days ?? 0),
+    time_bank_cap_minutes: String(timeBankCapMinutes(household.time_bank_cap_minutes)),
     expiry_days: String(household.expiry_days ?? 0),
     goods_rate: String(household.goods_rate ?? 0),
     screen_rate: String(screenRate(household)),
@@ -94,10 +96,19 @@ export function HouseholdSettings({
 
   const num = (v: string) => (Number(v) >= 0 ? Number(v) : 0);
 
+  const moneyFields = [form.bank_threshold, form.kudos_default_bucks, form.screen_rate, form.allowance_amount,
+    form.streak_bonus_3, form.streak_bonus_7, form.streak_bonus_14, form.streak_bonus_30];
+  const goodsRate = household.goods_rate ?? 0;
   const expiryDays = num(form.expiry_days);
   const needsPreview = expiryDays > 0 && expiryDays !== (household.expiry_days ?? 0);
 
   async function save() {
+    if (moneyFields.some((value) => !Number.isFinite(Number(value)) || Number(value) < 0)) {
+      setError("Check the reward amounts before saving.");
+      return;
+    }
+    const bankLimit = Number(form.time_bank_cap_minutes);
+    if (!Number.isSafeInteger(bankLimit) || bankLimit < 15) { setError("Enter a whole number of at least 15 minutes for the time bank limit."); return; }
     if (needsPreview && previewedDays !== expiryDays) { setError("Wait for the expiry preview before saving."); return; }
     setBusy(true);
     setError("");
@@ -113,6 +124,7 @@ export function HouseholdSettings({
         }),
         grant_timezone: form.grant_timezone.trim(),
         grant_expiry_days: num(form.grant_expiry_days),
+        time_bank_cap_minutes: bankLimit,
         expiry_days: num(form.expiry_days),
         goods_rate: num(form.goods_rate),
         screen_rate: num(form.screen_rate),
@@ -178,23 +190,16 @@ export function HouseholdSettings({
             </SettingsGroup>
             <SettingsGroup title="Screen-time delivery">
             <TextInput style={{ marginBottom: 12 }} label="Queued grant expires after days (0 = never)" keyboardType="number-pad" value={form.grant_expiry_days} onChangeText={(v) => setForm((current) => ({ ...current, grant_expiry_days: v }))} />
+            <TextInput style={{ marginBottom: 12 }} label="Time bank limit per kid (minutes)" keyboardType="number-pad" value={form.time_bank_cap_minutes} onChangeText={(v) => setForm((current) => ({ ...current, time_bank_cap_minutes: v }))} />
             <DeliverySchedule value={form} onChange={(schedule) => setForm((old) => ({ ...old, ...schedule }))} />
             </SettingsGroup>
             <SettingsGroup title="Rewards and conversion">
             <SettingLabel label="Bank threshold (0 = off)" tip="bank_threshold" />
-            <TextInput
-              keyboardType="numeric"
-              value={form.bank_threshold}
-              onChangeText={(v) => setForm((current) => ({ ...current, bank_threshold: v }))}
-              style={{ marginBottom: 8 }}
-            />
+            <CurrencyAmountInput label="Bank threshold (0 = off)" currency={cur} goodsRate={goodsRate}
+              value={form.bank_threshold} onChangeText={(v) => setForm((current) => ({ ...current, bank_threshold: v }))} />
             <SettingLabel label="Kudos default amount" tip="kudos_default_bucks" />
-            <TextInput
-              keyboardType="numeric"
-              value={form.kudos_default_bucks}
-              onChangeText={(v) => setForm((current) => ({ ...current, kudos_default_bucks: v }))}
-              style={{ marginBottom: 8 }}
-            />
+            <CurrencyAmountInput label="Kudos default amount" currency={cur} goodsRate={goodsRate}
+              value={form.kudos_default_bucks} onChangeText={(v) => setForm((current) => ({ ...current, kudos_default_bucks: v }))} />
             <SettingLabel label="Rewards expire after days (0 = off)" tip="expiry_days" />
             <TextInput
               label="Rewards expire after days (0 = off)"
@@ -212,12 +217,8 @@ export function HouseholdSettings({
               style={{ marginBottom: 8 }}
             />
             <SettingLabel label={`${cur} per screen-time minute`} tip="screen_rate" />
-            <TextInput
-              keyboardType="numeric"
-              value={form.screen_rate}
-              onChangeText={(v) => setForm((current) => ({ ...current, screen_rate: v }))}
-              style={{ marginBottom: 8 }}
-            />
+            <CurrencyAmountInput label="Screen-time price per minute" currency={cur} goodsRate={goodsRate}
+              value={form.screen_rate} onChangeText={(v) => setForm((current) => ({ ...current, screen_rate: v }))} />
             </SettingsGroup>
             <SettingsGroup title="Notifications">
             <SettingLabel label="Nudge after hours unapproved (0 = off)" tip="nudge_hours" />
@@ -266,12 +267,8 @@ export function HouseholdSettings({
             </SettingsGroup>
             <SettingsGroup title="Allowance">
             <SettingLabel label="Allowance amount (0 = off)" tip="allowance_amount" />
-            <TextInput
-              keyboardType="numeric"
-              value={form.allowance_amount}
-              onChangeText={(v) => setForm((current) => ({ ...current, allowance_amount: v }))}
-              style={{ marginBottom: 8 }}
-            />
+            <CurrencyAmountInput label="Allowance amount (0 = off)" currency={cur} goodsRate={goodsRate}
+              value={form.allowance_amount} onChangeText={(v) => setForm((current) => ({ ...current, allowance_amount: v }))} />
             <SettingLabel label="Allowance cadence" tip="allowance_cadence" />
             <TextInput
               value={form.allowance_cadence}
@@ -281,33 +278,17 @@ export function HouseholdSettings({
             </SettingsGroup>
             <SettingsGroup title="Streak bonuses">
             <SettingLabel label="3-day bonus" tip="streak_bonus_3" />
-            <TextInput
-              keyboardType="numeric"
-              value={form.streak_bonus_3}
-              onChangeText={(v) => setForm((current) => ({ ...current, streak_bonus_3: v }))}
-              style={{ marginBottom: 4 }}
-            />
+            <CurrencyAmountInput label="3-day bonus" currency={cur} goodsRate={goodsRate}
+              value={form.streak_bonus_3} onChangeText={(v) => setForm((current) => ({ ...current, streak_bonus_3: v }))} />
             <SettingLabel label="7-day bonus" tip="streak_bonus_7" />
-            <TextInput
-              keyboardType="numeric"
-              value={form.streak_bonus_7}
-              onChangeText={(v) => setForm((current) => ({ ...current, streak_bonus_7: v }))}
-              style={{ marginBottom: 4 }}
-            />
+            <CurrencyAmountInput label="7-day bonus" currency={cur} goodsRate={goodsRate}
+              value={form.streak_bonus_7} onChangeText={(v) => setForm((current) => ({ ...current, streak_bonus_7: v }))} />
             <SettingLabel label="14-day bonus" tip="streak_bonus_14" />
-            <TextInput
-              keyboardType="numeric"
-              value={form.streak_bonus_14}
-              onChangeText={(v) => setForm((current) => ({ ...current, streak_bonus_14: v }))}
-              style={{ marginBottom: 4 }}
-            />
+            <CurrencyAmountInput label="14-day bonus" currency={cur} goodsRate={goodsRate}
+              value={form.streak_bonus_14} onChangeText={(v) => setForm((current) => ({ ...current, streak_bonus_14: v }))} />
             <SettingLabel label="30-day bonus" tip="streak_bonus_30" />
-            <TextInput
-              keyboardType="numeric"
-              value={form.streak_bonus_30}
-              onChangeText={(v) => setForm((current) => ({ ...current, streak_bonus_30: v }))}
-              style={{ marginBottom: 8 }}
-            />
+            <CurrencyAmountInput label="30-day bonus" currency={cur} goodsRate={goodsRate}
+              value={form.streak_bonus_30} onChangeText={(v) => setForm((current) => ({ ...current, streak_bonus_30: v }))} />
             </SettingsGroup>
             {error ? <Text style={{ color: "red", marginBottom: 8 }}>{error}</Text> : null}
           </ScrollView>

@@ -139,7 +139,8 @@ describe("Native parent controls (isolated PocketBase)", () => {
   }
   const button = (view: ReactTestRenderer, label: string) => view.root.findAllByType("button").find((node) => node.props.children === label)!;
 
-  it("preserves the deadline time when editing a chore on mobile", async () => {
+  it("preserves the deadline when editing a chore reward in dollars on mobile", async () => {
+    const household = await parent.getHousehold(parent.currentUser!.household);
     const due = "2027-03-18T23:45:00.000Z";
     const chore = await parent.createChore({ household: parent.currentUser!.household, name: "Native deadline parity", active: true, reward: 5, type: "oneoff", due_at: due });
     let view!: ReactTestRenderer;
@@ -148,9 +149,14 @@ describe("Native parent controls (isolated PocketBase)", () => {
       await act(async () => view.root.findByType("nav").props.onTabPress({ route: { key: "chores" } }));
       await settle(view, chore.name);
       await act(async () => view.root.findAllByType("button").find((n) => n.props.accessibilityLabel === `Edit ${chore.name}`)!.props.onPress());
+      await act(async () => button(view, "Use dollars ($)").props.onPress());
+      const amount = view.root.findAllByType("input").find((node) => node.props.label === "Reward (Grit) in dollars ($)")!;
+      await act(async () => amount.props.onChangeText("1.25"));
       await act(async () => button(view, "Save").props.onPress());
       await settle(view, "Chore updated");
-      expect(new Date((await parent.pb.collection("chores").getOne(chore.id)).due_at).toISOString()).toBe(due);
+      const updated = await parent.pb.collection("chores").getOne(chore.id);
+      expect(new Date(updated.due_at).toISOString()).toBe(due);
+      expect(updated.reward).toBeCloseTo(1.25 * household.goods_rate!, 8);
     } finally { await act(async () => view.unmount()); await parent.pb.collection("chores").delete(chore.id); }
   });
 
@@ -234,6 +240,32 @@ describe("Native parent controls (isolated PocketBase)", () => {
     }
   });
 
+  it("gives a dollar Kudos using the kid's override and preserves the converted Grit", async () => {
+    const household = await parent.getHousehold(parent.currentUser!.household);
+    const recipient = (await parent.listChildren(household.id)).find((child) => child.id !== target)!;
+    const previous = await parent.pb.collection("users").getOne<import("@paydirt/shared").User>(recipient.id);
+    await parent.pb.collection("users").update(recipient.id, { goods_rate: 44 });
+    const before = await parent.getBalance(recipient.id);
+    let view!: ReactTestRenderer;
+    await act(async () => { view = create(createElement(KidDetail, { kidId: recipient.id, household, onClose() {} })); });
+    try {
+      await settle(view, previous.display_name);
+      await act(async () => view.root.findAllByType("button").find((node) => node.props.accessibilityLabel === "Kudos")!.props.onPress());
+      await act(async () => button(view, "Use dollars ($)").props.onPress());
+      const input = () => view.root.findAllByType("input").find((node) => node.props.label?.endsWith("in dollars ($)"))!;
+      await act(async () => input().props.onChangeText("1.255"));
+      expect(button(view, "Give").props.disabled).toBe(true);
+      await act(async () => input().props.onChangeText("1.26"));
+      expect(text(view)).toContain("55.44 Grit");
+      await act(async () => button(view, "Give").props.onPress());
+      await settle(view, "Kudos sent");
+      expect(await parent.getBalance(recipient.id)).toBeCloseTo(before + 55.44, 8);
+    } finally {
+      await act(async () => view.unmount());
+      await parent.pb.collection("users").update(recipient.id, { goods_rate: previous.goods_rate });
+    }
+  });
+
   it("shows the native expiry preview before allowing an expiry change", async () => {
     const household = await parent.getHousehold(parent.currentUser!.household);
     let view!: ReactTestRenderer;
@@ -245,6 +277,24 @@ describe("Native parent controls (isolated PocketBase)", () => {
       expect(button(view, "Save").props.disabled).toBe(false);
       expect((await parent.getHousehold(household.id)).expiry_days).toBe(household.expiry_days);
     } finally { await act(async () => view.unmount()); }
+  });
+
+  it("lets a parent change the household time bank limit in minutes", async () => {
+    const household = await parent.getHousehold(parent.currentUser!.household);
+    const saved = vi.fn();
+    let view!: ReactTestRenderer;
+    await act(async () => { view = create(createElement(HouseholdSettings, { household, visible: true, onDismiss() {}, onSaved: saved })); });
+    try {
+      const limit = () => view.root.findAllByType("input").find((node) => node.props.label === "Time bank limit per kid (minutes)")!;
+      expect(limit().props.value).toBe("1440");
+      await act(async () => limit().props.onChangeText("1200"));
+      await act(async () => button(view, "Save").props.onPress());
+      expect(saved).toHaveBeenCalledOnce();
+      expect((await parent.getHousehold(household.id)).time_bank_cap_minutes).toBe(1200);
+    } finally {
+      await act(async () => view.unmount());
+      await parent.updateHousehold(household.id, { time_bank_cap_minutes: household.time_bank_cap_minutes });
+    }
   });
 
   it("updates the native pending-grant UI from a receipt without waiting for cron", async () => {
@@ -294,15 +344,20 @@ describe("Native parent controls (isolated PocketBase)", () => {
 
   it("saves dollar bonuses and deductions through the actual dialog and refreshes the kid's balance", async () => {
     const household = await parent.getHousehold(parent.currentUser!.household);
+    const kidName = (await parent.pb.collection("users").getOne(target)).display_name;
     const before = await parent.getBalance(target);
     let view!: ReactTestRenderer;
     await act(async () => { view = create(createElement(KidDetail, { kidId: target, household, onClose() {} })); });
     try {
-      await settle(view, "Bonus");
+      await settle(view, kidName);
       for (const [action, amount, delta] of [["Bonus", "2.50", 110], ["Deduct", "2.49", -109.56]] as const) {
         const matching = view.root.findAllByType("button").find((node) => node.props.accessibilityLabel === action);
         expect(matching).toBeDefined();
         await act(async () => { matching!.props.onPress(); });
+        await act(async () => {
+          view.root.findAllByType("input").find((node) => node.props.label === `Amount (${currencyDisplayName(household)})`)!.props.onChangeText("88");
+        });
+        expect(text(view)).toContain("about $2.00");
         await act(async () => { button(view, "Use dollars ($)").props.onPress(); });
         await act(async () => {
           view.root.findAllByType("input").find((node) => node.props.label === "Dollar amount ($)")!.props.onChangeText(amount);

@@ -64,7 +64,8 @@ describe("My Bank reward information", () => {
     }));
     expect(markup).toMatch(/<div style="[^"]*border-width:1px[^"]*border-radius:16px[^"]*"><div style="[^"]*"><span style="[^"]*flex:1;min-width:0[^"]*">A long savings goal name/);
     expect(markup).toContain("Goal reached");
-    expect(markup).toContain("150 Grit · about $15.00 at the current rate");
+    expect(markup).toContain("150 Grit · about $15.00");
+    expect(markup).not.toContain("current rate");
   });
   it("does not invent a money conversion when the household has no money rate", () => {
     const text = render({ goodsRate: 0, goals: [] });

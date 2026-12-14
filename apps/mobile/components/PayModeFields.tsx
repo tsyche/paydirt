@@ -1,3 +1,4 @@
+import { CurrencyAmountInput } from "./CurrencyAmountInput";
 import { View, StyleSheet } from "react-native";
 import { HelperText, SegmentedButtons, Text, useTheme } from "react-native-paper";
 import { TextInput } from "./TextInput";
@@ -6,7 +7,7 @@ import { MINUTES_STEP, MAX_REWARD_MINUTES, validatePay } from "@paydirt/shared";
 
 // Pay mode + amounts for a chore form: bucks, screen minutes, or both.
 export function PayModeFields({
-  mode, reward, minutes, onMode, onReward, onMinutes, currencyName,
+  mode, reward, minutes, onMode, onReward, onMinutes, currencyName, goodsRate,
 }: {
   mode: PayMode;
   reward: string;
@@ -15,6 +16,7 @@ export function PayModeFields({
   onReward: (v: string) => void;
   onMinutes: (v: string) => void;
   currencyName: string;
+  goodsRate: number;
 }) {
   const theme = useTheme();
   const minuteError = mode !== "bucks" && minutes.trim()
@@ -34,8 +36,8 @@ export function PayModeFields({
         ]}
       />
       {mode !== "time" && (
-        <TextInput mode="outlined" label={`Reward (${currencyName})`} value={reward} onChangeText={onReward}
-          keyboardType="numeric" dense style={styles.input} />
+        <CurrencyAmountInput mode="outlined" label={`Reward (${currencyName})`} value={reward} onChangeText={onReward}
+          currency={currencyName} goodsRate={goodsRate} dense style={styles.input} />
       )}
       {mode !== "bucks" && (
         <View>

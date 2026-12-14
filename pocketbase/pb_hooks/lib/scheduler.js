@@ -689,7 +689,7 @@ function runKidWeeklyRecap(app) {
       // Mirrors effectiveGoodsRate/toDollars in packages/shared/src/overview.ts.
       const rate = kid.getFloat("goods_rate") > 0 ? kid.getFloat("goods_rate") : hh.getFloat("goods_rate");
       const dollarValue = rate > 0
-        ? " (about $" + (earned / rate).toFixed(2) + " at your current rate)"
+        ? " (about $" + (earned / rate).toFixed(2) + ")"
         : " (dollar value unavailable)";
       // Nearest unachieved goal at the current rate.
       const { goalProgressTarget, goalTargetLabel } = require(`${__hooks}/lib/goalTargets.js`);
