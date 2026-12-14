@@ -5,7 +5,7 @@ vi.mock("react-native", () => ({ NativeModules }));
 vi.mock("expo-file-system", () => ({ File: class {}, Paths: { document: "/mock" } }));
 vi.mock("expo-application", () => ({ nativeBuildVersion: "1" }));
 
-import { describeDownloadFailure, justUpdated, parseVersionCode, shouldUpdate } from "./appUpdate";
+import { describeDownloadFailure, formatApkVersion, justUpdated, parseVersionCode, shouldUpdate } from "./appUpdate";
 
 describe("parseVersionCode", () => {
   it("coerces numbers and strings", () => {
@@ -14,6 +14,13 @@ describe("parseVersionCode", () => {
     expect(parseVersionCode("abc")).toBe(0);
     expect(parseVersionCode(null)).toBe(0);
     expect(parseVersionCode(2.9)).toBe(2);
+  });
+});
+
+describe("formatApkVersion", () => {
+  it("shows both the release and build when the server supplies them", () => {
+    expect(formatApkVersion({ versionName: "1.0.2", versionCode: 241 })).toBe("1.0.2 (build 241)");
+    expect(formatApkVersion({ versionName: "", versionCode: 241 })).toBe("build 241");
   });
 });
 

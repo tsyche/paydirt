@@ -1036,7 +1036,7 @@ function GoalList({
               {g.name}
             </button>
             <span className="goal-progress muted">
-              {g.achieved ? "Done · " : `${roundGrit(kid.balance)} / `}{goalTargetLabel(target, g.target_dollars, currencyName)}
+              {g.achieved ? "Done · " : `${roundGrit(kid.balance)} / `}{goalTargetLabel(target, g.target_dollars, currencyName, goodsRate)}
             </span>
             <button
               className="sm"
@@ -1142,9 +1142,9 @@ function GoalControl({ kid, goodsRate, currencyName, onChanged, goal, onCancel }
       </div>
       {goal && <label>
         <input type="checkbox" checked={changeTarget} onChange={(e) => setChangeTarget(e.target.checked)} /> Change target
-        {" · "}{goalTargetLabel(goalProgressTarget(goal, goodsRate), goal.target_dollars, currencyName)}
+        {" · "}{goalTargetLabel(goalProgressTarget(goal, goodsRate), goal.target_dollars, currencyName, goodsRate)}
       </label>}
-      {changeTarget && preview && <p role="status">{goalTargetLabel(preview.target, preview.target_dollars, currencyName)}</p>}
+      {changeTarget && preview && <p role="status">{goalTargetLabel(preview.target, preview.target_dollars, currencyName, goodsRate)}</p>}
       <textarea
         placeholder="Details (optional)"
         maxLength={GOAL_DETAILS_MAX}

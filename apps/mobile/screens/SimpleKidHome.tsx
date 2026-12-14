@@ -279,7 +279,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
           streakDays: me.streak_count ?? 0,
           goalsAchieved: bankGoals.filter((goal) => goal.achieved).length,
           balance,
-        }, earnedBadges)} kudos={kudos} currency={currencyName} />}
+        }, earnedBadges)} streakDays={me.streak_count ?? 0} kudos={kudos} currency={currencyName} />}
         <MyBank expiringGrit={expiringGrit} earnedTime={<EarnedTimeBank childId={user.id} kidControl />} balance={balance} currency={currencyName} goodsRate={goodsRate} screenRate={rate} assignments={assignments} goals={bankGoals} requests={bankRequests} grants={bankGrants} simple />
 
         <Surface style={styles.choreCard} elevation={2}>

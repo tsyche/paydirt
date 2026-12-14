@@ -51,7 +51,7 @@ export function GoalEditor({ goal, title, currencyName, goodsRate, onSave, onClo
           {error ? <Text style={{ color: colors.error }} accessibilityLiveRegion="polite">{error}</Text> : null}
           <TextInput mode="outlined" label={goal ? "Goal name" : "What are they saving for?"} value={name} onChangeText={setName} maxLength={GOAL_NAME_MAX} autoFocus />
           {goal && <>
-            <Text>{goalTargetLabel(goalProgressTarget(goal, goodsRate), goal.target_dollars, currencyName)}</Text>
+            <Text>{goalTargetLabel(goalProgressTarget(goal, goodsRate), goal.target_dollars, currencyName, goodsRate)}</Text>
             <Button onPress={() => setChangeTarget((value) => !value)}>{changeTarget ? "Keep current target" : "Change target"}</Button>
           </>}
           {changeTarget && <GoalTargetInput mode="outlined" currencyName={currencyName} goodsRate={goodsRate} value={draft} onChange={setDraft} style={{ flex: 1 }} />}

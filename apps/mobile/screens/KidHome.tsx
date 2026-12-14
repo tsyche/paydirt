@@ -374,7 +374,7 @@ export function KidHome({
               animated={!calm}
             />
             <StreakHistory child={user.id} days={streak} />
-            {!calm && <BadgeShelf childId={user.id} badges={badges} kudos={kudos} currency={currencyName} />}
+            {!calm && <BadgeShelf childId={user.id} badges={badges} streakDays={streak} kudos={kudos} currency={currencyName} />}
             <KudosHistory awards={kudos} currencyName={currencyName} />
             <GritTransfers user={me} available={kidBankSummary(me.balance, [], bankRequests).available} currency={currencyName} onSent={reload} />
             <MyBank expiringGrit={expiringGrit} earnedTime={<EarnedTimeBank childId={user.id} kidControl />} balance={me.balance} currency={currencyName} goodsRate={goodsRate} screenRate={screenRate(household)} assignments={assignments} goals={goals} requests={bankRequests} grants={bankGrants} />
@@ -816,7 +816,7 @@ function GoalList({
                 </View>
               </View>
               <Text variant="bodySmall">
-                {g.achieved ? "Done · " : `${roundGrit(balance)} / `}{goalTargetLabel(target, g.target_dollars, currencyName)}
+                {g.achieved ? "Done · " : `${roundGrit(balance)} / `}{goalTargetLabel(target, g.target_dollars, currencyName, goodsRate)}
               </Text>
               <ProgressBar progress={progress} style={styles.goalBar} />
               {open === g.id && g.details ? (

@@ -15,7 +15,7 @@ import {
 import { errorMessage, type User } from "@paydirt/shared";
 import { recoverPendingPhoto } from "./lib/completeWithPhoto";
 import { client, pbUrl } from "./lib/client";
-import { describeDownloadFailure, takeUpdateFailure, fetchLatestVersion, getInstalledVersionCode, hasReadyUpdate, installDownloadedUpdate, justUpdated, shouldUpdate, startUpdateDownload, takeInstallPending } from "./lib/appUpdate";
+import { describeDownloadFailure, takeUpdateFailure, fetchLatestVersion, formatApkVersion, getInstalledVersionCode, hasReadyUpdate, installDownloadedUpdate, justUpdated, shouldUpdate, startUpdateDownload, takeInstallPending } from "./lib/appUpdate";
 import { IDLE, dialogVisible, updateReducer } from "./lib/updateFlow";
 import { Login } from "./screens/Login";
 import { KidHome } from "./screens/KidHome";
@@ -233,7 +233,7 @@ function AppContent() {
       prompting = true;
       Alert.alert(
         "Update available",
-        `PayDirt ${latest.versionName} is available. Download and install now?`,
+        `PayDirt ${formatApkVersion(latest)} is available. Download and install now?`,
         [
           { text: "Later", style: "cancel", onPress: () => { prompting = false; } },
           {

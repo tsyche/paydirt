@@ -755,6 +755,12 @@ publish-apk versionCode versionName apk:
     node -e "const fs=require('fs');fs.writeFileSync('pocketbase/pb_data/updates/version.json',JSON.stringify({versionCode:{{versionCode}},versionName:'{{versionName}}',downloadUrl:'/api/updates/apk',publishedAt:new Date().toISOString()},null,2));"
     printf '\033[0;32mPublished APK v{{versionName}} (code {{versionCode}}) → pocketbase/pb_data/updates/\033[0m\n'
 
+# Prepare the next APK version (defaults to patch; use minor or major when appropriate)
+[group('android')]
+[positional-arguments]
+bump-apk-version bump="patch":
+    @node --experimental-strip-types apps/mobile/scripts/bump-apk-version.mts "$1"
+
 # Build the release APK, publish it for in-app update (versionCode = git commit count), mirror to the host. Tablets then prompt themselves.
 [group('android')]
 release-apk:

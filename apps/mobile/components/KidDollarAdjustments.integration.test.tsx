@@ -325,10 +325,16 @@ describe("Native parent controls (isolated PocketBase)", () => {
     await admin.pb.collection("_superusers").authWithPassword("admin@paydirt.local", "password123");
     const child = await parent.pb.collection("users").getOne(target);
     await admin.pb.collection("earned_badges").create({ child: target, badge: "streak_30", earned_at: "2026-04-30 12:00:00Z" });
+    await admin.pb.collection("earned_badges").create({ child: target, badge: "streak_3", earned_at: "2026-04-03 12:00:00Z" });
     for (const month of ["04", "06"]) {
       await admin.pb.collection("streak_history").create({
         child: target, first_day: `2026-${month}-01`, last_day: `2026-${month}-30`, days: 30,
         milestones: { 30: { amount: 30, currency: "Grit" } },
+      });
+    }
+    for (const month of ["07", "08"]) {
+      await admin.pb.collection("streak_history").create({
+        child: target, first_day: `2026-${month}-01`, last_day: `2026-${month}-03`, days: 3,
       });
     }
     const first = await parent.giveKudos(target, 5, "Helped a sibling");
@@ -344,7 +350,22 @@ describe("Native parent controls (isolated PocketBase)", () => {
         await act(async () => item!.props.onPress());
       };
       await press(`View as ${child.display_name}`);
-      await settle(view, "30-day streak");
+      await settle(view, "3-day streak ×4");
+      await settle(view, "30-day streak ×2");
+      expect(text(view)).not.toContain("Earned 2 times");
+      await settle(view, "Great work ×2");
+      const badgeDimensions = ["3-day streak", "30-day streak", "First chore", "Great work ×2"].map((label) => {
+        const tile = view.root.findAllByType("button").find((node) =>
+          node.props.accessibilityLabel === label && node.props.accessibilityState?.expanded === undefined,
+        );
+        expect(tile).toBeDefined();
+        const { width, height, borderRadius } = Object.assign({}, ...(tile!.props.style ?? []));
+        expect(width).toBeGreaterThan(0);
+        expect(height).toBe(width);
+        expect(borderRadius).toBeGreaterThan(0);
+        return { width, height, borderRadius };
+      });
+      expect(badgeDimensions).toEqual(Array(4).fill(badgeDimensions[0]));
       await press("30-day streak");
       await settle(view, "Earned 2 times");
       await act(async () => button(view, "Close").props.onPress());

@@ -57,9 +57,15 @@ function goalProgressTarget(goal, rate) {
   return Number.isSafeInteger(target) ? target : saved;
 }
 
-function goalTargetLabel(goal, target, currency) {
+// Mirrors goalTargetLabel in packages/shared/src/goalTarget.ts.
+function goalTargetLabel(goal, target, currency, rate) {
+  const grit = target + " " + currency;
   const dollars = goal.getString("target_dollars");
-  return target + " " + currency + " · " + (dollars ? "$" + dollars : "Dollar target unavailable");
+  if (dollars) return grit + " · $" + dollars;
+  const estimate = rate > 0 ? target / rate : null;
+  return estimate !== null && Number.isFinite(estimate)
+    ? grit + " · about $" + estimate.toFixed(2) + " at the current rate"
+    : grit + " · Dollar target unavailable";
 }
 
 module.exports = { saveGoalTarget, goalProgressTarget, goalTargetLabel };

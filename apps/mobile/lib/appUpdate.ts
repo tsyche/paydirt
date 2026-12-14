@@ -6,6 +6,10 @@ export interface LatestVersion {
   downloadUrl: string;
 }
 
+export function formatApkVersion({ versionCode, versionName }: Pick<LatestVersion, "versionCode" | "versionName">): string {
+  return versionName ? `${versionName} (build ${versionCode})` : `build ${versionCode}`;
+}
+
 export function parseVersionCode(v: unknown): number {
   const n = typeof v === "number" ? v : Number(v);
   return Number.isFinite(n) ? Math.trunc(n) : 0;

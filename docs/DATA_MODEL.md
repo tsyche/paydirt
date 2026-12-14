@@ -297,7 +297,8 @@ The server rejects client-written delivery outcomes as before.
 
 ### `savings_goals`
 Kid-owned targets; a hook marks them achieved + notifies when the balance
-crosses the target.
+crosses the target. Goals without a locked dollar amount keep their stored Grit
+target and show a dollar estimate when a current rate is available.
 
 | Field | Type | Notes |
 |-------|------|-------|

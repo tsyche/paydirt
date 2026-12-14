@@ -27,7 +27,7 @@ function runBalanceReactions(app, record) {
       g.set("achieved", true);
       g.set("achieved_at", new Date().toISOString());
       app.save(g);
-      const goalName = g.getString("name") + " (" + goalTargetLabel(g, goalProgressTarget(g, rate), currency) + ")";
+      const goalName = g.getString("name") + " (" + goalTargetLabel(g, goalProgressTarget(g, rate), currency, rate) + ")";
       notifyUser(app, child.id, "Goal reached! 🎯", goalName);
       notifyParents(
         app,
@@ -55,7 +55,7 @@ function runBalanceReactions(app, record) {
           child.id,
           "Auto-saved to " + g.getString("name") + " 🐷",
           slice + " " + currency + " (" + pct + "%) set aside this earn. Goal: " +
-            goalTargetLabel(g, goalProgressTarget(g, rate), currency),
+            goalTargetLabel(g, goalProgressTarget(g, rate), currency, rate),
         );
       }
     }

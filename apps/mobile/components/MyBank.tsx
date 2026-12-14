@@ -107,15 +107,19 @@ export function MyBank({ earnedTime, expiringGrit = 0, balance, currency, goodsR
             const progress = Math.min(1, Math.max(0, balance / target));
             return <View key={goal.id} style={[styles.goal, { borderColor: colors.outlineVariant }]}>
               <Text variant="titleSmall">{goal.name}</Text>
-              <Text variant={body}>{roundGrit(Math.min(balance, target))} / {goalTargetLabel(target, goal.target_dollars, currency)}</Text>
+              <Text variant={body}>{roundGrit(Math.min(balance, target))} / {goalTargetLabel(target, goal.target_dollars, currency, goodsRate)}</Text>
               <ProgressBar progress={progress} style={styles.progress} accessibilityLabel={`${goal.name} progress`} />
               <Text variant="bodySmall" style={{ color: colors.onSurfaceVariant }}>{roundGrit(Math.max(0, target - balance))} to go</Text>
             </View>;
           })}
           {goals.filter((goal) => goal.achieved).map((goal) => (
-            <View key={goal.id} style={styles.title}>
-              <Icon source="check-circle-outline" size={20} color={colors.primary} />
-              <Text variant={body}>{goal.name} — goal reached! · {goalTargetLabel(goalProgressTarget(goal, goodsRate), goal.target_dollars, currency)}</Text>
+            <View key={goal.id} style={[styles.goal, { borderColor: colors.outlineVariant }]}>
+              <View style={styles.title}>
+                <Icon source="check-circle-outline" size={20} color={colors.primary} />
+                <Text variant="titleSmall" style={styles.goalName}>{goal.name}</Text>
+              </View>
+              <Text variant={body}>{goalTargetLabel(goalProgressTarget(goal, goodsRate), goal.target_dollars, currency, goodsRate)}</Text>
+              <Text variant="labelMedium" style={{ color: colors.primary }}>Goal reached</Text>
             </View>
           ))}
           {goals.length > 0
@@ -143,5 +147,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1, gap: 6 },
   timeRow: { flexDirection: "row", alignItems: "flex-start", gap: 12, borderRadius: 16, padding: 16 },
   goal: { borderWidth: 1, borderRadius: 16, padding: 16, gap: 8 },
+  goalName: { flex: 1, minWidth: 0 },
   progress: { height: 8, borderRadius: 4, marginVertical: 4 },
 });

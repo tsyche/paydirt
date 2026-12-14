@@ -1,17 +1,17 @@
-import { createElement, type ComponentProps, type ReactNode } from "react";
+import { createElement, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("react-native", () => ({
-  View: ({ children, accessibilityLabel }: { children: ReactNode; accessibilityLabel?: string }) =>
-    createElement("div", { "aria-label": accessibilityLabel }, children),
+  View: ({ children, accessibilityLabel, style }: { children: ReactNode; accessibilityLabel?: string; style?: CSSProperties | CSSProperties[] }) =>
+    createElement("div", { "aria-label": accessibilityLabel, style: Array.isArray(style) ? Object.assign({}, ...style) : style }, children),
   StyleSheet: { create: (styles: unknown) => styles },
 }));
 vi.mock("react-native-paper", () => {
   const Container = ({ children }: { children: ReactNode }) => createElement("section", null, children);
   return {
     Card: Object.assign(Container, { Content: Container }),
-    Text: ({ children }: { children: ReactNode }) => createElement("span", null, children),
+    Text: ({ children, style }: { children: ReactNode; style?: CSSProperties }) => createElement("span", { style }, children),
     Icon: () => null,
     ProgressBar: ({ progress }: { progress: number }) => createElement("progress", { value: progress, max: 1 }),
     useTheme: () => ({ colors: {
@@ -56,6 +56,15 @@ describe("My Bank reward information", () => {
     expect(text).toContain("15 min queued");
     expect(text).toContain("New bike");
     expect(text).toContain("150");
+  });
+  it.each([false, true])("puts a reached goal in its own box with room for its full name (simple=%s)", (simple) => {
+    const name = "A long savings goal name that needs room to wrap on a narrow phone";
+    const markup = renderToStaticMarkup(createElement(MyBank, {
+      ...props, simple, goals: [{ ...props.goals[0]!, name, achieved: true }],
+    }));
+    expect(markup).toMatch(/<div style="[^"]*border-width:1px[^"]*border-radius:16px[^"]*"><div style="[^"]*"><span style="[^"]*flex:1;min-width:0[^"]*">A long savings goal name/);
+    expect(markup).toContain("Goal reached");
+    expect(markup).toContain("150 Grit · about $15.00 at the current rate");
   });
   it("does not invent a money conversion when the household has no money rate", () => {
     const text = render({ goodsRate: 0, goals: [] });

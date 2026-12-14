@@ -1,3 +1,4 @@
+import { toDollars } from "./overview";
 import type { SavingsGoal } from "./types";
 import { adjustmentToGrit, type AdjustmentUnit } from "./adjustBonus";
 
@@ -35,6 +36,11 @@ export function goalProgressTarget(goal: SavingsGoal, goodsRate: number): number
   return Number.isSafeInteger(target) ? target : goal.target;
 }
 
-export function goalTargetLabel(target: number, dollars: string | undefined, currency: string): string {
-  return `${target} ${currency} · ${dollars ? `$${dollars}` : "Dollar target unavailable"}`;
+export function goalTargetLabel(target: number, dollars: string | undefined, currency: string, goodsRate: number): string {
+  const grit = `${target} ${currency}`;
+  if (dollars) return `${grit} · $${dollars}`;
+  const estimate = toDollars(target, goodsRate);
+  return estimate !== null && Number.isFinite(estimate)
+    ? `${grit} · about $${estimate.toFixed(2)} at the current rate`
+    : `${grit} · Dollar target unavailable`;
 }

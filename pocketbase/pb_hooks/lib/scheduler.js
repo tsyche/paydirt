@@ -707,7 +707,7 @@ function runKidWeeklyRecap(app) {
         const target = goalProgressTarget(g, rate);
         const bal = kid.getFloat("balance");
         const pct = target > 0 ? Math.min(100, Math.round((bal / target) * 100)) : 0;
-        goalLine = "\nGoal '" + g.getString("name") + "': " + pct + "% (" + Math.round(bal) + "/" + goalTargetLabel(g, target, currency) + ")";
+        goalLine = "\nGoal '" + g.getString("name") + "': " + pct + "% (" + Math.round(bal) + "/" + goalTargetLabel(g, target, currency, rate) + ")";
       }
       const title = "Your week 🌟";
       const msg = "You earned " + Math.round(earned) + " " + currency + dollarValue + ", " + earnedMinutes +

@@ -41,6 +41,4 @@ test("UnifiedPush and Expo select notification artwork rather than the launcher"
   assert.match(receiver, /\.setSmallIcon\(R\.drawable\.notification_icon\)/);
   const plugin = config.plugins.find((entry) => Array.isArray(entry) && entry[0] === "expo-notifications");
   assert.equal(plugin[1].icon, "./assets/notification-icon.png");
-  const gradle = await readFile(file("android/app/build.gradle"), "utf8");
-  assert.equal(gradle.match(/versionName "([^"]+)"/)[1], config.version);
 });

@@ -105,13 +105,16 @@ it("reports earned minutes once and dollar equivalents using the current effecti
   expect(body).toContain("88 Grit (about $2.00 at your current rate)");
   expect(body).toContain("45 screen-time minutes");
   expect(body).toContain("completed 2 chores!");
-  expect(body).toContain("Goal 'Soccer ball': 20% (88/440 Grit · Dollar target unavailable)");
+  expect(body).toContain("Goal 'Soccer ball': 20% (88/440 Grit · about $10.00 at the current rate)");
   expect((await child.getTimeBank(child.currentUser!.id)).ledger).toEqual(snapshot.ledger);
   await parent.pb.collection("users").update(child.currentUser!.id, { goods_rate: 0 });
-  expect(await recap(child)).toContain("88 Grit (about $1.00 at your current rate)");
+  const afterRateChange = await recap(child);
+  expect(afterRateChange).toContain("88 Grit (about $1.00 at your current rate)");
+  expect(afterRateChange).toContain("20% (88/440 Grit · about $5.00 at the current rate)");
   await parent.pb.collection("households").update(parent.currentUser!.household, { goods_rate: 0 });
   const unavailable = await recap(child);
   expect(unavailable).toContain("dollar value unavailable");
+  expect(unavailable).toContain("20% (88/440 Grit · Dollar target unavailable)");
   expect(unavailable).not.toContain("$0.00");
 });
 it("includes zero activity, keeps recaps private and skips vacation mode", async () => {

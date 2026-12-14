@@ -82,6 +82,16 @@ Migrations run automatically on restart. No commit or push is needed to deploy l
 | Deploy backend + publish APK + adb install (warns on uncommitted files) | `just ship` |
 | Ship APK/OTA to the host | `just push-updates` |
 
+### APK versioning
+
+The `/commit-message` skill can suggest and apply a version bump before approval.
+You can also run `just bump-apk-version` directly for a bug-fix release. Pass `minor`
+for a backward-compatible feature release or `major` for a breaking release. Commit the
+version change with the release changes before running `just ship` or
+`just release-apk`. The APK and its update metadata share the version in
+`apps/mobile/app.json`. The commit count supplies the Android build number, so
+rebuilding the same commit keeps both numbers.
+
 ### Nightly ledger check
 
 The PocketBase scheduler checks cached Grit balances against the currency ledger

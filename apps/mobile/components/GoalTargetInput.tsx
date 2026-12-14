@@ -33,7 +33,7 @@ export function GoalTargetInput({ currencyName, goodsRate, value, onChange, mode
       </Button>
     </View>
     {preview && <Text variant="bodySmall" accessibilityLiveRegion="polite">
-      {goalTargetLabel(preview.target, preview.target_dollars, currencyName)}
+      {goalTargetLabel(preview.target, preview.target_dollars, currencyName, goodsRate)}
     </Text>}
   </View>;
 }

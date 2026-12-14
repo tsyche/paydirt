@@ -219,7 +219,10 @@ describe("Native earned-time controls (real PocketBase)", () => {
       await act(async () => view.root.findByType("nav").props.onTabPress({ route: { key: "home" } }));
       expect(text(view).indexOf("Streak history")).toBeLessThan(text(view).indexOf("Badges"));
       const badge = view.root.findAllByType("button").find((item) => item.props.accessibilityLabel === "First chore");
-      expect(badge?.props.style).toContainEqual(expect.objectContaining({ flexDirection: "row" }));
+      const badgeSize = Object.assign({}, ...(badge?.props.style ?? []));
+      expect(badgeSize.width).toBeGreaterThan(0);
+      expect(badgeSize.height).toBe(badgeSize.width);
+      expect(badgeSize.borderRadius).toBeGreaterThan(0);
       const badgeShelf = view.root.findAllByType("div").find((node) => node.props.horizontal && node.findAllByType("button").includes(badge!));
       expect(badgeShelf?.props.contentContainerStyle).toMatchObject({ alignItems: "center" });
       await act(async () => badge!.props.onPress());

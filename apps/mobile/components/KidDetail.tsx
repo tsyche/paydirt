@@ -315,7 +315,7 @@ export function KidDetail({
                     />
                   </View>
                   <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-                    {g.achieved ? "Done · " : `${roundGrit(kid?.balance ?? 0)} / `}{goalTargetLabel(target, g.target_dollars, currencyName)}
+                    {g.achieved ? "Done · " : `${roundGrit(kid?.balance ?? 0)} / `}{goalTargetLabel(target, g.target_dollars, currencyName, goodsRate)}
                   </Text>
                   <ProgressBar progress={progress} style={styles.bar} color={accent} />
                   {openGoal === g.id && (
