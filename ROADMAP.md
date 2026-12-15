@@ -16,6 +16,12 @@ Development ports remain 3110–3119. Production was not changed during this aud
 
 ## Recommended Next 3
 
+1. **Fix My History row wrapping** — reported in preview mode. Let long chore names wrap and let Grit and time amounts move to another line as needed so all content stays inside the history card on narrow screens. Check both preview and the regular kid view.
+2. **Add spacing between fields and action buttons** — review forms across the app and add a consistent small gap wherever fields touch their associated buttons. Start with the shopping list request modal and the add-goal form.
+3. **Open chore conversations on demand** — a newly completed chore currently opens its conversation during parent review. Keep the conversation closed until the parent opens it so straightforward completions can be approved directly. Check parent review on web and mobile.
+
+After these fixes, return to the previous feature queue:
+
 1. **Parent alerts for economy thresholds** — alert parents when chore potential or actual earnings cross a configured limit. ~3–5 hrs.
 2. **Kid asks for more time** — let a kid request more time and offer parents a bonus chore as a response. ~4–6 hrs after design.
 3. **Activity heatmap** — show a year of chore activity alongside the monthly activity report.
