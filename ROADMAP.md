@@ -18,7 +18,7 @@ Development ports remain 3110–3119. Production was not changed during this aud
 
 1. **Fix My History row wrapping** — reported in preview mode. Let long chore names wrap and let Grit and time amounts move to another line as needed so all content stays inside the history card on narrow screens. Check both preview and the regular kid view.
 2. **Add spacing between fields and action buttons** — review forms across the app and add a consistent small gap wherever fields touch their associated buttons. Start with the shopping list request modal and the add-goal form.
-3. **Open chore conversations on demand** — a newly completed chore currently opens its conversation during parent review. Keep the conversation closed until the parent opens it so straightforward completions can be approved directly. Check parent review on web and mobile.
+3. **Open chore conversations on demand** — the conversation sometimes opens automatically during parent review after a chore is completed. The owner observed this with Check Mail and suspects its configuration may matter. Compare its settings with chores that review normally. Keep the conversation closed until the parent opens it so straightforward completions can be approved directly. Check parent review on web and mobile.
 
 After these fixes, return to the previous feature queue:
 
