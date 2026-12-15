@@ -69,7 +69,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
   const [historyLimit, setHistoryLimit] = useState(5);
   const [assignments, setAssignments] = useState<Expanded[]>([]);
   const [currencyName, setCurrencyName] = useState(DEFAULT_CURRENCY_NAME);
-  const [householdRate, setHouseholdRate] = useState(0);
+  const [householdRate, setHouseholdRate] = useState<number | null>(null);
   const [rate, setRate] = useState(DEFAULT_SCREEN_RATE);
   const [broadcasts, setBroadcasts] = useState<Broadcast[]>([]);
   const [kudos, setKudos] = useState<KudosAward[]>([]);
@@ -254,7 +254,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
         <GritButton
           rows={[{ id: user.id, display_name: "You", balance, goods_rate: me.goods_rate }]}
           currency={currencyName}
-          goodsRate={householdRate}
+          goodsRate={householdRate ?? 0}
           screenRate={rate}
         />
         <HeaderMenu userId={user.id} onLogout={onLogout} />
@@ -280,7 +280,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
           goalsAchieved: bankGoals.filter((goal) => goal.achieved).length,
           balance,
         }, earnedBadges)} streakDays={me.streak_count ?? 0} kudos={kudos} currency={currencyName} />}
-        <MyBank expiringGrit={expiringGrit} earnedTime={<EarnedTimeBank childId={user.id} kidControl />} balance={balance} currency={currencyName} goodsRate={goodsRate} screenRate={rate} assignments={assignments} goals={bankGoals} requests={bankRequests} grants={bankGrants} simple />
+        <MyBank childId={householdRate === null ? undefined : user.id} expiringGrit={expiringGrit} earnedTime={<EarnedTimeBank childId={user.id} kidControl />} balance={balance} currency={currencyName} goodsRate={goodsRate} screenRate={rate} assignments={assignments} goals={bankGoals} requests={bankRequests} grants={bankGrants} simple />
 
         <Surface style={styles.choreCard} elevation={2}>
           <Text style={styles.choreEmoji}>📱</Text>

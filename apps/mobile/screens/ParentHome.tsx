@@ -34,7 +34,7 @@ import {
 import { TextInput } from "../components/TextInput";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { Assignment, Chore, ChoreProposal, ChoreTemplate, Household, PayMode, RecentAssignmentRow, SpendRequest, TimeGrant, User } from "@paydirt/shared";
-import { kidsAtLimit, knownChoreNames, parseAssignDraft, serializeAssignDraft, currencyDisplayName, screenRate, effectiveGoodsRate, bankedTimeLabel, errorMessage, kidAccent, limitLabel, limitUnit, payLabel, payMode, validatePay, waitingActionCount, filterChoresByName } from "@paydirt/shared";
+import { kidsAtLimit, knownChoreNames, parseAssignDraft, serializeAssignDraft, currencyDisplayName, dollarBankWarningLevel, dollarBankWarningTitle, screenRate, effectiveGoodsRate, bankedTimeLabel, errorMessage, kidAccent, limitLabel, limitUnit, payLabel, payMode, validatePay, waitingActionCount, filterChoresByName } from "@paydirt/shared";
 import { client } from "../lib/client";
 import { useRealtimeResume } from "../lib/useRealtimeResume";
 import { tabForNotificationType } from "../lib/deepLinks";
@@ -756,8 +756,10 @@ export function ParentHome({
         {tab === "kids" && <ShoppingListButton parent />}
         {tab === "kids" && kids.length > 0 && (
           <View style={styles.kidsRow}>
-            {kids.map((kid) => (
-              <Card
+            {kids.map((kid) => {
+              const rate = effectiveGoodsRate(kid.goods_rate, goodsRate);
+              const warning = dollarBankWarningLevel(kid.balance, rate);
+              return <Card
                 key={kid.id}
                 onPress={() => setDetailKid(kid.id)}
                 style={[styles.kidChipWrap, { borderLeftColor: kidAccent(kid.color, theme.colors.primary) }]}
@@ -768,14 +770,17 @@ export function ParentHome({
                     <Text style={styles.kidName}>{kid.display_name}</Text>
                     <Text style={[styles.kidBalance, { color: theme.colors.primary }]}>
                       {roundGrit(kid.balance)} {currencyName}
-                      {effectiveGoodsRate(kid.goods_rate, goodsRate) > 0 ? `  ·  $${(kid.balance / effectiveGoodsRate(kid.goods_rate, goodsRate)).toFixed(2)}` : ""}
+                      {rate > 0 ? `  ·  $${(kid.balance / rate).toFixed(2)}` : ""}
                     </Text>
+                    {warning !== 0 && <Text variant="labelMedium" style={{ color: warning === 100 ? theme.colors.error : theme.colors.tertiary }}>
+                      {dollarBankWarningTitle(warning)}
+                    </Text>}
                   </View>
                   <Text style={[styles.kidChevron, { color: theme.colors.onSurfaceVariant }]}>›</Text>
                 </View>
                 <View style={{ padding: 12 }}><EarnedTimeBank childId={kid.id} detail={false} /></View>
-              </Card>
-            ))}
+              </Card>;
+            })}
           </View>
         )}
         {tab === "kids" && kids.length > 0 && (

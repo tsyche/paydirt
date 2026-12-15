@@ -51,16 +51,28 @@ onRecordUpdateRequest((e) => {
   e.next();
 }, "kudos");
 
+onRecordCreate((e) => {
+  const app = e.app;
+  app.runInTransaction((db) => {
+    e.app = db;
+    try {
+      const award = e.record;
+      const child = db.findRecordById("users", award.getString("child"));
+      require(`${__hooks}/lib/gritBankCap.js`).requireCreditRoom(db, child, award.getFloat("bucks"));
+      e.next();
+      const tx = new Record(db.findCollectionByNameOrId("currency_transactions"));
+      tx.set("user", child.id);
+      tx.set("amount", award.getFloat("bucks"));
+      tx.set("type", "kudos");
+      tx.set("reason", award.getString("reason") ? "Kudos: " + award.getString("reason") : "Kudos");
+      tx.set("related_kudos", award.id);
+      db.save(tx);
+    } finally { e.app = app; }
+  });
+}, "kudos");
+
 onRecordAfterCreateSuccess((e) => {
   const award = e.record;
-  const tx = new Record(e.app.findCollectionByNameOrId("currency_transactions"));
-  tx.set("user", award.getString("child"));
-  tx.set("amount", award.getFloat("bucks"));
-  tx.set("type", "kudos");
-  tx.set("reason", award.getString("reason") ? "Kudos: " + award.getString("reason") : "Kudos");
-  tx.set("related_kudos", award.id);
-  e.app.save(tx);
-
   const child = e.app.findRecordById("users", award.getString("child"));
   const household = e.app.findRecordById("households", award.getString("household"));
   const currency = household.getString("currency_name") || "Grit";

@@ -2,6 +2,10 @@ import { createElement, type ComponentProps, type CSSProperties, type ReactNode 
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
+vi.mock("@react-native-async-storage/async-storage", () => ({ default: {
+  getItem: async () => null,
+  setItem: async () => {},
+} }));
 vi.mock("react-native", () => ({
   View: ({ children, accessibilityLabel, style }: { children: ReactNode; accessibilityLabel?: string; style?: CSSProperties | CSSProperties[] }) =>
     createElement("div", { "aria-label": accessibilityLabel, style: Array.isArray(style) ? Object.assign({}, ...style) : style }, children),

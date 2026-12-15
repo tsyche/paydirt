@@ -107,6 +107,7 @@ function refreshStreak(app, child, household) {
       tx.set("type", "manual_adjustment");
       tx.set("reason", "Streak bonus: " + streak + " days in a row! 🔥");
       db.save(tx);
+      bonus = tx.getFloat("amount");
     }
     recordEarned(db, child.id, "streak", streak, bonus, currency);
     recordStreak(db, child.id, range, bonus, currency);

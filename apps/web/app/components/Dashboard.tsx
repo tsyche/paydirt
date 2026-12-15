@@ -33,7 +33,7 @@ import type {
   User,
 } from "@paydirt/shared";
 import { kidsAtLimit, knownChoreNames, GOAL_NAME_MAX, GOAL_DETAILS_MAX, parseAssignDraft, serializeAssignDraft, AVATAR_COLORS, REACTIONS, undoApprovalPrompt, avatarUrl, currencyDisplayName, effectiveGoodsRate, kidAccent, kudosDefaultBucks, KUDOS_REASON_MAX, bankedTimeLabel, errorMessage, limitLabel, limitUnit, payLabel, approveTimePrompt, summarizeMonthActivity, waitingActionCount, payMode, validatePay, MINUTES_STEP, MAX_REWARD_MINUTES, validateAdjustBonus, submitAdjustBonus, partialBonusMessage, filterChoresByName } from "@paydirt/shared";
-import { adjustmentToGrit, currencyAmountPreview, goalProgressTarget, goalTargetLabel, previewGoalTarget, type AdjustmentUnit, type BonusMode } from "@paydirt/shared";
+import { dollarBankWarningLevel, dollarBankWarningTitle, adjustmentToGrit, currencyAmountPreview, goalProgressTarget, goalTargetLabel, previewGoalTarget, type AdjustmentUnit, type BonusMode } from "@paydirt/shared";
 import { client } from "../lib/client";
 import { HouseholdSettings } from "./HouseholdSettings";
 import { RecurringDueFields } from "./RecurringDueFields";
@@ -306,8 +306,9 @@ export function Dashboard({
         {kids.length === 0 && (
           <p className="muted">No kids in this household yet.</p>
         )}
-        {kids.map((kid) => (
-          <div
+        {kids.map((kid) => {
+          const warning = dollarBankWarningLevel(kid.balance, kidRate(kid));
+          return <div
             className="card"
             key={kid.id}
             data-testid={`kid-card-${kid.id}`}
@@ -341,6 +342,9 @@ export function Dashboard({
                 )}
               </div>
             </div>
+            {warning !== 0 && <strong style={warning === 100 ? { color: "var(--danger)" } : undefined}>
+              {dollarBankWarningTitle(warning)}
+            </strong>}
             <StreakHistory child={kid.id} />
             <EarnedTimeBank childId={kid.id} />
             <div className="inline kid-toolbar">
@@ -366,10 +370,10 @@ export function Dashboard({
             />
             <div className="inline kid-toolbar">
               <KidSettings kid={kid} household={household} colors={AVATAR_COLORS} onSaved={reload} />
-              <LedgerToggle kidId={kid.id} kidName={kid.display_name} />
+              <LedgerToggle kidId={kid.id} kidName={kid.display_name} currencyName={currencyName} />
             </div>
-          </div>
-        ))}
+          </div>;
+        })}
 
         {kids.length > 0 && (
           <BroadcastControl householdId={householdId} senderId={user.id} />
@@ -912,7 +916,7 @@ function BroadcastControl({ householdId, senderId }: { householdId: string; send
   );
 }
 
-function LedgerToggle({ kidId, kidName }: { kidId: string; kidName: string }) {
+function LedgerToggle({ kidId, kidName, currencyName }: { kidId: string; kidName: string; currencyName: string }) {
   const [open, setOpen] = useState(false);
   const [txns, setTxns] = useState<CurrencyTransaction[]>([]);
   const [loading, setLoading] = useState(false);
@@ -960,7 +964,10 @@ function LedgerToggle({ kidId, kidName }: { kidId: string; kidName: string }) {
               <span className={t.amount >= 0 ? "amount-positive" : "amount-negative"}>
                 {t.amount >= 0 ? "+" : ""}{t.amount}
               </span>
-              <span className="muted" style={{ fontSize: 12 }}>{t.reason ?? ""}</span>
+              <span className="muted" style={{ fontSize: 12 }}>
+                {t.reason ?? ""}
+                {!!t.capped_amount && ` · ${t.capped_amount} ${currencyName} not banked due to the $100 limit`}
+              </span>
             </div>
           ))}
         </div>

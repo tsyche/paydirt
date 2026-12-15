@@ -156,12 +156,13 @@ notes are hidden from sibling assignment responses. Reassignment clears these
 legacy field copies while preserving the original kid's private timeline.
 
 ### `currency_transactions`
-Append-only ledger. Credits are positive and debits are negative. Sum = balance. `just verify-ledger` recomputes and diffs this invariant against every user's cached `balance`.
+Append-only ledger. Credits are positive and debits are negative. A fully capped earning records zero credit. Sum = balance. `just verify-ledger` recomputes and diffs this invariant against every user's cached `balance`.
 
 | Field | Type | Notes |
 |-------|------|-------|
 | user | relation → users | child; required |
-| amount | number | required (signed) |
+| amount | number | signed Grit credited or debited |
+| capped_amount | number | Grit withheld by the $100 bank cap |
 | type | select(`earn`,`spend`,`manual_adjustment`,`kudos`,`transfer`) | required; `kudos` credits never expire |
 | reason | text | optional |
 | related_assignment | relation → assignments | optional |
@@ -170,6 +171,12 @@ Append-only ledger. Credits are positive and debits are negative. Sum = balance.
 | transfer_key | text | sender-scoped idempotency key stored on the transfer debit |
 | transfer_recipient | text | recipient ID on the debit, retained for retry matching |
 | expiry_processed | bool | set by daily cron once an earn row is past `expiry_days` (dedupe guard; processed lots count as gone for later spends) |
+
+The bank cap is $100 per kid at their effective dollar conversion. Automated
+credits are clipped to the available room. Manual credits, Kudos, and sibling
+payments must fit in full. Existing balances survive a change in the conversion.
+Spending and parent deductions for manual cash-outs free room. With dollar
+conversion disabled, the balance has no dollar value to cap.
 
 `POST /api/paydirt/grit-transfers` derives the sender from child authentication.
 It accepts a positive amount with up to two decimals and an idempotency key.

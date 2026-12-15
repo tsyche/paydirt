@@ -35,6 +35,7 @@ routerAdd("POST", "/api/paydirt/grit-transfers", (e) => {
       throw new BadRequestError("You don't have enough available Grit after pending purchases.");
     }
 
+    require(__hooks + "/lib/gritBankCap.js").requireCreditRoom(app, target, amount);
     const ledger = app.findCollectionByNameOrId("currency_transactions");
     const debit = new Record(ledger);
     debit.set("user", sender.id);

@@ -1,3 +1,5 @@
+import { timeBankWarningLevel, type TimeBankWarningLevel } from "./timeBank";
+
 // Currency display naming. `households.currency_name` is per-household
 // configurable; when unset the app shows DEFAULT_CURRENCY_NAME instead of the
 // old "parentBucks" placeholder. PRESETS are the themed suggestions offered in
@@ -17,4 +19,16 @@ export function currencyDisplayName(household?: { currency_name?: string } | nul
 /** Round displayed Grit totals. Keep the original value for ledger math and conversions. */
 export function roundGrit(total: number): number {
   return Math.round(total) + 0;
+}
+
+export const DOLLAR_BANK_LIMIT = 100;
+
+export function dollarBankWarningLevel(balance: number, goodsRate: number): TimeBankWarningLevel | 0 {
+  return goodsRate > 0 && Number.isFinite(goodsRate)
+    ? timeBankWarningLevel(balance, DOLLAR_BANK_LIMIT * goodsRate)
+    : 0;
+}
+
+export function dollarBankWarningTitle(level: TimeBankWarningLevel): string {
+  return level === 100 ? `Money bank full ($${DOLLAR_BANK_LIMIT})` : `Money bank at least ${level}% full`;
 }

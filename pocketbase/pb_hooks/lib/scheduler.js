@@ -751,7 +751,8 @@ function runScheduledAllowance(app) {
       tx.set("type", "manual_adjustment");
       tx.set("reason", "Scheduled allowance (" + cadence + ") 💵");
       app.save(tx);
-      notifyUser(app, kid.id, "Payday! 💵", "+" + amount + " " + currency + " allowance");
+      const credited = tx.getFloat("amount");
+      if (credited > 0) notifyUser(app, kid.id, "Payday! 💵", "+" + credited + " " + currency + " allowance");
     }
     hh.set("allowance_last_paid", now.toISOString().replace("T", " "));
     app.save(hh);

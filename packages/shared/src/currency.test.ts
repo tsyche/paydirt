@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CURRENCY_PRESETS, DEFAULT_CURRENCY_NAME, currencyDisplayName } from "./currency";
+import { CURRENCY_PRESETS, DEFAULT_CURRENCY_NAME, currencyDisplayName, dollarBankWarningLevel } from "./currency";
 
 describe("currencyDisplayName", () => {
   it("falls back to the default when currency_name is unset", () => {
@@ -30,4 +30,10 @@ describe("presets", () => {
   it("includes the default name", () => {
     expect(CURRENCY_PRESETS).toContain(DEFAULT_CURRENCY_NAME);
   });
+});
+
+it.each([109, 121])("warns at $75, $95, and $100 for a kid with a rate of %s", (rate) => {
+  expect([74, 75, 94, 95, 99, 100, 101].map((dollars) => dollarBankWarningLevel(dollars * rate, rate)))
+    .toEqual([0, 75, 75, 95, 95, 100, 100]);
+  expect(dollarBankWarningLevel(10000, 0)).toBe(0);
 });

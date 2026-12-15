@@ -1,11 +1,14 @@
-import { roundGrit } from "@paydirt/shared";
+import { dollarBankWarningLevel, dollarBankWarningTitle, roundGrit } from "@paydirt/shared";
+import { BankLimitWarning } from "./BankLimitWarning";
+import { useKidPreview } from "../lib/kidPreview";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { Card, Icon, ProgressBar, Text, useTheme } from "react-native-paper";
 import { bankView, bankedTimeLabel, goalProgressTarget, goalTargetLabel, kidBankSummary, type Assignment, type Chore, type SavingsGoal, type SpendRequest, type TimeGrant } from "@paydirt/shared";
 
 /** Private bank detail for both kid homes. Goals share the same balance. */
-export function MyBank({ earnedTime, expiringGrit = 0, balance, currency, goodsRate, screenRate, assignments, goals, requests, grants = [], simple = false }: {
+export function MyBank({ childId, earnedTime, expiringGrit = 0, balance, currency, goodsRate, screenRate, assignments, goals, requests, grants = [], simple = false }: {
+  childId?: string;
   earnedTime?: ReactNode;
   expiringGrit?: number;
   balance: number; currency: string; goodsRate: number; screenRate: number;
@@ -13,6 +16,8 @@ export function MyBank({ earnedTime, expiringGrit = 0, balance, currency, goodsR
   goals: SavingsGoal[]; requests: SpendRequest[]; simple?: boolean;
   grants?: TimeGrant[];
 }) {
+  const previewChild = useKidPreview();
+  const warning = dollarBankWarningLevel(balance, goodsRate);
   const totals = kidBankSummary(balance, assignments, requests);
   const available = bankView(totals.available, goodsRate, screenRate);
   const { colors } = useTheme();
@@ -37,6 +42,9 @@ export function MyBank({ earnedTime, expiringGrit = 0, balance, currency, goodsR
             <Text variant="displaySmall" style={{ color: colors.onPrimaryContainer }}>{roundGrit(totals.available)}</Text>
             <Text variant="titleMedium" style={{ color: colors.onPrimaryContainer }}>{currency}</Text>
           </View>
+          {warning !== 0 && <Text variant="labelLarge" style={{ color: warning === 100 ? colors.error : colors.onPrimaryContainer }}>
+            {dollarBankWarningTitle(warning)}
+          </Text>}
           <View style={[styles.balanceDetails, { borderTopColor: colors.onPrimaryContainer }]}>
             <View style={styles.stat}>
               <Text variant="labelMedium" style={{ color: colors.onPrimaryContainer }}>In your bank</Text>
@@ -53,6 +61,13 @@ export function MyBank({ earnedTime, expiringGrit = 0, balance, currency, goodsR
           {`${roundGrit(expiringGrit)} ${currency} expires within 7 days.`}
         </Text>}
 
+        {childId && !previewChild && goodsRate > 0 && <BankLimitWarning key={childId}
+          storageKey={`paydirt-dollar-bank-warning:${childId}`}
+          level={warning} title={dollarBankWarningTitle}
+          message={(step) => step === 100
+            ? "Your bank has reached $100. You can’t bank more until you spend some on a purchase or screen time, or ask a parent to cash out to savings."
+            : "Your bank can hold up to $100. Spend some on a purchase or screen time, or ask a parent to cash out to savings."}
+        />}
         {earnedTime}
 
         <View accessibilityLabel="Reward options" style={styles.section}>

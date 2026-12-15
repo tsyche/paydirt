@@ -699,4 +699,53 @@ describe("Native earned-time controls (real PocketBase)", () => {
     }
   });
 
+
+  it("caps dollar-equivalent earnings, protects transfers, and requires bank acknowledgments", async () => {
+    const user = kid.currentUser!;
+    await parent.pb.collection("users").update(user.id, { goods_rate: 10 });
+    const balance = await kid.getBalance(user.id);
+    if (balance !== 995) await parent.adjustBalance(user.id, 995 - balance, "Set up bank cap");
+    async function earnGrit() {
+      const chore = await parent.createChore({ household: user.household, name: "Dollar cap chore", reward: 10,
+        type: "oneoff", created_by: parent.currentUser!.id, active: true });
+      const assignment = await parent.assignChore(chore.id, user.id);
+      await kid.markComplete(assignment.id);
+      await parent.approveAssignment(assignment.id);
+      return (await parent.listTransactions(user.id)).find((row) => row.related_assignment === assignment.id);
+    }
+    expect(await earnGrit()).toMatchObject({ amount: 5, capped_amount: 5 });
+    expect(await earnGrit()).toMatchObject({ amount: 0, capped_amount: 10 });
+    expect(await kid.getBalance(user.id)).toBe(1000);
+    await expect(parent.giveKudos(user.id, 5, "Cap test award")).rejects.toThrow(/100 bank limit/);
+    expect((await parent.listKudosForChild(user.id)).some((award) => award.reason === "Cap test award")).toBe(false);
+    await expect(parent.adjustBalance(user.id, 1, "Over the cap")).rejects.toThrow(/100 bank limit/);
+    const sibling = new PaydirtClient(url);
+    const sender = await sibling.login("child2@test.local", "password123");
+    const senderBalance = await sibling.getBalance(sender.id);
+    await expect(sibling.sendGrit(user.id, 1, "dollar-cap-payment")).rejects.toThrow(/100 bank limit/);
+    expect(await sibling.getBalance(sender.id)).toBe(senderBalance);
+
+    const bank = (goodsRate: number) => <MyBank childId={user.id} balance={1000} currency="Grit"
+      goodsRate={goodsRate} screenRate={1} assignments={[]} goals={[]} requests={[]} />;
+    let view!: ReactTestRenderer;
+    await act(async () => { view = create(bank(10)); });
+    try {
+      for (const message of ["Money bank at least 75% full", "Money bank at least 95% full", "You can’t bank more until you spend some"]) {
+        await settle(view, message);
+        expect(view.root.findAllByType("section").find((node) => node.props.dismissable === false)?.props.dismissableBackButton).toBe(false);
+        await act(async () => button(view, "I understand").props.onPress());
+      }
+      expect(button(view, "I understand")).toBeUndefined();
+      await act(async () => view.unmount());
+      await act(async () => { view = create(bank(0)); });
+      await act(async () => view.update(bank(10)));
+      await settle(view, "Money bank full");
+      expect(button(view, "I understand")).toBeUndefined();
+    } finally { await act(async () => view.unmount()); }
+
+    await parent.adjustBalance(user.id, -20, "Cash out to savings");
+    expect(await earnGrit()).toMatchObject({ amount: 10, capped_amount: 0 });
+    expect(await kid.getBalance(user.id)).toBe(990);
+  });
+
 });

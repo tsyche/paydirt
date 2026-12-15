@@ -25,7 +25,7 @@ import {
 import { TextInput } from "./TextInput";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { Assignment, Chore, Household, SavingsGoal, User, BonusMode } from "@paydirt/shared";
-import { adjustmentToGrit, currencyAmountPreview, type AdjustmentUnit } from "@paydirt/shared";
+import { dollarBankWarningLevel, dollarBankWarningTitle, adjustmentToGrit, currencyAmountPreview, type AdjustmentUnit } from "@paydirt/shared";
 import { GoalEditor } from "./GoalEditor";
 import { goalProgressTarget, goalTargetLabel, KUDOS_REASON_MAX, avatarUrl, currencyDisplayName, featureTip, errorMessage, kidAccent, kudosDefaultBucks, payLabel, householdDateTime, effectiveGoodsRate, formatTime12, validateAdjustBonus, submitAdjustBonus, partialBonusMessage } from "@paydirt/shared";
 import { client } from "../lib/client";
@@ -98,6 +98,7 @@ export function KidDetail({
 
   const currencyName = currencyDisplayName(household);
   const goodsRate = effectiveGoodsRate(kid?.goods_rate, household?.goods_rate);
+  const dollarBankWarning = dollarBankWarningLevel(kid?.balance ?? 0, goodsRate);
   const kudosGrit = Number(kudosAmount);
   const validKudos = Number.isFinite(kudosGrit) && kudosGrit >= 1;
   const adjustmentAmount = Number(amount.replace(",", "."));
@@ -270,6 +271,9 @@ export function KidDetail({
           />
         )}
         {kid && <StreakHistory child={kidId} days={kid.streak_count ?? 0} />}
+        {dollarBankWarning !== 0 && <Text variant="labelLarge" style={{ color: dollarBankWarning === 100 ? theme.colors.error : theme.colors.tertiary }}>
+          {dollarBankWarningTitle(dollarBankWarning)}
+        </Text>}
         <EarnedTimeBank childId={kidId} />
 
         <View style={styles.adjustRow}>

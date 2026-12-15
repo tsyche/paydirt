@@ -11,8 +11,22 @@ onRecordCreate((e) => {
   app.runInTransaction((tx) => {
     e.app = tx;
     try {
-      e.next();
       const user = tx.findRecordById("users", e.record.getString("user"));
+      const amount = e.record.getFloat("amount");
+      e.record.set("capped_amount", 0);
+      if (amount > 0) {
+        const { creditRoom } = require(`${__hooks}/lib/gritBankCap.js`);
+        const room = creditRoom(tx, user);
+        if (amount - room > 1e-9) {
+          const type = e.record.getString("type");
+          if (type === "transfer" || type === "kudos") {
+            throw new BadRequestError("That amount would put the kid over their $100 bank limit.");
+          }
+          e.record.set("amount", room);
+          e.record.set("capped_amount", amount - room);
+        }
+      }
+      e.next();
       user.set("balance", user.getFloat("balance") + e.record.getFloat("amount"));
       tx.save(user);
       if (user.getString("role") === "child") {
@@ -60,7 +74,17 @@ onRecordCreateRequest((e) => {
   if (e.record.getString("type") === "transfer" || e.record.getString("transfer_key") || e.record.getString("transfer_recipient")) {
     throw new ForbiddenError("Transfers must use the Grit payment endpoint.");
   }
-  e.next();
+  const amount = e.record.getFloat("amount");
+  if (!Number.isFinite(amount) || amount === 0) throw new BadRequestError("Enter a non-zero amount.");
+  const app = e.app;
+  app.runInTransaction((tx) => {
+    if (amount > 0) {
+      const user = tx.findRecordById("users", e.record.getString("user"));
+      require(`${__hooks}/lib/gritBankCap.js`).requireCreditRoom(tx, user, amount);
+    }
+    e.app = tx;
+    try { e.next(); } finally { e.app = app; }
+  });
 }, "currency_transactions");
 
 // ── spend_requests create (API): sanitize + price screen time ────────────────
