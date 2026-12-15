@@ -41,7 +41,7 @@ After these fixes, return to the previous feature queue:
 
 - **Gradle 10 compatibility (2026-11-24)** — release builds pass with Gradle 9.3.1 but report deprecated features incompatible with Gradle 10. Run the build with `--warning-mode all`, identify app versus Expo/plugin ownership, and fix or track upstream blockers before upgrading. ~1–2 hrs.
 
-- **Recheck dismissed development-tool dependency alerts** — review the previous zod/deepmerge dismissals when Expo changes and remove temporary overrides when upstream versions make them unnecessary. Previous alert decisions are preserved in the ledger; no fresh vulnerability assessment was performed in this roadmap cleanup.
+- **Recheck dismissed development-tool dependency alerts** — review the previous zod/deepmerge dismissals when Expo changes and remove temporary overrides when upstream versions make them unnecessary. Previous alert decisions are preserved in the ledger; no fresh vulnerability assessment was performed in this roadmap cleanup. 2026-12-15: removed the uuid, shell-quote, source-map-js, zod, node-forge, cross-spawn, ws and terser overrides with no resolved version moving (audit, lint, typecheck and JS tests pass; Android and e2e not run). Only the minimatch and glob security overrides remain.
 
 ## Current batch
 

@@ -7,17 +7,8 @@ settings:
 overrides:
   react: 19.2.3
   react-dom: 19.2.3
-  uuid: ^11.1.1
-  shell-quote: ^1.11.0
-  source-map-js: ^1.2.2
-  zod@>=4 <4.6.6: ^4.6.6
-  node-forge@<1.4.4: ^1.4.4
   minimatch@>=7 <11.0.8: ^11.0.8
   glob@>=9 <=14.0.1: ^14.0.6
-  cross-spawn@<7.1.1: ^7.1.1
-  ws@>=7 <7.5.14: ^7.5.14
-  ws@>=8 <8.23.0: ^8.23.0
-  terser@<5.51.3: ^5.51.3
 
 importers:
 
@@ -936,7 +927,7 @@ packages:
   '@expo/ws-tunnel@2.0.0':
     resolution: {integrity: sha512-j+JfTRdCk820J9dU0sA2SqshQIKFOMo7ED84w9MJFcebfbNQgsLztEY/SABDkGnjatrW4xGqnUhVRxSBVyCkXw==}
     peerDependencies:
-      ws: ^8.23.0
+      ws: ^8.0.0
 
   '@expo/xcpretty@4.4.5':
     resolution: {integrity: sha512-J3eL4n4h5QTwfD0SIz8OIk6/+sOL/hFZAMacgCM07UNlxBQfJipEpIC2AQxvGkbYeStByJ0TVhQAJo+DeNgaSQ==}
@@ -4164,7 +4155,7 @@ packages:
       sass-embedded: '*'
       stylus: '*'
       sugarss: '*'
-      terser: ^5.51.3
+      terser: ^5.16.0
       tsx: ^4.8.1
       yaml: ^2.4.2
     peerDependenciesMeta:
@@ -4355,7 +4346,7 @@ packages:
     resolution: {integrity: sha512-Q6/nZLe6jxuU80qb/4uJ4t5v2VEZ44lzQjPDhYJNztRQ4wyWc6VF3D3Kb/fAuPetZQnhS3hnajCf9CsWesghLQ==}
     engines: {node: '>=18.0.0'}
     peerDependencies:
-      zod: ^4.6.6
+      zod: ^3.25.0 || ^4.0.0
 
   zod@4.6.7:
     resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
