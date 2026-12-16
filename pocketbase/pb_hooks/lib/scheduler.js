@@ -567,7 +567,7 @@ function runDaily(app) {
     }
   }
 
-  // Streak refresh: zero out streaks that broke (no earn yesterday or today).
+  // Streak refresh: zero out streaks with no qualifying submission yesterday or today.
   const kids = app.findRecordsByFilter("users", "role = 'child'", "", 0, 0, {});
   for (const kid of kids) {
     const range = getStreakRange(app, kid.id);

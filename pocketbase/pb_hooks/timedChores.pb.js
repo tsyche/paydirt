@@ -25,19 +25,18 @@ onRecordUpdateRequest((e) => {
   if (r.getString("child") !== before.getString("child")) r.set("timer_started_at", "");
   const submitting = r.getString("status") === "completed" &&
     ["assigned", "rejected"].indexOf(before.getString("status")) !== -1;
-  if (before.getInt("timer_minutes") > 0) {
-    if (submitting) {
-      const now = new Date();
+  if (submitting) {
+    const now = new Date();
+    if (before.getInt("timer_minutes") > 0) {
       const start = before.getString("timer_started_at");
       const finished = start && now.getTime() >= new Date(start.replace(" ", "T")).getTime() + before.getInt("timer_minutes") * 60000;
       if (!finished && !r.getString("submission_note").trim()) {
         throw new BadRequestError("Timer not used or incomplete. Add a short explanation of what you did so a parent can review it.");
       }
-      // Never let the device's clock turn an incomplete timer into completed proof.
-      r.set("completed_at", now.toISOString());
-    } else if (r.getString("completed_at") !== before.getString("completed_at")) {
-      throw new ForbiddenError("The timer submission time is server-owned.");
     }
+    r.set("completed_at", now.toISOString());
+  } else if (r.getString("completed_at") !== before.getString("completed_at")) {
+    throw new ForbiddenError("The submission time is server-owned.");
   }
   e.next();
 }, "assignments");

@@ -335,6 +335,43 @@ describe("Earned-time bank (isolated PocketBase)", () => {
     expect((await parent.pb.collection("users").getOne(fresh.id)).streak_count).toBe(0);
   });
 
+  it("counts delayed Grit and time approvals on their household submission days", async () => {
+    const household = admin.collection("households");
+    const original = await household.getOne(hh());
+    await household.update(hh(), { grant_timezone: "Pacific/Kiritimati" });
+    const fresh = await admin.collection("users").create({ email: "late-streak@test.local", password: "password123", passwordConfirm: "password123",
+      verified: true, role: "child", display_name: "Late approval streak", household: hh() });
+    const submitter = new PaydirtClient(url);
+    await submitter.login("late-streak@test.local", "password123");
+    const db = new DatabaseSync(join(root, "data/data.db"));
+    try {
+      const today = new Date(Date.now() + 14 * 3600_000).toISOString().slice(0, 10);
+      const dayBefore = (days: number) => new Date(Date.parse(today) - days * 86400_000).toISOString().slice(0, 10);
+      for (const [daysAgo, payMode] of [[2, "bucks"], [1, "time"]] as const) {
+        const chore = await parent.createChore({ household: hh(), name: "Late approval chore", reward: payMode === "bucks" ? 10 : 0,
+          type: "oneoff", created_by: parent.currentUser!.id, active: true, pay_mode: payMode, reward_minutes: payMode === "time" ? 15 : 0 });
+        const assignment = await parent.assignChore(chore.id, fresh.id);
+        const beforeSubmit = Date.now();
+        const submitted = await submitter.pb.collection("assignments").update(assignment.id, {
+          status: "completed", time_choice: "bank", completed_at: "2099-01-01T00:00:00.000Z",
+        });
+        const submittedAt = Date.parse(submitted.completed_at.replace(" ", "T"));
+        expect(submittedAt).toBeGreaterThanOrEqual(beforeSubmit);
+        expect(submittedAt).toBeLessThanOrEqual(Date.now());
+        // 00:01 in Kiritimati is still the previous day in UTC.
+        db.prepare("UPDATE assignments SET completed_at = ? WHERE id = ?").run(`${dayBefore(daysAgo + 1)} 10:01:00.000Z`, assignment.id);
+        await parent.approveAssignment(assignment.id);
+      }
+      expect((await parent.pb.collection("users").getOne(fresh.id)).streak_count).toBe(2);
+      expect(await parent.listStreakHistory(fresh.id)).toEqual([
+        expect.objectContaining({ first_day: dayBefore(2), last_day: dayBefore(1), days: 2 }),
+      ]);
+    } finally {
+      db.close();
+      await household.update(hh(), { grant_timezone: original.grant_timezone });
+    }
+  });
+
   it("records a streak once and retains its milestone badge and history after a break", async () => {
     const fresh = await admin.collection("users").create({ email: "history-streak@test.local", password: "password123", passwordConfirm: "password123",
       verified: true, role: "child", display_name: "History streak", household: hh() });

@@ -11,64 +11,57 @@
 
 // Milestone day-counts → bonus amount. Granted once per milestone per streak.
 const STREAK_MILESTONES = { 3: 5, 7: 15, 14: 40, 30: 100 };
-function localDay(value) {
-  const date = value instanceof Date ? value : new Date(value.replace(" ", "T"));
-  return date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0") + "-" + String(date.getDate()).padStart(2, "0");
+function dateKey(date) {
+  return date.toISOString().slice(0, 10);
 }
 
-// Pure: counts consecutive server-local days, ending `now`, present in `days` (a
-// map of YYYY-MM-DD → true). See packages/shared/src/streaks.ts#computeStreak.
-//
-// Grace period: today isn't over yet, so a streak whose last earn was
-// yesterday is still alive. Without this, the 3am daily cron would zero
-// every streak before the kids wake up.
+// The cursor uses UTC fields to represent a household calendar date. A streak
+// ending yesterday stays active while the child still has today to submit.
 function computeStreakFromDays(now, days) {
   const cursor = new Date(now.getTime());
-  if (!days[localDay(cursor)]) {
-    cursor.setDate(cursor.getDate() - 1);
+  if (!days[dateKey(cursor)]) {
+    cursor.setUTCDate(cursor.getUTCDate() - 1);
   }
   let streak = 0;
-  while (days[localDay(cursor)]) {
+  while (days[dateKey(cursor)]) {
     streak++;
-    cursor.setDate(cursor.getDate() - 1);
+    cursor.setUTCDate(cursor.getUTCDate() - 1);
   }
   return streak;
 }
 
-// Count consecutive days, ending today (server-local), on which the child earned from
-// a chore (Grit earns, held-minute earns, or legacy chore grants).
+// Approval makes a chore eligible. Its submission determines the streak day.
 function getStreakRange(app, childId) {
   const calendar = require(__hooks + "/lib/calendar.js");
   const child = app.findRecordById("users", childId);
   const household = app.findRecordById("households", child.getString("household"));
-  const txs = app.findRecordsByFilter(
-    "currency_transactions",
-    "user = {:c} && type = 'earn'",
-    "-created",
-    200,
-    0,
-    { c: childId },
-  );
+  const params = { c: childId };
+  const grit = app.findRecordsByFilter("currency_transactions", "user = {:c} && type = 'earn'", "-created", 200, 0, params);
+  const time = app.findRecordsByFilter("time_ledger", "child = {:c} && kind = 'earn'", "-created", 200, 0, params);
+  const legacy = app.findRecordsByFilter("time_grants", "child = {:c} && assignment != '' && redemption = ''", "-created", 200, 0, params);
+  const earnings = [
+    ...grit.map((row) => [row, row.getString("related_assignment")]),
+    ...[...time, ...legacy].map((row) => [row, row.getString("assignment")]),
+  ];
+  const ids = [...new Set(earnings.map(([, id]) => id).filter(Boolean))];
+  const submissions = new Map();
+  if (ids.length) {
+    for (const assignment of app.findRecordsByIds("assignments", ids)) {
+      submissions.set(assignment.id, assignment.getString("completed_at"));
+    }
+  }
   const days = {};
-  for (const t of txs) {
-    days[calendar.day(household, new Date(t.getString("created").replace(" ", "T")))] = true;
+  for (const [row, id] of earnings) {
+    const timestamp = submissions.get(id) || row.getString("created");
+    days[calendar.day(household, new Date(timestamp.replace(" ", "T")))] = true;
   }
-  // Count approval-day earnings, never later redemptions or standalone bonuses.
-  const earned = app.findRecordsByFilter("time_ledger", "child = {:c} && kind = 'earn'", "-created", 200, 0, { c: childId });
-  for (const row of earned) {
-    days[calendar.day(household, new Date(row.getString("created").replace(" ", "T")))] = true;
-  }
-  const grants = app.findRecordsByFilter("time_grants", "child = {:c} && assignment != '' && redemption = ''", "-created", 200, 0, { c: childId });
-  for (const g of grants) {
-    days[calendar.day(household, new Date(g.getString("created").replace(" ", "T")))] = true;
-  }
-  const end = calendar.wall(household, new Date());
+  const end = new Date(calendar.day(household, new Date()) + "T00:00:00Z");
   const length = computeStreakFromDays(end, days);
   if (!length) return null;
-  if (!days[localDay(end)]) end.setDate(end.getDate() - 1);
+  if (!days[dateKey(end)]) end.setUTCDate(end.getUTCDate() - 1);
   const start = new Date(end.getTime());
-  start.setDate(start.getDate() - length + 1);
-  return { firstDay: localDay(start), lastDay: localDay(end), length };
+  start.setUTCDate(start.getUTCDate() - length + 1);
+  return { firstDay: dateKey(start), lastDay: dateKey(end), length };
 }
 
 function computeStreak(app, childId) {
