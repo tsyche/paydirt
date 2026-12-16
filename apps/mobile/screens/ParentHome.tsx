@@ -1,7 +1,6 @@
 import { roundGrit } from "@paydirt/shared";
 import { ShoppingListButton } from "../components/ShoppingList";
-import type { ImagePickerAsset } from "expo-image-picker";
-import { DenialPhotoPicker, sendBackWithPhotos } from "../components/DenialPhotos";
+import { SendBackDialog } from "../components/SendBackDialog";
 import { useGrantStatusRefresh } from "../lib/useGrantStatusRefresh";
 import { createTrackedRefresh, initialRefreshStatus } from "@paydirt/shared";
 import { confirmApprove } from "../lib/confirmApprove";
@@ -122,10 +121,6 @@ export function ParentHome({
   const [approvals, setApprovals] = useState<ExpandedAssignment[]>([]);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [rejectingAssignmentId, setRejectingAssignmentId] = useState<string | null>(null);
-  const [rejectionPhotos, setRejectionPhotos] = useState<ImagePickerAsset[]>([]);
-  const [sendingRejection, setSendingRejection] = useState(false);
-  const [rejectionError, setRejectionError] = useState("");
-  const [rejectionReason, setRejectionReason] = useState("");
   const [spend, setSpend] = useState<ExpandedSpend[]>([]);
   const [screenGrants, setScreenGrants] = useState<ExpandedSpend[]>([]);
   const [bonusGrants, setBonusGrants] = useState<ExpandedGrant[]>([]);
@@ -308,29 +303,6 @@ export function ParentHome({
       setSnack(errorMessage(e));
     }
   };
-
-  function confirmReject(assignmentId: string) {
-    setRejectionReason("");
-    setRejectionPhotos([]);
-    setRejectionError("");
-    setRejectingAssignmentId(assignmentId);
-  }
-
-  async function rejectWithReason() {
-    if (!rejectingAssignmentId || sendingRejection) return;
-    setSendingRejection(true);
-    setRejectionError("");
-    try {
-      await sendBackWithPhotos(rejectingAssignmentId, rejectionReason.trim(), rejectionPhotos);
-      setRejectingAssignmentId(null);
-      setSnack("Sent back.");
-      await reload();
-    } catch (e) {
-      setRejectionError(errorMessage(e));
-    } finally {
-      setSendingRejection(false);
-    }
-  }
 
   function startProposalApprove(proposal: ExpandedProposal) {
     // Approving a kid idea opens the create-chore form prefilled from the idea;
@@ -1020,7 +992,7 @@ export function ParentHome({
                         <Button
                           mode="outlined"
                           icon="close"
-                          onPress={() => confirmReject(a.id)}
+                          onPress={() => setRejectingAssignmentId(a.id)}
                           style={styles.rejectBtn}
                           contentStyle={styles.actionBtnContent}
                           textColor={theme.colors.error}
@@ -1610,28 +1582,15 @@ export function ParentHome({
 
       <Celebration trigger={celebrate} />
       <Portal>
-        <Dialog visible={rejectingAssignmentId !== null} dismissable={!sendingRejection} onDismiss={() => setRejectingAssignmentId(null)}>
-          <Dialog.Title>Send chore back</Dialog.Title>
-          <Dialog.Content>
-            <Text variant="bodyMedium">Tell them what to fix. They will see this message.</Text>
-            <TextInput
-              mode="outlined"
-              label="What needs redone?"
-              value={rejectionReason}
-              onChangeText={setRejectionReason}
-              multiline
-              maxLength={1000}
-              autoFocus
-              style={styles.rejectionInput}
-            />
-            <DenialPhotoPicker assets={rejectionPhotos} onChange={setRejectionPhotos} disabled={sendingRejection} />
-            {!!rejectionError && <Text accessibilityRole="alert">{rejectionError}</Text>}
-          </Dialog.Content>
-          <Dialog.Actions>
-            <Button disabled={sendingRejection} onPress={() => setRejectingAssignmentId(null)}>Cancel</Button>
-            <Button mode="contained" loading={sendingRejection} disabled={sendingRejection} onPress={() => void rejectWithReason()}>Send back</Button>
-          </Dialog.Actions>
-        </Dialog>
+        <SendBackDialog
+          assignmentId={rejectingAssignmentId}
+          onCancel={() => setRejectingAssignmentId(null)}
+          onSent={async () => {
+            setRejectingAssignmentId(null);
+            setSnack("Sent back.");
+            await reload();
+          }}
+        />
         <Dialog visible={reasonDialog !== null} onDismiss={() => setReasonDialog(null)}>
           <Dialog.Title>{reasonDialog?.kind === "decline" ? "Decline chore idea" : "Deny screen-time request"}</Dialog.Title>
           <Dialog.Content>

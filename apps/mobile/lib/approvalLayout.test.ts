@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-// The native renderer has no component test harness. Guard section placement
-// directly so grant history cannot bury actionable spend requests again.
+// Source-text guards for ParentHome, which is too large to mount here (see ROADMAP).
+// Component behavior belongs in components/*.test.tsx.
 describe("mobile approval layout", () => {
   it("opens settings with a fresh household snapshot and keeps bank labels adjacent", () => {
     const parent = readFileSync(new URL("../screens/ParentHome.tsx", import.meta.url), "utf8");
@@ -12,13 +12,6 @@ describe("mobile approval layout", () => {
     expect(bank).toMatch(/^<SettingLabel[^>]+\/>\s*<CurrencyAmountInput\s+label="Bank threshold \(0 = off\)"[^>]*\bvalue=\{form.bank_threshold\}/);
   });
 
-  it("shows an explicit add button and only removes the last window", () => {
-    const source = readFileSync(new URL("../components/TimeField.tsx", import.meta.url), "utf8");
-    expect(source).toContain('mode="outlined" icon="plus"');
-    expect(source).toContain("index === rows.length - 1");
-    expect(source).toContain("rows.slice(0, -1)");
-    expect(source).toContain('value ? sortWindows(value).split(",") : []');
-  });
   it("places spend requests before manual, queued, and historical grants", () => {
     const source = readFileSync(new URL("../screens/ParentHome.tsx", import.meta.url), "utf8");
     const spend = source.indexOf("{/* Spend requests */}");
@@ -38,20 +31,6 @@ describe("mobile approval layout", () => {
     const partial = source.indexOf("<PartialCredit", actions);
     expect(primary).toBeGreaterThan(actions);
     expect(partial).toBeGreaterThan(primary);
-  });
-
-  it("hides chore instructions until More details is pressed", () => {
-    const source = readFileSync(new URL("../components/ChoreNotes.tsx", import.meta.url), "utf8");
-    expect(source).toContain('{expanded && <Text variant="bodySmall"');
-    expect(source).toContain('{expanded ? "Less details" : "More details"}');
-  });
-
-  it("uses a cross-platform reason dialog when sending a chore back", () => {
-    const source = readFileSync(new URL("../screens/ParentHome.tsx", import.meta.url), "utf8");
-    expect(source).not.toContain("Alert.prompt(");
-    expect(source).toContain('label="What needs redone?"');
-    expect(source).toContain("sendBackWithPhotos(rejectingAssignmentId, rejectionReason.trim(), rejectionPhotos)");
-    expect(source).toContain("They will see this message.");
   });
 
   it("routes proposal approval through the create form prefill instead of an alert prompt", () => {
