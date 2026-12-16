@@ -254,7 +254,7 @@ describe("parent history and approval feedback (isolated PocketBase)", () => {
   it("pages one mixed grant history, keeps ID/timestamp ties, and never limits outstanding work", async () => {
     const child = kid.currentUser!.id;
     const hh = parent.currentUser!.household;
-    await parent.adjustBalance(child, 10_000, "History fixture funds");
+    await parent.adjustBalance(child, 200, "History fixture funds");
     const rows: { table: string; id: string; bonus: boolean }[] = [];
     for (let i = 0; i < 26; i++) {
       const bonus = i % 2 === 1;

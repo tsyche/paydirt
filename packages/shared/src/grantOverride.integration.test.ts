@@ -114,7 +114,7 @@ describe("Parent delivery override (isolated PocketBase)", () => {
       const r = await kid.redeemSavedTime(minutes, key, true);
       return { id: (await kid.getTimeBank(child())).grants.find((g) => g.redemption === r.id)!.id, collection: "time_grants" as const };
     }
-    await parent.adjustBalance(child(), 1000, "Override purchase fixture");
+    await parent.adjustBalance(child(), 100, "Override purchase fixture");
     const r = await kid.submitScreenTimeRequest(child(), 15, 1);
     const before = await kid.getBalance(child());
     await parent.approveSpendRequest(r.id, parent.currentUser!.id);

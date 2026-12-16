@@ -133,7 +133,7 @@ test("screen-time request is priced from the household rate set in settings", as
     await signIn(page);
     await page.getByRole("button", { name: /Settings/ }).click();
     await page.locator(".settings-panel").getByText("Reward expiry and conversion", { exact: true }).click();
-    await page.getByLabel(/per screen-time minute/).fill("2");
+    await page.getByLabel("Screen-time price per minute", { exact: true }).fill("2");
     await page.getByRole("button", { name: "Save", exact: true }).click();
     await expect.poll(async () => (await parent.getHousehold(householdId)).screen_rate).toBe(2);
 
