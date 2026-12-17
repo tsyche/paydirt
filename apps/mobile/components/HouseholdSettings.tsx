@@ -1,7 +1,7 @@
 import { CurrencyAmountInput } from "./CurrencyAmountInput";
 import { ExpiryPreview } from "./ExpiryPreview";
 import { DeliverySchedule } from "./DeliverySchedule";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ScrollView, View } from "react-native";
 import {
   Button,
@@ -12,7 +12,7 @@ import {
   Text,
   } from "react-native-paper";
 import { TextInput } from "./TextInput";
-import { sortSchedule, type Household } from "@paydirt/shared";
+import { sortSchedule, type Household, type User } from "@paydirt/shared";
 import { CURRENCY_PRESETS, DEFAULT_CURRENCY_NAME, currencyDisplayName, screenRate, errorMessage, featureTip, kudosDefaultBucks, timeBankCapMinutes } from "@paydirt/shared";
 import { client } from "../lib/client";
 
@@ -82,6 +82,7 @@ export function HouseholdSettings({
     paused: household.paused ?? false,
     kids_see_balances: household.kids_see_balances ?? false,
     kids_see_stats: household.kids_see_stats ?? false,
+    direct_time_bonus_excluded: household.direct_time_bonus_excluded ?? [],
     quiet_start: household.quiet_start ?? "",
     quiet_end: household.quiet_end ?? "",
     streak_bonus_3: String(household.streak_bonus_3 ?? 0),
@@ -91,6 +92,26 @@ export function HouseholdSettings({
     allowance_amount: String(household.allowance_amount ?? 0),
     allowance_cadence: household.allowance_cadence ?? "weekly",
   });
+  const [parents, setParents] = useState<User[]>([]);
+  const [parentsError, setParentsError] = useState(false);
+  useEffect(() => {
+    if (!visible) return;
+    let active = true;
+    client.listParents(household.id).then((rows) => {
+      if (active) { setParents(rows); setParentsError(false); }
+    }).catch(() => { if (active) setParentsError(true); });
+    return () => { active = false; };
+  }, [visible, household.id]);
+
+  function setDirectTimeAllowed(id: string, allowed: boolean) {
+    setForm((current) => ({
+      ...current,
+      direct_time_bonus_excluded: allowed
+        ? current.direct_time_bonus_excluded.filter((excluded) => excluded !== id)
+        : [...current.direct_time_bonus_excluded, id],
+    }));
+  }
+
   // Labels follow the currency name as it is typed, not the saved one.
   const cur = currencyDisplayName({ currency_name: form.currency_name });
 
@@ -132,6 +153,7 @@ export function HouseholdSettings({
         paused: form.paused,
         kids_see_balances: form.kids_see_balances,
         kids_see_stats: form.kids_see_stats,
+        direct_time_bonus_excluded: form.direct_time_bonus_excluded,
         quiet_start: form.quiet_start,
         quiet_end: form.quiet_end,
         streak_bonus_3: num(form.streak_bonus_3),
@@ -264,6 +286,17 @@ export function HouseholdSettings({
               onValueChange={(v) => setForm((current) => ({ ...current, kids_see_balances: v }))}
               style={{ marginBottom: 8 }}
             />
+            </SettingsGroup>
+            <SettingsGroup title="Direct bonus time access">
+              {parentsError && <Text>Could not load parents.</Text>}
+              {parents.map((parent) => (
+                <View key={parent.id} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                  <Text>{parent.display_name}</Text>
+                  <Switch accessibilityLabel={`Allow direct bonus time for ${parent.display_name}`}
+                    value={!form.direct_time_bonus_excluded.includes(parent.id)}
+                    onValueChange={(allowed) => setDirectTimeAllowed(parent.id, allowed)} />
+                </View>
+              ))}
             </SettingsGroup>
             <SettingsGroup title="Allowance">
             <SettingLabel label="Allowance amount (0 = off)" tip="allowance_amount" />

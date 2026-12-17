@@ -75,7 +75,9 @@ export function KidDetail({
   const [tipKey, setTipKey] = useState<string | null>(null);
 
   const [adjustOpen, setAdjustOpen] = useState(false);
-  const [adjustMode, setAdjustMode] = useState<BonusMode>("grit");
+  const [selectedAdjustMode, setAdjustMode] = useState<BonusMode>("grit");
+  const canGiveTime = !household?.direct_time_bonus_excluded?.includes(client.currentUser?.id ?? "");
+  const adjustMode = canGiveTime ? selectedAdjustMode : "grit";
   const [bonusRequestKey, setBonusRequestKey] = useState("");
   const [adjustSign, setAdjustSign] = useState<1 | -1>(1);
   const [amount, setAmount] = useState("");
@@ -493,7 +495,7 @@ export function KidDetail({
             </Button>
           </Dialog.Actions>
           <Dialog.Content>
-            {adjustSign > 0 && !timeApplied && <Button disabled={saving} onPress={() => {
+            {canGiveTime && adjustSign > 0 && !timeApplied && <Button disabled={saving} onPress={() => {
               setAdjustMode(adjustMode === "grit" ? "time" : adjustMode === "time" ? "both" : "grit");
               setAmount("");
               setTimeAmount("");

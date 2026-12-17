@@ -327,6 +327,22 @@ describe("Earned-time bank (isolated PocketBase)", () => {
     }
   });
 
+  it("blocks direct bonus time for excluded parents and allows it after re-enabling", async () => {
+    const coParent = new PaydirtClient(url);
+    await coParent.login("parent2@test.local", "password123");
+    const excluded = coParent.currentUser!.id;
+    await parent.updateHousehold(hh(), { direct_time_bonus_excluded: [excluded] });
+    try {
+      await expect(coParent.giveBonusMinutes(child(), 5, "Excluded parent", "excluded_parent_test")).rejects.toMatchObject({ status: 403 });
+      const allowed = await parent.giveBonusMinutes(child(), 5, "Allowed parent", "allowed_parent_test");
+      expect(allowed.given_by).toBe(parent.currentUser!.id);
+    } finally {
+      await parent.updateHousehold(hh(), { direct_time_bonus_excluded: [] });
+    }
+    const restored = await coParent.giveBonusMinutes(child(), 5, "Re-enabled parent", "enabled_parent_test");
+    expect(restored.given_by).toBe(excluded);
+  });
+
   it("does not treat standalone parent bonuses as chore-earning streak days", async () => {
     const fresh = await admin.collection("users").create({ email: "bonus-streak@test.local", password: "password123", passwordConfirm: "password123",
       verified: true, role: "child", display_name: "Bonus streak", household: hh() });

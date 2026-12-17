@@ -6,6 +6,10 @@ onRecordCreateRequest((e) => {
   if (child.getString("role") !== "child" || child.getString("household") !== e.auth.getString("household")) {
     throw new ForbiddenError("Choose a child in your household.");
   }
+  const household = e.app.findRecordById("households", child.getString("household"));
+  if (household.getStringSlice("direct_time_bonus_excluded").includes(e.auth.id)) {
+    throw new ForbiddenError("Direct bonus time is disabled for your account.");
+  }
   const minutes = r.getFloat("minutes");
   if (!Number.isInteger(minutes) || minutes < 5 || minutes > 120 || minutes % 5 !== 0) {
     throw new BadRequestError("Bonus time must be 5–120 minutes in five-minute steps.");

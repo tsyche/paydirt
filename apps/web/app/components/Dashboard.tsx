@@ -348,7 +348,7 @@ export function Dashboard({
             <StreakHistory child={kid.id} />
             <EarnedTimeBank childId={kid.id} />
             <div className="inline kid-toolbar">
-              <AdjustControl kid={kid} goodsRate={kidRate(kid)} currencyName={currencyName} onAdjusted={reload} />
+              <AdjustControl canGiveTime={!household?.direct_time_bonus_excluded?.includes(client.currentUser?.id ?? "")} kid={kid} goodsRate={kidRate(kid)} currencyName={currencyName} onAdjusted={reload} />
               <KudosControl
                 kid={kid}
                 household={household}
@@ -1252,9 +1252,10 @@ function CoParentsPanel({ householdId, selfId }: { householdId: string; selfId: 
   );
 }
 
-function AdjustControl({ kid, goodsRate, currencyName, onAdjusted }: { kid: User; goodsRate: number; currencyName: string; onAdjusted: () => void }) {
+function AdjustControl({ canGiveTime, kid, goodsRate, currencyName, onAdjusted }: { canGiveTime: boolean; kid: User; goodsRate: number; currencyName: string; onAdjusted: () => void }) {
   const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<BonusMode>("grit");
+  const [selectedMode, setMode] = useState<BonusMode>("grit");
+  const mode = canGiveTime ? selectedMode : "grit";
   const [requestKey, setRequestKey] = useState("");
   const [amount, setAmount] = useState(0);
   const [amountUnit, setAmountUnit] = useState<AdjustmentUnit>("grit");
@@ -1329,7 +1330,7 @@ function AdjustControl({ kid, goodsRate, currencyName, onAdjusted }: { kid: User
   return (
     <div className="stack panel-full">
       <div className="inline">
-        <select
+        {canGiveTime && <select
           aria-label="Bonus type"
           value={mode}
           disabled={busy || timeApplied}
@@ -1338,7 +1339,7 @@ function AdjustControl({ kid, goodsRate, currencyName, onAdjusted }: { kid: User
           <option value="grit">Grit bonus / deduction</option>
           <option value="time">Bonus screen minutes</option>
           <option value="both">Grit + screen minutes</option>
-        </select>
+        </select>}
         {showGrit && (
           <>
             <select

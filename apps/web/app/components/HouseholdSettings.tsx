@@ -5,7 +5,7 @@ import { ExpiryPreview } from "./ExpiryPreview";
 import { DeliverySchedule } from "./DeliverySchedule";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { Household } from "@paydirt/shared";
+import type { Household, User } from "@paydirt/shared";
 import { CURRENCY_PRESETS, DEFAULT_CURRENCY_NAME, currencyDisplayName, featureTip, kudosDefaultBucks, screenRate, sortSchedule, timeBankCapMinutes } from "@paydirt/shared";
 import { client } from "../lib/client";
 
@@ -96,6 +96,7 @@ export function HouseholdSettings({
     paused: household.paused ?? false,
     kids_see_balances: household.kids_see_balances ?? false,
     kids_see_stats: household.kids_see_stats ?? false,
+    direct_time_bonus_excluded: household.direct_time_bonus_excluded ?? [],
     quiet_start: household.quiet_start ?? "",
     quiet_end: household.quiet_end ?? "",
     streak_bonus_3: household.streak_bonus_3 ?? 0,
@@ -106,6 +107,26 @@ export function HouseholdSettings({
     allowance_cadence: household.allowance_cadence ?? "weekly",
   });
   const [form, setForm] = useState(savedForm);
+  const [parents, setParents] = useState<User[]>([]);
+  const [parentsError, setParentsError] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    client.listParents(household.id).then((rows) => {
+      if (active) { setParents(rows); setParentsError(false); }
+    }).catch(() => { if (active) setParentsError(true); });
+    return () => { active = false; };
+  }, [open, household.id]);
+
+  function setDirectTimeAllowed(id: string, allowed: boolean) {
+    setForm((current) => ({
+      ...current,
+      direct_time_bonus_excluded: allowed
+        ? current.direct_time_bonus_excluded.filter((excluded) => excluded !== id)
+        : [...current.direct_time_bonus_excluded, id],
+    }));
+  }
+
   // Labels follow the currency name as it is typed, not the saved one.
   const cur = currencyDisplayName({ currency_name: form.currency_name });
 
@@ -313,6 +334,16 @@ export function HouseholdSettings({
             onChange={(e) => setForm({ ...form, kids_see_balances: e.target.checked })}
           />
         </div>
+        </details>
+        <details className="settings-group"><summary>Direct bonus time access</summary>
+          {parentsError && <p>Could not load parents.</p>}
+          {parents.map((parent) => (
+            <label key={parent.id} style={{ display: "block" }}>
+              <input type="checkbox" checked={!form.direct_time_bonus_excluded.includes(parent.id)}
+                onChange={(event) => setDirectTimeAllowed(parent.id, event.target.checked)} />
+              {parent.display_name}
+            </label>
+          ))}
         </details>
         <details className="settings-group"><summary>Allowance and streak bonuses</summary>
         <div className="settings-row">
