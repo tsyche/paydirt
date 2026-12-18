@@ -5,14 +5,15 @@ function rows(app, child) {
 function available(app, child) {
   return rows(app, child).reduce((total, row) => {
     const kind = row.getString("kind");
-    return total + (kind === "earn" || kind === "release" ? row.getInt("minutes") : kind === "reserve" ? -row.getInt("minutes") : 0);
+    return total + (kind === "earn" || kind === "release" ? row.getInt("minutes") : (kind === "reserve" || kind === "deduct") ? -row.getInt("minutes") : 0);
   }, 0);
 }
-function entry(app, child, kind, minutes, key, assignment, redemption, cappedMinutes = 0) {
+function entry(app, child, kind, minutes, key, assignment, redemption, cappedMinutes = 0, reason = "") {
   const row = new Record(app.findCollectionByNameOrId("time_ledger"));
   row.set("child", child); row.set("kind", kind); row.set("minutes", minutes);
   if (cappedMinutes) row.set("capped_minutes", cappedMinutes);
   row.set("event_key", key); row.set("assignment", assignment || ""); row.set("redemption", redemption || "");
+  if (reason) row.set("reason", reason);
   app.save(row);
 }
 function redeem(app, child, minutes, key, allowQueue, assignment) {
@@ -57,7 +58,7 @@ function award(app, assignment) {
   // Undelivered reservations can still be returned. Only delivery frees capacity.
   const occupied = rows(app, child).reduce((total, row) => {
     const kind = row.getString("kind");
-    return total + (kind === "earn" ? row.getInt("minutes") : kind === "redeem" ? -row.getInt("minutes") : 0);
+    return total + (kind === "earn" ? row.getInt("minutes") : (kind === "redeem" || kind === "deduct") ? -row.getInt("minutes") : 0);
   }, 0);
   const credited = Math.min(pay.minutes, Math.max(0, limit - Math.max(0, occupied)));
   // A zero-credit earn still records approval for streaks and retry safety.

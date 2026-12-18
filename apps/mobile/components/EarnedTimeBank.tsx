@@ -255,6 +255,7 @@ export function EarnedTimeBank({ childId, kidControl = false, detail = true }: {
       <Text variant="titleSmall">Earned-time history</Text>
       {bank.ledger.slice(0, historyLimit).map((row) => <View key={row.id}>
         <Text>{!kidControl && row.kind === "earn" ? approvalTraceLabel(row) : `${householdDateTime(row.created)} · ${timeBankEventLabel(row.kind)} · ${row.minutes} min`}</Text>
+        {!!row.reason && <Text variant="bodySmall">{row.reason}</Text>}
         {!!row.capped_minutes && <Text variant="bodySmall">{row.capped_minutes} min could not be saved because of the bank limit.</Text>}
         {!kidControl && row.kind === "earn" && traces.filter((trace) => trace.sources.some(({ source }) => source.id === row.id)).map((trace) => {
           const key = `${row.id}:${trace.grant.id}`;

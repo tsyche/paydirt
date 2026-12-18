@@ -19,6 +19,17 @@ onRecordCreateRequest((e) => {
     throw new BadRequestError("Kudos must go to a child in your household.");
   }
 
+  const minutes = e.record.getFloat("minutes");
+  if (minutes) {
+    const time = require(__hooks + "/lib/parentTime.js");
+    time.requireTimeAccess(e.app, auth, child);
+    time.validateGrantMinutes(minutes);
+  }
+  const key = e.record.getString("request_key");
+  if (key && !/^[a-zA-Z0-9_-]{10,100}$/.test(key)) throw new BadRequestError("Invalid request key.");
+  const bucks = e.record.getFloat("bucks");
+  if (bucks < 0 || (bucks > 0 && bucks < 1)) throw new BadRequestError("Use zero or at least 1 Grit.");
+
   // Never trust household, parent, or acknowledgement values from a client.
   e.record.set("household", auth.getString("household"));
   e.record.set("given_by", auth.id);
@@ -34,12 +45,12 @@ onRecordUpdateRequest((e) => {
     throw new ForbiddenError("Only the awarded child can acknowledge kudos.");
   }
 
-  for (const name of ["household", "child", "given_by", "reason"]) {
+  for (const name of ["household", "child", "given_by", "reason", "request_key"]) {
     if (e.record.getString(name) !== before.getString(name)) {
       throw new ForbiddenError("Kudos awards can't be edited.");
     }
   }
-  if (e.record.getFloat("bucks") !== before.getFloat("bucks")) {
+  if (["bucks", "minutes"].some((field) => e.record.getFloat(field) !== before.getFloat(field))) {
     throw new ForbiddenError("Kudos awards can't be edited.");
   }
   if (before.getString("seen_at") || !e.record.getString("seen_at")) {
@@ -58,15 +69,32 @@ onRecordCreate((e) => {
     try {
       const award = e.record;
       const child = db.findRecordById("users", award.getString("child"));
-      require(`${__hooks}/lib/gritBankCap.js`).requireCreditRoom(db, child, award.getFloat("bucks"));
+      const bucks = award.getFloat("bucks");
+      const minutes = award.getInt("minutes");
+      if (bucks) require(`${__hooks}/lib/gritBankCap.js`).requireCreditRoom(db, child, bucks);
+      if (minutes) {
+        const parent = db.findRecordById("users", award.getString("given_by"));
+        require(__hooks + "/lib/parentTime.js").requireTimeAccess(db, parent, child);
+      }
       e.next();
-      const tx = new Record(db.findCollectionByNameOrId("currency_transactions"));
-      tx.set("user", child.id);
-      tx.set("amount", award.getFloat("bucks"));
-      tx.set("type", "kudos");
-      tx.set("reason", award.getString("reason") ? "Kudos: " + award.getString("reason") : "Kudos");
-      tx.set("related_kudos", award.id);
-      db.save(tx);
+      if (bucks) {
+        const tx = new Record(db.findCollectionByNameOrId("currency_transactions"));
+        tx.set("user", child.id);
+        tx.set("amount", bucks);
+        tx.set("type", "kudos");
+        tx.set("reason", award.getString("reason") ? "Kudos: " + award.getString("reason") : "Kudos");
+        tx.set("related_kudos", award.id);
+        db.save(tx);
+      }
+      if (minutes) {
+        const grant = new Record(db.findCollectionByNameOrId("time_grants"));
+        grant.set("child", child.id);
+        grant.set("minutes", minutes);
+        grant.set("related_kudos", award.id);
+        require(__hooks + "/lib/parentTime.js").prepareGrant(db, grant, award.getString("given_by"),
+          award.getString("reason") || "Kudos");
+        db.save(grant);
+      }
     } finally { e.app = app; }
   });
 }, "kudos");
@@ -77,8 +105,10 @@ onRecordAfterCreateSuccess((e) => {
   const household = e.app.findRecordById("households", award.getString("household"));
   const currency = household.getString("currency_name") || "Grit";
   const reason = award.getString("reason");
-  const message =
-    "+" + award.getFloat("bucks") + " " + currency + (reason ? ": " + reason : "");
+  const rewards = [];
+  if (award.getFloat("bucks")) rewards.push("+" + award.getFloat("bucks") + " " + currency);
+  if (award.getInt("minutes")) rewards.push("+" + award.getInt("minutes") + " min");
+  const message = [rewards.join(" · "), reason].filter(Boolean).join(": ") || "You received Kudos!";
   const { notifyUser } = require(`${__hooks}/lib/ntfy.js`);
   notifyUser(e.app, child.id, "⭐ Great work!", message, "kudos");
   e.next();

@@ -130,6 +130,7 @@ export function EarnedTimeBank({ childId }: { childId: string }) {
       {bank.ledger.length === 0 && <p>No earned minutes yet.</p>}
       {bank.ledger.slice(0, historyLimit).map((row) => <div key={row.id}>
         <p>{row.kind === "earn" ? approvalTraceLabel(row) : `${householdDateTime(row.created)} · ${timeBankEventLabel(row.kind)} · ${row.minutes} min`}</p>
+        {!!row.reason && <p>{row.reason}</p>}
         {!!row.capped_minutes && <p>{row.capped_minutes} min could not be saved because of the bank limit.</p>}
         {row.kind === "earn" && traces.filter((trace) => trace.sources.some(({ source }) => source.id === row.id)).map((trace) => <details key={trace.grant.id}>
           <summary>{householdDateTime(trace.grant.created)} · {timeDeliveryOutcome(trace.grant).title}</summary>

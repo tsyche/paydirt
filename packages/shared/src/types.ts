@@ -292,6 +292,7 @@ export interface KudosAward extends BaseRecord {
   given_by: string; // -> users.id (parent)
   reason?: string;
   bucks: number;
+  minutes?: number;
   /** Server-written when the kid has seen the celebration. */
   seen_at?: string;
 }
@@ -371,7 +372,8 @@ export interface SpendRequest extends BaseRecord {
 /** Append-only minute accounting, separate from Grit and queued delivery. */
 export interface TimeLedgerEntry extends Omit<BaseRecord, "updated"> {
   child: string;
-  kind: "earn" | "reserve" | "redeem" | "release";
+  kind: "earn" | "reserve" | "redeem" | "release" | "deduct";
+  reason?: string;
   minutes: number;
   capped_minutes?: number;
   assignment?: string;

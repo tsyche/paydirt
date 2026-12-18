@@ -7,8 +7,10 @@ export const FEATURE_TIPS: Record<string, string> = {
     "One-click themed currency names. Pick one or type your own above.",
   bank_threshold:
     "When a kid's balance reaches this amount, it auto-banks into savings. 0 = off.",
+  balance_actions:
+    "Adjust balances adds or removes Grit or screen time for corrections and one-off gifts. Kudos recognizes something the kid did well and adds one to their badge. A Grit or screen-time reward is optional.",
   kudos_default_bucks:
-    "Starting amount for a parent Great work award. Each award can still use a different amount.",
+    "Usual Grit reward offered in the Kudos form. You can use a different amount or skip the reward.",
   expiry_days:
     "Days before unspent earnings expire. 0 = never expire (recommended for young kids).",
   goods_rate:

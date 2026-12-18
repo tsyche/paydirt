@@ -573,15 +573,33 @@ export class PaydirtClient {
   }
 
   /** Parent-only subjective "Great work" award. The server creates its ledger row. */
-  giveKudos(childId: string, bucks: number, reason = ""): Promise<KudosAward> {
+  async giveKudos(childId: string, bucks: number, reason = "", minutes = 0, requestKey = ""): Promise<KudosAward> {
     const parent = this.currentUser;
     if (!parent) throw new Error("Not logged in");
-    return this.pb.collection(Collections.Kudos).create<KudosAward>({
-      household: parent.household,
-      child: childId,
-      given_by: parent.id,
-      bucks,
-      reason: reason.trim(),
+    const awards = this.pb.collection(Collections.Kudos);
+    const note = reason.trim();
+    try {
+      return await awards.create<KudosAward>({
+        household: parent.household, child: childId, given_by: parent.id, bucks, reason: note,
+        ...(minutes ? { minutes } : {}), ...(requestKey ? { request_key: requestKey } : {}),
+      });
+    } catch (error) {
+      if (!requestKey) throw error;
+      const result = await awards.getList<KudosAward>(1, 1, {
+        filter: this.pb.filter("given_by = {:p} && request_key = {:k}", { p: parent.id, k: requestKey }),
+      }).catch(() => null);
+      const previous = result?.items[0];
+      if (!previous) throw error;
+      if (previous.child !== childId || previous.bucks !== bucks || (previous.minutes || 0) !== minutes || (previous.reason || "") !== note) {
+        throw new Error("This Kudos was already sent with different details. Reopen the form to give another.");
+      }
+      return previous;
+    }
+  }
+
+  deductSavedTime(childId: string, minutes: number, reason: string, requestKey: string): Promise<{ ok: true }> {
+    return this.pb.send(`/api/paydirt/time-bank/deduct/${encodeURIComponent(childId)}`, {
+      method: "POST", body: { minutes, reason: reason.trim(), request_key: requestKey },
     });
   }
 

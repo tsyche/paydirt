@@ -13,7 +13,7 @@ export function timeBankCapMinutes(configured?: number): number {
 // Count reserved minutes until delivered, so returning a reservation never overfills the bank.
 export function timeBankOccupiedMinutes(ledger: TimeLedgerEntry[]): number {
   return Math.max(0, ledger.reduce((total, row) => total +
-    (row.kind === "earn" ? row.minutes : row.kind === "redeem" ? -row.minutes : 0), 0));
+    (row.kind === "earn" ? row.minutes : (row.kind === "redeem" || row.kind === "deduct") ? -row.minutes : 0), 0));
 }
 
 export function timeBankWarningLevel(occupied: number, limit: number): TimeBankWarningLevel | 0 {
@@ -35,7 +35,7 @@ export function timeBankWarningTitle(level: TimeBankWarningLevel, limit: number)
 
 export function timeBankTotals(ledger: TimeLedgerEntry[], grants: TimeGrant[], purchases: SpendRequest[] = []) {
   const available = ledger.reduce((total, row) => total +
-    (row.kind === "earn" || row.kind === "release" ? row.minutes : row.kind === "reserve" ? -row.minutes : 0), 0);
+    (row.kind === "earn" || row.kind === "release" ? row.minutes : (row.kind === "reserve" || row.kind === "deduct") ? -row.minutes : 0), 0);
   let reserved = 0;
   let queued = 0;
   for (const grant of [...grants, ...purchases]) {
@@ -52,7 +52,7 @@ export function canCancelTimeGrant(grant: TimeGrant) {
 }
 
 export function timeBankEventLabel(kind: TimeLedgerEntry["kind"]): string {
-  return { earn: "Earned", reserve: "Reserved for delivery", redeem: "Delivered", release: "Returned to savings" }[kind];
+  return { earn: "Earned", reserve: "Reserved for delivery", redeem: "Delivered", release: "Returned to savings", deduct: "Removed by parent" }[kind];
 }
 
 /** Acceptance is not delivery. Only persisted grant outcomes confirm arrival. */

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createServer } from "node:net";
 import { processFamilyLinkQueue } from "../../../packages/shared/src/familylinkQueue";
-import { PaydirtClient, currencyDisplayName } from "@paydirt/shared";
+import { PaydirtClient, currencyDisplayName, type User } from "@paydirt/shared";
 import { createElement, type ReactNode } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
@@ -351,9 +351,13 @@ describe("Native parent controls (isolated PocketBase)", () => {
     try {
       await settle(view, kidName);
       for (const [action, amount, delta] of [["Bonus", "2.50", 110], ["Deduct", "2.49", -109.56]] as const) {
-        const matching = view.root.findAllByType("button").find((node) => node.props.accessibilityLabel === action);
+        const matching = view.root.findAllByType("button").find((node) => node.props.accessibilityLabel === "Adjust balances");
         expect(matching).toBeDefined();
         await act(async () => { matching!.props.onPress(); });
+        if (action === "Deduct") {
+          const direction = view.root.findAllByType("select").find((node) => node.props.buttons?.some((item: { label: string }) => item.label === "Remove"));
+          await act(async () => direction!.props.onValueChange("-1"));
+        }
         await act(async () => {
           view.root.findAllByType("input").find((node) => node.props.label === `Amount (${currencyDisplayName(household)})`)!.props.onChangeText("88");
         });
@@ -361,18 +365,87 @@ describe("Native parent controls (isolated PocketBase)", () => {
         await act(async () => { button(view, "Use dollars ($)").props.onPress(); });
         await act(async () => {
           view.root.findAllByType("input").find((node) => node.props.label === "Dollar amount ($)")!.props.onChangeText(amount);
-          view.root.findAllByType("input").find((node) => node.props.label === "Reason")!.props.onChangeText(`Native dollar ${action}`);
+          view.root.findAllByType("input").find((node) => node.props.label === (action === "Bonus" ? "Reason (optional)" : "Reason"))!.props.onChangeText(`Native dollar ${action}`);
         });
         await settle(view, `${Math.abs(delta)} ${currencyDisplayName(household)}`);
-        const save = button(view, action === "Bonus" ? "Add" : "Deduct");
+        const save = button(view, "Apply");
         expect(save.props.disabled).toBe(false);
         await act(async () => { save.props.onPress(); await new Promise((done) => setTimeout(done, 100)); });
-        await settle(view, action === "Bonus" ? "Bonus added" : "Deducted.");
+        await settle(view, action === "Bonus" ? "Balance adjustment saved." : "Balance reduced.");
       }
       expect(await parent.getBalance(target)).toBeCloseTo(before + 0.44, 8);
       const rows = await parent.listTransactions(target);
       expect(rows.filter((row) => row.reason?.startsWith("Native dollar ")).map((row) => row.amount).sort((a, b) => a - b)).toEqual([-109.56, 110]);
     } finally { await act(async () => view.unmount()); }
+  });
+
+  it("explains the two actions and sends Kudos without changing the balance", async () => {
+    const admin = new PaydirtClient(url);
+    await admin.pb.collection("_superusers").authWithPassword("admin@paydirt.local", "password123");
+    const household = await parent.getHousehold(parent.currentUser!.household);
+    const child = await admin.pb.collection("users").create<User>({
+      email: "kudos-no-reward@test.local", password: "password123", passwordConfirm: "password123",
+      display_name: "Kudos with no reward", role: "child", household: household.id,
+    });
+    let view!: ReactTestRenderer;
+    await act(async () => { view = create(createElement(KidDetail, { kidId: child.id, household, onClose() {} })); });
+    try {
+      await settle(view, child.display_name);
+      const pressLabel = async (label: string) => {
+        const node = view.root.findAllByType("button").find((item) => item.props.accessibilityLabel === label)!;
+        await act(async () => node.props.onPress());
+      };
+      await pressLabel("About balance adjustments and Kudos");
+      await settle(view, "A Grit or screen-time reward is optional.");
+      await act(async () => button(view, "OK").props.onPress());
+      await pressLabel("Kudos");
+      await settle(view, "Adds 1 Kudos");
+      await act(async () => {
+        view.root.findAllByType("input").find((node) => node.props.label === "What did they do well?")!.props.onChangeText("Kind to a friend");
+      });
+      await act(async () => button(view, "Give").props.onPress());
+      await settle(view, "Kudos sent");
+      expect(await parent.listKudosForChild(child.id)).toMatchObject([{ reason: "Kind to a friend", bucks: 0, minutes: 0 }]);
+      expect(await parent.getBalance(child.id)).toBe(0);
+    } finally { await act(async () => view.unmount()); }
+  });
+
+  it.each([false, true])("refreshes Kudos when another kid-home request fails (simplified=%s)", async (simplified) => {
+    const { KidPreview } = await import("../screens/KidPreview");
+    const admin = new PaydirtClient(url);
+    await admin.pb.collection("_superusers").authWithPassword("admin@paydirt.local", "password123");
+    const child = await admin.pb.collection("users").create<User>({
+      email: `kudos-refresh-${simplified}@test.local`, password: "password123", passwordConfirm: "password123",
+      display_name: "Kudos refresh", role: "child", household: parent.currentUser!.household,
+    });
+    const originalBeforeSend = kid.pb.beforeSend;
+    const rejectGoals = vi.fn();
+    let failGoals = false;
+    kid.pb.beforeSend = (requestUrl, options) => {
+      if (failGoals && new URL(requestUrl).pathname === "/api/collections/savings_goals/records") {
+        rejectGoals();
+        throw new Error("Goals temporarily unavailable");
+      }
+      return originalBeforeSend?.(requestUrl, options) ?? { url: requestUrl, options };
+    };
+    let view!: ReactTestRenderer;
+    try {
+      await parent.giveKudos(child.id, 1, "Existing Kudos");
+      await act(async () => { view = create(createElement(KidPreview, { kid: { ...child, simplified_mode: simplified }, onClose() {} })); });
+      await settle(view, "Great work ×1");
+      failGoals = true;
+      await act(async () => { await parent.giveKudos(child.id, 1, "Kudos during partial refresh"); });
+      await settle(view, "Great work ×2");
+      expect(rejectGoals).toHaveBeenCalled();
+      const kudosControls = view.root.findAllByType("button").filter((node) => node.props.accessibilityLabel === "Great work ×2");
+      expect(kudosControls).toHaveLength(2);
+      const history = kudosControls.find((node) => node.props.accessibilityState?.expanded !== undefined)!;
+      if (!history.props.accessibilityState.expanded) await act(async () => history.props.onPress());
+      await settle(view, "Kudos during partial refresh");
+    } finally {
+      kid.pb.beforeSend = originalBeforeSend;
+      if (view) await act(async () => view.unmount());
+    }
   });
 
   it("shows repeated streaks and each kudos award in the read-only kid preview", async () => {

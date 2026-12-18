@@ -69,3 +69,29 @@ onRecordCreateRequest((e) => {
   e.record.set("time_choice", "bank");
   e.next();
 }, "assignments");
+
+routerAdd("POST", "/api/paydirt/time-bank/deduct/{child}", (e) => {
+  if (e.auth.getString("role") !== "parent") throw new ForbiddenError("Only parents can remove saved time.");
+  const { minutes, request_key: key } = e.requestInfo().body;
+  const reason = String(e.requestInfo().body.reason || "").trim();
+  if (!Number.isSafeInteger(minutes) || minutes < 1 || !reason || reason.length > 500 ||
+      typeof key !== "string" || !/^[a-zA-Z0-9_-]{10,100}$/.test(key)) {
+    throw new BadRequestError("Enter whole minutes, a reason, and a valid request key.");
+  }
+  e.app.runInTransaction((tx) => {
+    const child = tx.findRecordById("users", e.request.pathValue("child"));
+    require(__hooks + "/lib/parentTime.js").requireTimeAccess(tx, e.auth, child);
+    const eventKey = `deduct:${e.auth.id}:${key}`;
+    const [prior] = tx.findRecordsByFilter("time_ledger", "event_key = {:key}", "", 1, 0, { key: eventKey });
+    if (prior) {
+      if (prior.getString("child") !== child.id || prior.getInt("minutes") !== minutes || prior.getString("reason") !== reason) {
+        throw new BadRequestError("This request was already used for a different adjustment.");
+      }
+      return;
+    }
+    const bank = require(__hooks + "/lib/timeBank.js");
+    if (bank.available(tx, child.id) < minutes) throw new BadRequestError("Not enough saved minutes.");
+    bank.entry(tx, child.id, "deduct", minutes, eventKey, "", "", 0, reason);
+  });
+  return e.json(200, { ok: true });
+}, $apis.requireAuth());

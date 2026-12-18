@@ -11,7 +11,7 @@ import PocketBase from "pocketbase";
 import { PaydirtClient } from "./client";
 import { EventSource } from "eventsource";
 import { createRefreshQueue } from "./realtime";
-import { timeBankTotals } from "./timeBank";
+import { timeBankOccupiedMinutes, timeBankTotals } from "./timeBank";
 import { processFamilyLinkQueue } from "./familylinkQueue";
 
 (globalThis as { EventSource?: unknown }).EventSource = EventSource;
@@ -327,6 +327,42 @@ describe("Earned-time bank (isolated PocketBase)", () => {
     }
   });
 
+  it("deducts only available saved minutes and retries the same adjustment once", async () => {
+    await earn(25);
+    const before = (await totals()).available;
+    await expect(parent.deductSavedTime(child(), before + 1, "Too much", "time_deduct_overdraw")).rejects.toMatchObject({ status: 400 });
+    await expect(kid.deductSavedTime(child(), 5, "Not a parent", "time_deduct_child")).rejects.toMatchObject({ status: 403 });
+    await parent.deductSavedTime(child(), 7, "Correct saved time", "time_deduct_retry");
+    await parent.deductSavedTime(child(), 7, "Correct saved time", "time_deduct_retry");
+    expect((await totals()).available).toBe(before - 7);
+    expect((await kid.getTimeBank(child())).ledger.filter((row) => row.reason === "Correct saved time")).toMatchObject([{ kind: "deduct", minutes: 7 }]);
+  });
+
+  it("gives Kudos with optional rewards and credits a retried combined award once", async () => {
+    const fresh = await admin.collection("users").create({ email: "optional-kudos@test.local", password: "password123", passwordConfirm: "password123",
+      verified: true, role: "child", display_name: "Optional Kudos", household: hh() });
+    const before = await parent.getBalance(fresh.id);
+    await parent.giveKudos(fresh.id, 0, "Nice work");
+    expect(await parent.getBalance(fresh.id)).toBe(before);
+    const time = await parent.giveKudos(fresh.id, 0, "Time reward", 5, "kudos_time_only");
+    const both = await parent.giveKudos(fresh.id, 4, "Two rewards", 10, "kudos_both_retry");
+    expect((await parent.giveKudos(fresh.id, 4, "Two rewards", 10, "kudos_both_retry")).id).toBe(both.id);
+    expect(await parent.getBalance(fresh.id)).toBe(before + 4);
+    expect(await parent.listKudosForChild(fresh.id)).toHaveLength(3);
+    expect(time.minutes).toBe(5);
+    expect((await parent.listBonusGrants(hh())).filter((row) => row.child === fresh.id)).toHaveLength(2);
+    const parentId = parent.currentUser!.id;
+    await parent.updateHousehold(hh(), { direct_time_bonus_excluded: [parentId] });
+    try {
+      await expect(parent.giveKudos(fresh.id, 2, "Unavailable time reward", 5, "kudos_disabled_time")).rejects.toMatchObject({ status: 403 });
+      await expect(parent.deductSavedTime(child(), 1, "Unavailable time adjustment", "time_disabled_remove")).rejects.toMatchObject({ status: 403 });
+      expect(await parent.getBalance(fresh.id)).toBe(before + 4);
+      expect(await parent.listKudosForChild(fresh.id)).toHaveLength(3);
+    } finally {
+      await parent.updateHousehold(hh(), { direct_time_bonus_excluded: [] });
+    }
+  });
+
   it("blocks direct bonus time for excluded parents and allows it after re-enabling", async () => {
     const coParent = new PaydirtClient(url);
     await coParent.login("parent2@test.local", "password123");
@@ -518,7 +554,7 @@ describe("Earned-time bank (isolated PocketBase)", () => {
 
   it("caps chore earnings and holds space for cancelable redemptions", async () => {
     const snapshot = await kid.getTimeBank(child());
-    const occupied = snapshot.ledger.reduce((sum, row) => sum + (row.kind === "earn" ? row.minutes : row.kind === "redeem" ? -row.minutes : 0), 0);
+    const occupied = timeBankOccupiedMinutes(snapshot.ledger);
     const limit = Math.max(15, occupied + 20);
     expect(snapshot.limit).toBe(1440);
     await expect(parent.updateHousehold(hh(), { time_bank_cap_minutes: 14 })).rejects.toThrow();
@@ -547,13 +583,19 @@ describe("Earned-time bank (isolated PocketBase)", () => {
   it("refuses rollback when it would destroy a populated saved-minute ledger", async () => {
     const exit = new Promise<void>((done) => server!.once("exit", () => done()));
     server!.kill(); await exit;
+    const binary = join(repo, "pocketbase/pocketbase");
+    const args = ["--dir", join(root, "data"), "--migrationsDir", join(repo, "pocketbase/pb_migrations")];
+    expect(() => execFileSync(binary, ["migrate", "down", "1", ...args], { input: "y\n", stdio: "pipe" })).toThrow(/Preserve recorded awards and time deductions/);
     const fixture = new DatabaseSync(join(root, "data/data.db"));
     try {
+      // Remove fixtures protected by newer migrations so the older safeguard can be tested.
+      fixture.prepare("DELETE FROM time_ledger WHERE kind = 'deduct'").run();
+      fixture.prepare("DELETE FROM time_grants WHERE related_kudos != ''").run();
+      fixture.prepare("DELETE FROM kudos WHERE bucks < 1 OR minutes > 0").run();
       fixture.prepare("DELETE FROM chore_messages").run();
       // Remove the cap-specific fixture so this test reaches the older ledger migration.
       fixture.prepare("DELETE FROM time_ledger WHERE capped_minutes > 0").run();
     } finally { fixture.close(); }
-    const binary = join(repo, "pocketbase/pocketbase");
     execFileSync(binary, ["migrate", "down", rollbackCount(repo, 1717000045), "--dir", join(root, "data"), "--migrationsDir", join(repo, "pocketbase/pb_migrations")], { input: "y\n", stdio: ["pipe", "ignore", "ignore"] });
     expect(() => execFileSync(binary, ["migrate", "down", "1", "--dir", join(root, "data"),
       "--migrationsDir", join(repo, "pocketbase/pb_migrations")], { input: "y\n", stdio: ["pipe", "ignore", "ignore"] })).toThrow();

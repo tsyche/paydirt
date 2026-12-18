@@ -100,7 +100,11 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
         client.getHousehold(user.household),
         client.getRecentBroadcasts(user.household, 3),
         client.listBroadcastReplies(user.id),
-        client.listKudosForChild(user.id),
+        client.listKudosForChild(user.id).then((rows) => {
+          // Keep the award history current even if another home-screen read fails.
+          setKudos(rows);
+          return rows;
+        }),
         client.listGoals(user.id),
         client.listSpendRequestsForChild(user.id),
         client.listQueuedGrantsForChild(user.id),
@@ -118,7 +122,6 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
       setRate(screenRate(household));
       setBroadcasts(bcs);
       setReplies(Object.fromEntries(reps.map((r) => [r.broadcast, r.code])));
-      setKudos(awards);
       setBankGoals(goals);
       setBankRequests(requests);
       setBankGrants(grants);

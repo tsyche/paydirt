@@ -32,7 +32,7 @@ import type {
   SpendRequest,
   User,
 } from "@paydirt/shared";
-import { kidsAtLimit, knownChoreNames, GOAL_NAME_MAX, GOAL_DETAILS_MAX, parseAssignDraft, serializeAssignDraft, AVATAR_COLORS, REACTIONS, undoApprovalPrompt, avatarUrl, currencyDisplayName, effectiveGoodsRate, kidAccent, kudosDefaultBucks, KUDOS_REASON_MAX, bankedTimeLabel, errorMessage, limitLabel, limitUnit, payLabel, approveTimePrompt, summarizeMonthActivity, waitingActionCount, payMode, validatePay, MINUTES_STEP, MAX_REWARD_MINUTES, validateAdjustBonus, submitAdjustBonus, partialBonusMessage, filterChoresByName } from "@paydirt/shared";
+import { kidsAtLimit, knownChoreNames, GOAL_NAME_MAX, GOAL_DETAILS_MAX, parseAssignDraft, serializeAssignDraft, AVATAR_COLORS, REACTIONS, undoApprovalPrompt, avatarUrl, currencyDisplayName, effectiveGoodsRate, kidAccent, kudosDefaultBucks, KUDOS_REASON_MAX, bankedTimeLabel, errorMessage, limitLabel, limitUnit, payLabel, approveTimePrompt, summarizeMonthActivity, waitingActionCount, payMode, validatePay, MINUTES_STEP, MAX_REWARD_MINUTES, validateBalanceAdjustment, validKudosReward, featureTip, submitAdjustBonus, partialBonusMessage, filterChoresByName } from "@paydirt/shared";
 import { dollarBankWarningLevel, dollarBankWarningTitle, adjustmentToGrit, currencyAmountPreview, goalProgressTarget, goalTargetLabel, previewGoalTarget, type AdjustmentUnit, type BonusMode } from "@paydirt/shared";
 import { client } from "../lib/client";
 import { HouseholdSettings } from "./HouseholdSettings";
@@ -355,6 +355,10 @@ export function Dashboard({
                 currencyName={currencyName}
                 onGiven={reload}
               />
+              <details className="balance-action-help">
+                <summary aria-label="About balance adjustments and Kudos" title="About balance adjustments and Kudos">ⓘ</summary>
+                <p>{featureTip("balance_actions")}</p>
+              </details>
               <GoalControl kid={kid} goodsRate={kidRate(kid)} currencyName={currencyName} onChanged={reload} />
             </div>
             <KidChores assignments={activeByKid[kid.id] ?? []} currencyName={currencyName} />
@@ -1256,6 +1260,7 @@ function AdjustControl({ canGiveTime, kid, goodsRate, currencyName, onAdjusted }
   const [open, setOpen] = useState(false);
   const [selectedMode, setMode] = useState<BonusMode>("grit");
   const mode = canGiveTime ? selectedMode : "grit";
+  const [removing, setRemoving] = useState(false);
   const [requestKey, setRequestKey] = useState("");
   const [amount, setAmount] = useState(0);
   const [amountUnit, setAmountUnit] = useState<AdjustmentUnit>("grit");
@@ -1266,12 +1271,13 @@ function AdjustControl({ canGiveTime, kid, goodsRate, currencyName, onAdjusted }
   // Partial success: the time half already landed; a retry must only send grit.
   const [timeApplied, setTimeApplied] = useState(false);
 
-  const grit = adjustmentToGrit(amount, amountUnit, goodsRate);
+  const grit = (removing ? -1 : 1) * adjustmentToGrit(amount, amountUnit, goodsRate);
   const preview = currencyAmountPreview(Math.abs(grit), amountUnit, goodsRate, currencyName);
-  const invalid = validateAdjustBonus({ mode, grit, minutes, reason }) !== null;
+  const invalid = validateBalanceAdjustment({ mode, grit, minutes, reason }, removing) !== null;
 
   function resetForm() {
     setMode("grit");
+    setRemoving(false);
     setAmount(0);
     setAmountUnit("grit");
     setMinutes(0);
@@ -1283,7 +1289,7 @@ function AdjustControl({ canGiveTime, kid, goodsRate, currencyName, onAdjusted }
 
   async function submit() {
     if (invalid) return;
-    if (mode !== "grit" && !timeApplied) {
+    if (!removing && mode !== "grit" && !timeApplied) {
       const what = mode === "both"
         ? `${minutes} bonus minutes and ${grit} grit`
         : `${minutes} bonus minutes`;
@@ -1295,8 +1301,10 @@ function AdjustControl({ canGiveTime, kid, goodsRate, currencyName, onAdjusted }
       {
         giveTime: timeApplied
           ? async () => {}
-          : () => client.giveBonusMinutes(kid.id, minutes, reason, requestKey),
-        giveGrit: () => client.adjustBalance(kid.id, grit, reason.trim()),
+          : () => removing
+            ? client.deductSavedTime(kid.id, minutes, reason, requestKey)
+            : client.giveBonusMinutes(kid.id, minutes, reason, requestKey),
+        giveGrit: () => client.adjustBalance(kid.id, grit, reason.trim() || "Manual adjustment"),
       },
       mode,
     );
@@ -1319,7 +1327,7 @@ function AdjustControl({ canGiveTime, kid, goodsRate, currencyName, onAdjusted }
         resetForm();
         setOpen(true);
       }}>
-        Bonus / deduct
+        Adjust balances
       </button>
     );
   }
@@ -1330,15 +1338,30 @@ function AdjustControl({ canGiveTime, kid, goodsRate, currencyName, onAdjusted }
   return (
     <div className="stack panel-full">
       <div className="inline">
+        <strong>Adjust balances for {kid.display_name}</strong>
+        <button className="primary sm" onClick={submit} disabled={busy || invalid}>Apply</button>
+        <button className="sm" disabled={busy} onClick={() => { resetForm(); setOpen(false); }}>Cancel</button>
+      </div>
+      <p className="muted" style={{ margin: 0 }}>Ledger adjustment only</p>
+      <div className="inline">
+        <select aria-label="Adjustment action" value={removing ? "remove" : "add"} disabled={busy || timeApplied}
+          onChange={(event) => {
+            const remove = event.target.value === "remove";
+            setRemoving(remove);
+            if (remove && mode === "both") setMode("grit");
+          }}>
+          <option value="add">Add</option>
+          <option value="remove">Remove</option>
+        </select>
         {canGiveTime && <select
-          aria-label="Bonus type"
+          aria-label="Balance to adjust"
           value={mode}
           disabled={busy || timeApplied}
           onChange={(e) => { setMode(e.target.value as BonusMode); setAmount(0); setMinutes(0); setError(""); }}
         >
-          <option value="grit">Grit bonus / deduction</option>
-          <option value="time">Bonus screen minutes</option>
-          <option value="both">Grit + screen minutes</option>
+          <option value="grit">{currencyName}</option>
+          <option value="time">Screen time</option>
+          {!removing && <option value="both">Both</option>}
         </select>}
         {showGrit && (
           <>
@@ -1358,7 +1381,7 @@ function AdjustControl({ canGiveTime, kid, goodsRate, currencyName, onAdjusted }
               value={amount}
               onChange={(e) => setAmount(Number(e.target.value))}
               style={{ width: 100 }}
-              placeholder={amountUnit === "dollars" ? "Dollars (±)" : mode === "both" ? "Grit (±)" : "Amount (±)"}
+              min={0}
               disabled={busy}
             />
           </>
@@ -1369,44 +1392,27 @@ function AdjustControl({ canGiveTime, kid, goodsRate, currencyName, onAdjusted }
             value={minutes}
             onChange={(e) => setMinutes(Number(e.target.value))}
             style={{ width: 100 }}
-            placeholder="Minutes (5–120)"
+            aria-label={removing ? "Saved minutes to remove" : "Minutes to give"}
+            placeholder={removing ? "Saved minutes" : "Minutes (5–120)"}
             disabled={busy || timeApplied}
           />
         )}
         <input
-          placeholder={mode === "time" ? "Reason (optional)" : "Reason"}
+          aria-label="Adjustment reason"
+          placeholder={removing ? "Reason" : "Reason (optional)"}
           maxLength={500}
           value={reason}
           onChange={(e) => setReason(e.target.value)}
           style={{ flex: 1 }}
           disabled={busy || timeApplied}
         />
-        <button
-          className="primary sm"
-          onClick={submit}
-          disabled={busy || invalid}
-        >
-          Apply
-        </button>
-        <button
-          className="sm"
-          disabled={busy}
-          onClick={() => { resetForm(); setOpen(false); }}
-        >
-          Cancel
-        </button>
       </div>
       {showGrit && preview && <p role="status" className="muted" style={{ margin: 0 }}>{preview}</p>}
       {showGrit && amountUnit === "dollars" && !Number.isFinite(grit) && (
         <p role="status" className="muted" style={{ margin: 0 }}>Enter a dollar amount with no more than two decimal places.</p>
       )}
-      <p style={{ fontSize: 12, color: "var(--md-on-surface-variant)", margin: 0 }}>
-        {mode === "time"
-          ? "Delivery follows the time window; cannot be undone"
-          : mode === "both"
-            ? "Positive = bonus · negative = deduction · one note covers both records"
-            : "Positive = bonus · Negative = deduction"}
-      </p>
+      {showTime && <p className="muted" style={{ margin: 0 }}>{removing ? "Removes saved minutes only." : "Delivery follows the time window."}</p>}
+      {timeApplied && <p className="muted" style={{ margin: 0 }}>Time already sent. Retry to apply the Grit adjustment.</p>}
       {error && <p className="error">{error}</p>}
     </div>
   );
@@ -1424,7 +1430,12 @@ function KudosControl({
   onGiven: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [amount, setAmount] = useState(kudosDefaultBucks(household));
+  const [amount, setAmount] = useState(0);
+  const [minutes, setMinutes] = useState(0);
+  const [requestKey, setRequestKey] = useState("");
+  const canGiveTime = !household?.direct_time_bonus_excluded?.includes(client.currentUser?.id ?? "");
+  const rewardMinutes = canGiveTime ? minutes : 0;
+  const valid = validKudosReward(amount, rewardMinutes);
   const goodsRate = effectiveGoodsRate(kid.goods_rate, household?.goods_rate);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1437,11 +1448,12 @@ function KudosControl({
   }
 
   async function submit() {
-    if (!Number.isFinite(amount) || amount < 1) return;
+    if (!valid || busy) return;
+    if (rewardMinutes && !window.confirm(`Give ${rewardMinutes} minutes with Kudos to ${kid.display_name}? Delivery follows the allowed window.`)) return;
     setBusy(true);
     setError("");
     try {
-      await client.giveKudos(kid.id, amount, reason);
+      await client.giveKudos(kid.id, amount, reason, rewardMinutes, requestKey);
       close();
       onGiven();
     } catch (e) {
@@ -1456,11 +1468,13 @@ function KudosControl({
       <button
         className="sm"
         onClick={() => {
-          setAmount(kudosDefaultBucks(household));
+          setAmount(0);
+          setMinutes(0);
+          setRequestKey(`${Date.now()}-${Math.random().toString(36).slice(2)}`);
           setOpen(true);
         }}
       >
-        ⭐ Give kudos
+        ⭐ Kudos
       </button>
     );
   }
@@ -1468,25 +1482,21 @@ function KudosControl({
   return (
     <div className="stack panel-full">
       <div className="inline">
-        <CurrencyAmountInput label={`Kudos amount for ${kid.display_name}`} currency={currencyName}
-          goodsRate={goodsRate} min={1} value={amount} onChange={setAmount} style={{ width: 100 }} />
-        <input
-          placeholder="Why? (optional)"
-          maxLength={KUDOS_REASON_MAX}
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          style={{ flex: 1 }}
-        />
-        <button className="primary sm" onClick={submit} disabled={busy || !Number.isFinite(amount) || amount < 1}>
-          Give
-        </button>
-        <button className="sm" onClick={close}>
-          Cancel
-        </button>
+        <strong>Kudos for {kid.display_name}</strong>
+        <button className="primary sm" onClick={submit} disabled={busy || !valid}>Give</button>
+        <button className="sm" disabled={busy} onClick={close}>Cancel</button>
       </div>
-      <p style={{ fontSize: 12, color: "var(--md-on-surface-variant)", margin: 0 }}>
-        For a rare great-work moment.
-      </p>
+      <p className="muted" style={{ margin: 0 }}>Adds 1 Kudos</p>
+      <input aria-label="What did they do well?" placeholder="What did they do well?"
+        maxLength={KUDOS_REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} disabled={busy} />
+      <div className="inline">
+        <CurrencyAmountInput label={`Kudos amount for ${kid.display_name}`} currency={currencyName}
+          goodsRate={goodsRate} min={0} value={amount} onChange={setAmount} style={{ width: 100 }} disabled={busy} />
+        <button className="sm" type="button" disabled={busy} onClick={() => setAmount(kudosDefaultBucks(household))}>Use usual {currencyName} amount</button>
+        {canGiveTime && <input type="number" aria-label="Kudos screen minutes" placeholder="Minutes (optional)"
+          min={0} max={120} step={5} value={minutes || ""} onChange={(event) => setMinutes(Number(event.target.value))} disabled={busy} />}
+      </div>
+      <p className="muted" style={{ margin: 0 }}>{canGiveTime ? "Rewards are optional. Give 5–120 minutes in five-minute steps." : "Grit reward is optional."}</p>
       {error && <p className="error">{error}</p>}
     </div>
   );

@@ -89,6 +89,7 @@ export function KudosAwardDetails({ award, currencyName, simple }: {
         <Text variant="bodySmall" style={[styles.metadataText, { color: colors.onSurfaceVariant }]}>
           {householdDateTime(award.created)}
         </Text>
+        {!!award.minutes && <Text variant="labelLarge" style={[styles.metadataText, { color: colors.primary }]}>{`+${award.minutes} min`}</Text>}
         {award.bucks > 0 && (
           <Text variant="labelLarge" style={[styles.metadataText, { color: colors.primary }]}>
             {`+${roundGrit(award.bucks)} ${currencyName}`}

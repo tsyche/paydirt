@@ -76,6 +76,19 @@ export function validateAdjustBonus(fields: AdjustBonusFields): string | null {
   return null;
 }
 
+export function validateBalanceAdjustment(fields: AdjustBonusFields, removing: boolean): string | null {
+  if (fields.mode === "time" && removing) {
+    if (!fields.reason.trim() || fields.reason.trim().length > BONUS_REASON_MAX) return "Enter a reason up to 500 characters.";
+    return Number.isSafeInteger(fields.minutes) && fields.minutes > 0 ? null : "Enter whole saved minutes to remove.";
+  }
+  if (fields.mode !== "time" && (removing ? fields.grit >= 0 : fields.grit <= 0)) return "Enter a positive amount.";
+  return validateAdjustBonus({ ...fields, reason: removing ? fields.reason : fields.reason.trim() || "Manual adjustment" });
+}
+
+export function validKudosReward(grit: number, minutes: number): boolean {
+  return Number.isFinite(grit) && (grit === 0 || grit >= 1) && (minutes === 0 || validBonusMinutes(minutes));
+}
+
 function minutesError(): string {
   return `Minutes must be ${BONUS_MINUTES_MIN}–${BONUS_MINUTES_MAX} in ${BONUS_MINUTES_STEP}-minute steps.`;
 }

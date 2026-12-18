@@ -22,16 +22,17 @@ test("dollar bonuses and deductions use the kid override and preserve fractional
     await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await page.getByRole("tab", { name: /Kids/ }).click();
     const card = page.getByTestId(`kid-card-${kid.id}`);
-    for (const [amount, delta] of [["2.50", 110], ["-2.49", -109.56]] as const) {
-      await card.getByRole("button", { name: "Bonus / deduct", exact: true }).click();
+    for (const [amount, delta] of [["2.50", 110], ["2.49", -109.56]] as const) {
+      await card.getByRole("button", { name: "Adjust balances", exact: true }).click();
+      if (delta < 0) await card.getByRole("combobox", { name: "Adjustment action" }).selectOption("remove");
       await card.getByRole("spinbutton", { name: "Grit amount" }).fill("88");
       await expect(card.getByRole("status")).toHaveText("about $2.00");
       await card.getByRole("combobox", { name: "Amount unit" }).selectOption("dollars");
       await card.getByRole("spinbutton", { name: "Dollar amount" }).fill(amount);
-      await card.getByPlaceholder("Reason", { exact: true }).fill(reason);
+      await card.getByLabel("Adjustment reason", { exact: true }).fill(reason);
       await expect(card.getByRole("status")).toHaveText(`${Math.abs(delta)} Grit`);
       await card.getByRole("button", { name: "Apply", exact: true }).click();
-      await expect(card.getByRole("button", { name: "Bonus / deduct", exact: true })).toBeVisible();
+      await expect(card.getByRole("button", { name: "Adjust balances", exact: true })).toBeVisible();
       netAdjustment += delta;
       expect(await parent.getBalance(kid.id)).toBeCloseTo(initialBalance + netAdjustment, 8);
     }

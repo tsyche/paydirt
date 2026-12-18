@@ -264,7 +264,7 @@ for (const unit of ["grit", "dollars"] as const) test(`parent gives Kudos in ${u
     await signIn(page);
     await goTab(page, /Kids/);
     const card = page.getByTestId(`kid-card-${kid.id}`);
-    await card.getByRole("button", { name: /Give kudos/ }).click();
+    await card.getByRole("button", { name: /^⭐ Kudos$/ }).click();
     const label = `Kudos amount for ${kid.display_name}`;
     if (unit === "dollars") {
       await card.getByLabel(`${label} unit`, { exact: true }).selectOption("dollars");
@@ -274,9 +274,9 @@ for (const unit of ["grit", "dollars"] as const) test(`parent gives Kudos in ${u
       await card.getByLabel(label, { exact: true }).fill("17");
       await expect(card.getByText(`about $${(17 / rate).toFixed(2)}`, { exact: true })).toBeVisible();
     }
-    await card.getByPlaceholder("Why? (optional)").fill(reason);
+    await card.getByPlaceholder("What did they do well?").fill(reason);
     await card.getByRole("button", { name: "Give", exact: true }).click();
-    await expect(card.getByRole("button", { name: /Give kudos/ })).toBeVisible();
+    await expect(card.getByRole("button", { name: /^⭐ Kudos$/ })).toBeVisible();
 
     await expect.poll(async () =>
       (await parent.listKudosForChild(kid.id)).some((award) => award.reason === reason),

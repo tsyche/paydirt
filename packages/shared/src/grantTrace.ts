@@ -10,7 +10,7 @@ type Allocation = { source: TraceLedgerEntry; minutes: number };
 
 /** Historical bank accounting is pooled. Attribute it oldest-earned-first for display. */
 export function grantTraces(ledger: TraceLedgerEntry[], grants: TraceGrant[]) {
-  const order = { earn: 0, reserve: 1, redeem: 2, release: 3 };
+  const order = { earn: 0, reserve: 1, redeem: 2, release: 3, deduct: 4 };
   const chronological = [...ledger].sort((a, b) => a.created.localeCompare(b.created) || order[a.kind] - order[b.kind] || a.id.localeCompare(b.id));
   const lots: Allocation[] = [];
   const reservations = new Map<string, Allocation[]>();
@@ -20,11 +20,12 @@ export function grantTraces(ledger: TraceLedgerEntry[], grants: TraceGrant[]) {
       lots.push({ source: row, minutes: row.minutes });
       continue;
     }
-    if (!row.redemption) continue;
-    const history = events.get(row.redemption) ?? [];
-    history.push(row);
-    events.set(row.redemption, history);
-    if (row.kind === "reserve") {
+    if (row.redemption) {
+      const history = events.get(row.redemption) ?? [];
+      history.push(row);
+      events.set(row.redemption, history);
+    }
+    if (row.kind === "deduct" || (row.kind === "reserve" && row.redemption)) {
       let remaining = row.minutes;
       const used: Allocation[] = [];
       for (const lot of lots) {
@@ -35,8 +36,8 @@ export function grantTraces(ledger: TraceLedgerEntry[], grants: TraceGrant[]) {
         used.push({ source: lot.source, minutes: take });
         if (remaining === 0) break;
       }
-      reservations.set(row.redemption, used);
-    } else if (row.kind === "release") {
+      if (row.kind === "reserve" && row.redemption) reservations.set(row.redemption, used);
+    } else if (row.kind === "release" && row.redemption) {
       let remaining = row.minutes;
       for (const allocation of [...(reservations.get(row.redemption) ?? [])].reverse()) {
         const restored = Math.min(allocation.minutes, remaining);

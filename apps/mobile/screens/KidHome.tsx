@@ -156,7 +156,11 @@ export function KidHome({
         client.listActiveAssignmentsForChild(user.id),
         client.listApprovedHistory(user.id, 50, previewChild),
         client.listGoals(user.id),
-        client.listKudosForChild(user.id),
+        client.listKudosForChild(user.id).then((rows) => {
+          // Keep the award history current even if another home-screen read fails.
+          setKudos(rows);
+          return rows;
+        }),
         client.listIncomingSwaps(user.id),
         client.listChildren(user.household),
         client.getHousehold(user.household),
@@ -173,7 +177,6 @@ export function KidHome({
       setAssignments(list as Expanded[]);
       setHistory(hist as Expanded[]);
       setGoals(gs);
-      setKudos(awards);
       setBankRequests(requests);
       setBankGrants(grants);
       setSwapsIn((swaps as Expanded[]).filter((s) => s.child !== user.id));

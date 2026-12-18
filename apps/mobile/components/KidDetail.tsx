@@ -20,6 +20,7 @@ import {
   Button,
   IconButton,
   Snackbar,
+  SegmentedButtons,
   useTheme,
 } from "react-native-paper";
 import { TextInput } from "./TextInput";
@@ -27,7 +28,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import type { Assignment, Chore, Household, SavingsGoal, User, BonusMode } from "@paydirt/shared";
 import { dollarBankWarningLevel, dollarBankWarningTitle, adjustmentToGrit, currencyAmountPreview, type AdjustmentUnit } from "@paydirt/shared";
 import { GoalEditor } from "./GoalEditor";
-import { goalProgressTarget, goalTargetLabel, KUDOS_REASON_MAX, avatarUrl, currencyDisplayName, featureTip, errorMessage, kidAccent, kudosDefaultBucks, payLabel, householdDateTime, effectiveGoodsRate, formatTime12, validateAdjustBonus, submitAdjustBonus, partialBonusMessage } from "@paydirt/shared";
+import { goalProgressTarget, goalTargetLabel, KUDOS_REASON_MAX, avatarUrl, currencyDisplayName, featureTip, errorMessage, kidAccent, kudosDefaultBucks, payLabel, householdDateTime, effectiveGoodsRate, formatTime12, validateBalanceAdjustment, validKudosReward, submitAdjustBonus, partialBonusMessage } from "@paydirt/shared";
 import { client } from "../lib/client";
 import { isNetworkError } from "../lib/reachability";
 import { useReachability } from "../lib/useReachability";
@@ -89,6 +90,8 @@ export function KidDetail({
   const [saving, setSaving] = useState(false);
   const [kudosOpen, setKudosOpen] = useState(false);
   const [kudosAmount, setKudosAmount] = useState("");
+  const [kudosMinutes, setKudosMinutes] = useState("");
+  const [kudosRequestKey, setKudosRequestKey] = useState("");
   const [kudosReason, setKudosReason] = useState("");
   const [goalOpen, setGoalOpen] = useState(false);
   const [editingGoal, setEditingGoal] = useState<SavingsGoal>();
@@ -102,9 +105,10 @@ export function KidDetail({
   const goodsRate = effectiveGoodsRate(kid?.goods_rate, household?.goods_rate);
   const dollarBankWarning = dollarBankWarningLevel(kid?.balance ?? 0, goodsRate);
   const kudosGrit = Number(kudosAmount);
-  const validKudos = Number.isFinite(kudosGrit) && kudosGrit >= 1;
+  const kudosTime = canGiveTime ? Number(kudosMinutes) : 0;
+  const validKudos = validKudosReward(kudosGrit, kudosTime);
   const adjustmentAmount = Number(amount.replace(",", "."));
-  const adjustmentGrit = adjustSign * Math.abs(adjustmentToGrit(adjustmentAmount, amountUnit, goodsRate));
+  const adjustmentGrit = adjustSign * adjustmentToGrit(adjustmentAmount, amountUnit, goodsRate);
   const adjustmentPreview = currencyAmountPreview(Math.abs(adjustmentGrit), amountUnit, goodsRate, currencyName);
   const dollarValue =
     kid && goodsRate > 0 ? (kid.balance / goodsRate).toFixed(2) : null;
@@ -143,10 +147,10 @@ export function KidDetail({
     wasReachable.current = reachable;
   }, [reachable, reload]);
 
-  function openAdjust(sign: 1 | -1) {
+  function openAdjust() {
     setAdjustMode("grit");
     setBonusRequestKey(`${Date.now()}-${Math.random().toString(36).slice(2)}`);
-    setAdjustSign(sign);
+    setAdjustSign(1);
     setAmount("");
     setAmountUnit("grit");
     setTimeAmount("");
@@ -158,7 +162,7 @@ export function KidDetail({
   async function saveAdjust() {
     const grit = adjustmentGrit;
     const minutes = Number(timeAmount);
-    const invalid = validateAdjustBonus({ mode: adjustMode, grit, minutes, reason });
+    const invalid = validateBalanceAdjustment({ mode: adjustMode, grit, minutes, reason }, adjustSign < 0);
     if (invalid) {
       setSnack(invalid);
       return;
@@ -168,7 +172,9 @@ export function KidDetail({
       {
         giveTime: timeApplied
           ? async () => {}
-          : () => client.giveBonusMinutes(kidId, minutes, reason, bonusRequestKey),
+          : () => adjustSign < 0
+            ? client.deductSavedTime(kidId, minutes, reason, bonusRequestKey)
+            : client.giveBonusMinutes(kidId, minutes, reason, bonusRequestKey),
         giveGrit: () => client.adjustBalance(kidId, grit, reason.trim() || "Manual adjustment"),
       },
       adjustMode,
@@ -182,14 +188,14 @@ export function KidDetail({
       return;
     }
     setAdjustOpen(false);
-    if (adjustMode === "both") setSnack("Grit + time bonus sent 🎉");
-    else if (adjustMode === "time") setSnack("Bonus time sent ⏱");
-    else setSnack(adjustSign > 0 ? "Bonus added 🎉" : "Deducted.");
+    setSnack(adjustSign < 0 ? "Balance reduced." : "Balance adjustment saved.");
     await reload();
   }
 
   function openKudos() {
-    setKudosAmount(String(kudosDefaultBucks(household)));
+    setKudosAmount("");
+    setKudosMinutes("");
+    setKudosRequestKey(`${Date.now()}-${Math.random().toString(36).slice(2)}`);
     setKudosReason("");
     setKudosOpen(true);
   }
@@ -198,7 +204,7 @@ export function KidDetail({
     if (!validKudos) return;
     setSaving(true);
     try {
-      await client.giveKudos(kidId, kudosGrit, kudosReason);
+      await client.giveKudos(kidId, kudosGrit, kudosReason, kudosTime, kudosRequestKey);
       setKudosOpen(false);
       setSnack("Kudos sent ⭐");
       await reload();
@@ -279,9 +285,9 @@ export function KidDetail({
         <EarnedTimeBank childId={kidId} />
 
         <View style={styles.adjustRow}>
-          <ChunkyButton label="Bonus" icon="plus" disabled={!kid} onPress={() => openAdjust(1)} style={styles.adjustBtn} />
-          <ChunkyButton label="Deduct" icon="minus" tone="danger" disabled={!kid} onPress={() => openAdjust(-1)} style={styles.adjustBtn} />
+          <ChunkyButton label="Adjust balances" icon="tune-variant" disabled={!kid} onPress={openAdjust} style={styles.adjustBtn} />
           <ChunkyButton label="Kudos" icon="star" disabled={!kid} onPress={openKudos} style={styles.adjustBtn} />
+          <IconButton icon="information-outline" accessibilityLabel="About balance adjustments and Kudos" onPress={() => setTipKey("balance_actions")} />
         </View>
 
         <Text
@@ -478,32 +484,35 @@ export function KidDetail({
 
       <Portal>
         <Dialog visible={adjustOpen} onDismiss={() => { if (!saving) setAdjustOpen(false); }}>
-          <Dialog.Title>{adjustSign > 0 ? "Add bonus" : "Deduct"}</Dialog.Title>
+          <Dialog.Title>Adjust balances</Dialog.Title>
           <Dialog.Actions>
             <Button disabled={saving} onPress={() => setAdjustOpen(false)}>Cancel</Button>
             <Button onPress={() => {
               const confirm = () => void saveAdjust();
-              if (adjustMode === "time") Alert.alert("Give bonus time?", `Give ${timeAmount} minutes? This cannot be undone.`, [
+              if (adjustSign > 0 && adjustMode === "time") Alert.alert("Give bonus time?", `Give ${timeAmount} minutes? This cannot be undone.`, [
                 { text: "Cancel", style: "cancel" }, { text: "Give time", onPress: confirm },
               ]);
-              else if (adjustMode === "both") Alert.alert("Give grit + time?", `Give ${timeAmount} minutes and ${adjustmentGrit} grit to ${kid?.display_name ?? "this kid"}? Time cannot be undone.`, [
+              else if (adjustMode === "both" && !timeApplied) Alert.alert("Give grit + time?", `Give ${timeAmount} minutes and ${adjustmentGrit} grit to ${kid?.display_name ?? "this kid"}? Time cannot be undone.`, [
                 { text: "Cancel", style: "cancel" }, { text: "Give both", onPress: confirm },
               ]);
               else confirm();
-            }} disabled={saving || validateAdjustBonus({ mode: adjustMode, grit: adjustmentGrit, minutes: Number(timeAmount), reason }) !== null}>
-              {adjustSign > 0 ? "Add" : "Deduct"}
+            }} disabled={saving || validateBalanceAdjustment({ mode: adjustMode, grit: adjustmentGrit, minutes: Number(timeAmount), reason }, adjustSign < 0) !== null}>
+              Apply
             </Button>
           </Dialog.Actions>
-          <Dialog.Content>
-            {canGiveTime && adjustSign > 0 && !timeApplied && <Button disabled={saving} onPress={() => {
-              setAdjustMode(adjustMode === "grit" ? "time" : adjustMode === "time" ? "both" : "grit");
-              setAmount("");
-              setTimeAmount("");
-            }}>
-              {adjustMode === "grit" ? "Switch to bonus screen minutes" : adjustMode === "time" ? "Switch to grit + time" : "Switch to grit bonus"}
-            </Button>}
+          <Dialog.ScrollArea><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.adjustFields}>
+            <Text variant="bodySmall">Ledger adjustment only</Text>
+            <SegmentedButtons value={String(adjustSign)} onValueChange={(value) => {
+              setAdjustSign(value === "1" ? 1 : -1);
+              if (value === "-1" && adjustMode === "both") setAdjustMode("grit");
+            }} buttons={[{ value: "1", label: "Add", disabled: saving || timeApplied }, { value: "-1", label: "Remove", disabled: saving || timeApplied }]} />
+            {canGiveTime && <SegmentedButtons value={adjustMode} onValueChange={(value) => setAdjustMode(value as BonusMode)} buttons={[
+              { value: "grit", label: currencyName, disabled: saving || timeApplied },
+              { value: "time", label: "Screen time", disabled: saving || timeApplied },
+              ...(adjustSign > 0 ? [{ value: "both", label: "Both", disabled: saving || timeApplied }] : []),
+            ]} />}
             {timeApplied && <Text>Grit + time already started — this retry only sends the grit half.</Text>}
-            {(adjustMode === "time" || adjustMode === "both") && <Text>5–120 minutes in five-minute steps. Delivery follows the time window; cannot be undone.</Text>}
+            {(adjustMode === "time" || adjustMode === "both") && <Text>{adjustSign < 0 ? "Removes saved minutes only." : "5–120 minutes in five-minute steps. Delivery follows the time window."}</Text>}
             {adjustMode !== "time" && (
               <>
                 <Button disabled={saving || (amountUnit === "grit" && !(goodsRate > 0))} onPress={() => {
@@ -518,7 +527,6 @@ export function KidDetail({
                   value={amount}
                   onChangeText={setAmount}
                   keyboardType="decimal-pad"
-                  autoFocus={!timeApplied}
                   disabled={saving}
                 />
                 {adjustmentPreview && <Text accessibilityLiveRegion="polite">{adjustmentPreview}</Text>}
@@ -530,57 +538,53 @@ export function KidDetail({
             {adjustMode !== "grit" && (
               <TextInput
                 mode="outlined"
-                label="Bonus minutes"
+                label={adjustSign < 0 ? "Saved minutes to remove" : "Minutes to give"}
                 value={timeAmount}
                 onChangeText={setTimeAmount}
                 keyboardType="number-pad"
-                autoFocus={adjustMode === "time"}
-                disabled={timeApplied}
+                disabled={saving || timeApplied}
               />
             )}
             <TextInput
               mode="outlined"
-              label={adjustMode === "time" ? "Reason (optional)" : "Reason"}
+              label={adjustSign > 0 ? "Reason (optional)" : "Reason"}
               maxLength={500}
               value={reason}
               onChangeText={setReason}
               style={styles.reasonInput}
-              disabled={timeApplied}
+              disabled={saving || timeApplied}
             />
-          </Dialog.Content>
+          </ScrollView></Dialog.ScrollArea>
         </Dialog>
       </Portal>
 
       <Portal>
-        <Dialog visible={kudosOpen} onDismiss={() => setKudosOpen(false)}>
+        <Dialog visible={kudosOpen} onDismiss={() => { if (!saving) setKudosOpen(false); }}>
           <Dialog.Title>Give kudos to {kid?.display_name ?? "this kid"}</Dialog.Title>
           <Dialog.Actions>
-            <Button onPress={() => setKudosOpen(false)}>Cancel</Button>
-            <Button onPress={saveKudos} disabled={saving || !validKudos}>
+            <Button disabled={saving} onPress={() => setKudosOpen(false)}>Cancel</Button>
+            <Button onPress={() => {
+              if (!kudosTime) { void saveKudos(); return; }
+              Alert.alert("Give Kudos with screen time?", `${kudosTime} minutes will be sent in the allowed delivery window.`, [
+                { text: "Cancel", style: "cancel" }, { text: "Give Kudos", onPress: () => void saveKudos() },
+              ]);
+            }} disabled={saving || !validKudos}>
               Give
             </Button>
           </Dialog.Actions>
-          <Dialog.Content>
-            {kudosOpen && <CurrencyAmountInput
-              mode="outlined"
-              currency={currencyName}
-              goodsRate={goodsRate}
-              label={`Amount (${currencyName})`}
-              value={kudosAmount}
-              onChangeText={setKudosAmount}
-              autoFocus
-              disabled={saving}
-            />}
-            <TextInput
-              mode="outlined"
-              label="Why? (optional)"
-              value={kudosReason}
-              onChangeText={setKudosReason}
-              maxLength={KUDOS_REASON_MAX}
-              multiline
-              style={styles.reasonInput}
-            />
-          </Dialog.Content>
+          <Dialog.ScrollArea><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.adjustFields}>
+            <Text variant="bodySmall">Adds 1 Kudos</Text>
+            <TextInput mode="outlined" label="What did they do well?" value={kudosReason}
+              onChangeText={setKudosReason} maxLength={KUDOS_REASON_MAX} multiline style={styles.reasonInput} disabled={saving} />
+            {kudosOpen && <CurrencyAmountInput mode="outlined" currency={currencyName} goodsRate={goodsRate}
+              label={`${currencyName} reward (optional)`} value={kudosAmount} onChangeText={setKudosAmount} disabled={saving} />}
+            <Button compact onPress={() => setKudosAmount(String(kudosDefaultBucks(household)))} disabled={saving}>
+              Use usual {currencyName} amount
+            </Button>
+            {canGiveTime && <TextInput mode="outlined" label="Screen minutes (optional)" value={kudosMinutes}
+              onChangeText={setKudosMinutes} keyboardType="number-pad" disabled={saving} />}
+            {canGiveTime && <Text variant="bodySmall">Give 5–120 minutes in five-minute steps.</Text>}
+          </ScrollView></Dialog.ScrollArea>
         </Dialog>
       </Portal>
 
@@ -599,7 +603,7 @@ export function KidDetail({
       </Snackbar>
       <Portal>
         <Dialog visible={tipKey !== null} onDismiss={() => setTipKey(null)}>
-          <Dialog.Title>What is this?</Dialog.Title>
+          <Dialog.Title>{tipKey === "balance_actions" ? "Adjust balances or Kudos?" : "What is this?"}</Dialog.Title>
           <Dialog.Content>
             <Text>{tipKey ? featureTip(tipKey) : ""}</Text>
           </Dialog.Content>
@@ -671,7 +675,8 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { padding: 16, gap: 10, paddingBottom: 32 },
   previewButton: { width: 48, height: 48, margin: 0 },
-  adjustRow: { flexDirection: "row", gap: 10 },
+  adjustRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  adjustFields: { gap: 8, paddingVertical: 12 },
   adjustBtn: { flex: 1 },
   section: { marginTop: 10, letterSpacing: 1, fontSize: 11 },
   empty: { fontSize: 14, opacity: 0.7 },
