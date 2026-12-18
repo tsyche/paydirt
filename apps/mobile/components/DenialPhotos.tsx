@@ -7,16 +7,27 @@ import { client, pbUrl } from "../lib/client";
 
 export async function sendBackWithPhotos(id: string, reason: string, assets: ImagePicker.ImagePickerAsset[]) {
   if (!assets.length) return client.rejectAssignment(id, reason);
+  return uploadDecisionPhotos(id, reason, assets);
+}
+
+export async function approveWithPhotos(id: string, percent: number, reason: string, assets: ImagePicker.ImagePickerAsset[]) {
+  if (!assets.length) return client.approveAssignment(id, percent, reason);
+  return uploadDecisionPhotos(id, reason, assets, percent);
+}
+
+async function uploadDecisionPhotos(id: string, reason: string, assets: ImagePicker.ImagePickerAsset[], percent?: number) {
   const [{ File }, { fetch }] = await Promise.all([import("expo-file-system"), import("expo/fetch")]);
   const form = new FormData();
   form.append("reason", reason);
+  if (percent !== undefined) form.append("credit_percent", String(percent));
   for (const asset of assets) form.append("photos", new File(asset.uri));
-  const response = await fetch(`${pbUrl}/api/paydirt/assignments/${encodeURIComponent(id)}/reject-with-photos`, {
+  const decision = percent === undefined ? "reject" : "approve";
+  const response = await fetch(`${pbUrl}/api/paydirt/assignments/${encodeURIComponent(id)}/${decision}-with-photos`, {
     method: "POST", headers: { Authorization: client.pb.authStore.token }, body: form,
   });
   if (!response.ok) {
     const failure = await response.json().catch(() => null);
-    throw new Error(failure?.data?.denial_photos?.message || failure?.message || "Couldn’t send the chore back.");
+    throw new Error(failure?.data?.denial_photos?.message || failure?.message || "Couldn’t save the chore review.");
   }
 }
 
@@ -26,23 +37,27 @@ export function DenialPhotoPicker({ assets, onChange, disabled }: {
   disabled: boolean;
 }) {
   const [error, setError] = useState("");
-  async function pick() {
+  const [capturing, setCapturing] = useState(false);
+  async function capture() {
+    if (capturing || disabled || assets.length >= 3) return;
+    setCapturing(true);
     setError("");
     try {
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: "images", allowsMultipleSelection: true, selectionLimit: 3 - assets.length, quality: 0.8,
-      });
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (permission.status !== "granted") { setError("Camera permission is needed to take a reference photo."); return; }
+      const result = await ImagePicker.launchCameraAsync({ mediaTypes: "images", quality: 0.7 });
       if (result.canceled) return;
       if (result.assets.some((asset) => (asset.fileSize ?? 0) > 5 * 1024 * 1024)) {
-        setError("Choose JPEG, PNG, or WebP photos under 5 MB each.");
+        setError("Take a photo under 5 MB.");
         return;
       }
       onChange([...assets, ...result.assets].slice(0, 3));
     } catch (e) { setError(errorMessage(e)); }
+    finally { setCapturing(false); }
   }
   return <View>
-    <Button icon="image-plus" disabled={disabled || assets.length >= 3} onPress={() => void pick()}>Attach photos</Button>
-    {assets.map((asset, index) => <Button key={`${asset.uri}-${index}`} disabled={disabled} onPress={() => onChange(assets.filter((_, i) => i !== index))}>
+    <Button icon="camera" disabled={disabled || capturing || assets.length >= 3} onPress={() => void capture()}>Take photo</Button>
+    {assets.map((asset, index) => <Button key={`${asset.uri}-${index}`} disabled={disabled || capturing} onPress={() => onChange(assets.filter((_, i) => i !== index))}>
       {`Remove photo ${index + 1}`}
     </Button>)}
     {!!error && <Text accessibilityRole="alert">{error}</Text>}

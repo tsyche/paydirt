@@ -118,7 +118,7 @@ function Thread({ id, userId, startRejecting, close }: { id: string; userId: str
       </div>}
       {rejecting && <div>
         <label>Reason for return<input aria-label="Reason for return" maxLength={1000} value={reason} onChange={(e) => setReason(e.target.value)} /></label>
-        <label>Attach photos<input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy || photos.length >= 3} onChange={(e) => {
+        <label>Attach photos<input type="file" capture="environment" accept="image/jpeg,image/png,image/webp" multiple disabled={busy || photos.length >= 3} onChange={(e) => {
           const selected = Array.from(e.currentTarget.files ?? []);
           e.currentTarget.value = "";
           if (selected.length + photos.length > 3 || selected.some((file) => file.size > 5 * 1024 * 1024)) {

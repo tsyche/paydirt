@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Native adapters and the server client are the boundary.
 const boundary = vi.hoisted(() => ({
+  camera: vi.fn(async () => ({ canceled: false, assets: [{ uri: "file:///a.jpg" }] })),
+  permission: vi.fn(async () => ({ status: "granted" })),
   reject: vi.fn(async (_id: string, _reason: string) => {}),
   upload: vi.fn(async (_url: string, _init: { body: FormData }) => ({ ok: true })),
 }));
@@ -11,7 +13,8 @@ vi.mock("../lib/client", () => ({ client: { rejectAssignment: boundary.reject, p
 vi.mock("expo-file-system", () => ({ File: class extends Blob { constructor(uri: string) { super([uri]); } } }));
 vi.mock("expo/fetch", () => ({ fetch: boundary.upload }));
 vi.mock("expo-image-picker", () => ({
-  launchImageLibraryAsync: async () => ({ canceled: false, assets: [{ uri: "file:///a.jpg" }] }),
+  requestCameraPermissionsAsync: boundary.permission,
+  launchCameraAsync: boundary.camera,
 }));
 vi.mock("react-native", () => ({
   StyleSheet: { create: (styles: object) => styles },
@@ -21,6 +24,7 @@ vi.mock("react-native", () => ({
 vi.mock("react-native-paper", () => {
   const Container = ({ children }: { children: ReactNode }) => createElement("section", null, children);
   return {
+    Portal: Container,
     Dialog: Object.assign(({ visible, children }: { visible: boolean; children: ReactNode }) => visible ? createElement("section", null, children) : null,
       { Title: Container, Content: Container, Actions: Container }),
     TextInput: Object.assign((props: object) => createElement("input", props), { Icon: () => null, Affix: () => null }),
@@ -28,6 +32,7 @@ vi.mock("react-native-paper", () => {
     Button: (props: object) => createElement("button", props),
   };
 });
+import { PartialCredit } from "./PartialCredit";
 import { SendBackDialog } from "./SendBackDialog";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -39,7 +44,7 @@ let view: ReactTestRenderer;
 async function open(assignmentId: string | null = "a1") {
   await act(async () => { view = create(element(assignmentId)); });
 }
-const button = (label: string) => view.root.findAllByType("button").find((b) => b.props.children === label)!;
+const button = (label: string) => view.root.findAllByType("button").find((b) => [b.props.children].flat().join("") === label)!;
 const input = () => view.root.findByType("input");
 const press = (label: string) => act(async () => { button(label).props.onPress(); });
 const type = (value: string) => act(async () => { input().props.onChangeText(value); });
@@ -68,7 +73,9 @@ describe("send-back dialog", () => {
   it("uploads attached photos with the reason", async () => {
     await open();
     await type("Like this");
-    await press("Attach photos");
+    await press("Take photo");
+    expect(boundary.permission).toHaveBeenCalledOnce();
+    expect(boundary.camera).toHaveBeenCalledOnce();
     await press("Send back");
     await act(() => vi.waitFor(() => expect(onSent).toHaveBeenCalledOnce()));
     const [url, init] = boundary.upload.mock.lastCall!;
@@ -76,6 +83,25 @@ describe("send-back dialog", () => {
     expect(init.body.get("reason")).toBe("Like this");
     expect(init.body.getAll("photos")).toHaveLength(1);
     expect(boundary.reject).not.toHaveBeenCalled();
+  });
+
+  it("explains denied camera permission and leaves the review open", async () => {
+    boundary.permission.mockResolvedValueOnce({ status: "denied" });
+    await open();
+    await press("Take photo");
+    expect(alerts()).toEqual(["Camera permission is needed to take a reference photo."]);
+    expect(boundary.camera).not.toHaveBeenCalled();
+    expect(onSent).not.toHaveBeenCalled();
+  });
+
+  it("passes a camera photo along with partial credit", async () => {
+    const onApprove = vi.fn(async () => {});
+    const chore = { reward: 10 } as Parameters<typeof PartialCredit>[0]["chore"];
+    await act(async () => { view = create(createElement(PartialCredit, { chore, currency: "Grit", onApprove })); });
+    await press("Give partial credit");
+    await press("Take photo");
+    await press("Approve 50%");
+    expect(onApprove).toHaveBeenCalledExactlyOnceWith(50, [{ uri: "file:///a.jpg" }]);
   });
 
   it("locks both buttons while sending", async () => {
@@ -102,7 +128,7 @@ describe("send-back dialog", () => {
   it("starts blank after being cancelled and reopened", async () => {
     await open();
     await type("Old message");
-    await press("Attach photos");
+    await press("Take photo");
     boundary.upload.mockRejectedValueOnce(new Error("Server unreachable"));
     await press("Send back");
     await act(() => vi.waitFor(() => expect(alerts()).toEqual(["Server unreachable"])));

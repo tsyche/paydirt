@@ -2,7 +2,7 @@
   "expo": {
     "name": "PayDirt",
     "slug": "paydirt",
-    "version": "1.3.1",
+    "version": "1.3.2",
     "scheme": "paydirt",
     "orientation": "portrait",
     "icon": "./assets/icon.png",

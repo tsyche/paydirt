@@ -145,6 +145,26 @@ describe("Chore conversations (isolated PocketBase)", () => {
     expect((await fetch(deniedUrl)).ok).toBe(false);
   });
 
+  it("awards partial credit and stores the parent's reference photo on the approval", async () => {
+    const a = await assignment();
+    await kid.markComplete(a.id);
+    const balance = await kid.getBalance(kid.currentUser!.id);
+    const invalid = new FormData();
+    invalid.append("photos", new Blob(["invalid"], { type: "text/plain" }), "invalid.txt");
+    await expect(parent.approveAssignment(a.id, 50, "See photo", invalid)).rejects.toThrow();
+    expect((await parent.getConversationAssignment(a.id)).status).toBe("completed");
+    expect(await kid.getBalance(kid.currentUser!.id)).toBe(balance);
+    const photos = new FormData();
+    photos.append("photos", completionFormWithPhoto().get("photo") as File, "reference.jpg");
+    const approved = await parent.approveAssignment(a.id, 50, "See photo", photos);
+    expect(approved).toMatchObject({ status: "approved", credit_percent: 50 });
+    expect(await kid.getBalance(kid.currentUser!.id)).toBe(balance + 5);
+    const feedback = (await kid.listChoreMessages(a.id)).find((message) => message.kind === "approved")!;
+    expect(feedback.body).toBe("See photo");
+    expect(feedback.denial_photos).toHaveLength(1);
+    expect((await fetch((await kid.denialPhotoUrls(feedback))[0]!)).ok).toBe(true);
+  });
+
   it.each([false, true])("accepts explained timed work without completed timer proof (started=%s)", async (started) => {
     const a = await assignment({ timer_minutes: 30, photo_required: started });
     if (started) await kid.startChoreTimer(a.id);

@@ -1,6 +1,6 @@
 import { useKidPreview } from "../lib/kidPreview";
 import type { ImagePickerAsset } from "expo-image-picker";
-import { DenialPhotoPicker, DenialPhotos, sendBackWithPhotos } from "./DenialPhotos";
+import { approveWithPhotos, DenialPhotoPicker, DenialPhotos, sendBackWithPhotos } from "./DenialPhotos";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, ScrollView, View } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -104,7 +104,9 @@ function Thread({ id, userId, close }: { id: string; userId: string; close: () =
     }
     working.current = true; setBusy(true); setError("");
     try {
-      if (kind === "approve") await client.approveAssignment(id, assignment.photo_half_credit ? 50 : 100); else await sendBackWithPhotos(id, reason, photos);
+      if (kind === "reject") await sendBackWithPhotos(id, reason, photos);
+      else if (assignment.photo_half_credit && !rejecting && photos.length) await approveWithPhotos(id, 50, "", photos);
+      else await client.approveAssignment(id, assignment.photo_half_credit ? 50 : 100);
       setRejecting(false); setReason(""); setPhotos([]); await load();
     } catch (e) { setError(errorMessage(e)); }
     finally { working.current = false; setBusy(false); }
@@ -129,8 +131,9 @@ function Thread({ id, userId, close }: { id: string; userId: string; close: () =
       {!parent && ["assigned", "rejected"].includes(assignment?.status || "") && <Button disabled={busy || !ready || !draft.body.trim() || !!draft.pending} onPress={() => void send(true)}>Send note and mark done</Button>}
       {parent && assignment?.status === "completed" && <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
         <Button disabled={busy} onPress={() => void decide("approve")}>{assignment.photo_half_credit ? "Approve 50% without a photo" : "Approve chore"}</Button>
-        <Button disabled={busy} onPress={() => setRejecting(!rejecting)}>Reject chore</Button>
+        <Button disabled={busy} onPress={() => { setPhotos([]); setRejecting(!rejecting); }}>Reject chore</Button>
       </View>}
+      {parent && assignment?.status === "completed" && assignment.photo_half_credit && !rejecting && <DenialPhotoPicker assets={photos} onChange={setPhotos} disabled={busy} />}
       {rejecting && <><TextInput label="Reason for return" value={reason} maxLength={500} onChangeText={setReason} /><DenialPhotoPicker assets={photos} onChange={setPhotos} disabled={busy} /><Button disabled={busy} onPress={() => void decide("reject")}>Confirm rejection</Button></>}
     </Dialog.Content>}
     {readOnly && !!error && <Dialog.Content><Text accessibilityRole="alert">{error}</Text></Dialog.Content>}

@@ -51,4 +51,15 @@ function partialPay(record, percent) {
     minutes: Math.floor(pay.minutes * percent / 100 / 5) * 5,
   };
 }
-module.exports = { normalizePay, validatePay, enforce, partialPay };
+function approvalCredit(assignment, chore, requested) {
+  if (!Number.isInteger(requested) || requested < 1 || requested > 100) {
+    throw new BadRequestError("Credit must be between 1 and 100 percent.");
+  }
+  const effective = assignment.getBool("photo_half_credit") ? Math.min(50, requested) : requested;
+  const pay = partialPay(chore, effective);
+  if (pay.bucks <= 0 && pay.minutes <= 0) {
+    throw new BadRequestError("This percentage pays nothing. Choose a higher percentage.");
+  }
+  return effective;
+}
+module.exports = { normalizePay, validatePay, enforce, partialPay, approvalCredit };

@@ -359,7 +359,14 @@ export class PaydirtClient {
   }
 
   /** Parent approval — the hook creates the earn transaction and bumps balance. */
-  approveAssignment(assignmentId: string, creditPercent = 100, comment?: string): Promise<Assignment> {
+  approveAssignment(assignmentId: string, creditPercent = 100, comment?: string, photos?: FormData): Promise<Assignment> {
+    if (photos) {
+      photos.set("reason", comment?.trim() ?? "");
+      photos.set("credit_percent", String(creditPercent));
+      return this.pb.send<Assignment>(`/api/paydirt/assignments/${encodeURIComponent(assignmentId)}/approve-with-photos`, {
+        method: "POST", body: photos,
+      });
+    }
     return this.pb.collection(Collections.Assignments).update<Assignment>(assignmentId, {
       status: "approved",
       credit_percent: creditPercent,

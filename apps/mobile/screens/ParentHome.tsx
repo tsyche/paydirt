@@ -40,6 +40,7 @@ import { tabForNotificationType } from "../lib/deepLinks";
 import { Avatar } from "../components/Avatar";
 import { ChoreNotes } from "../components/ChoreNotes";
 import { RecurringDueFields } from "../components/RecurringDueFields";
+import { approveWithPhotos } from "../components/DenialPhotos";
 import { PartialCredit } from "../components/PartialCredit";
 import { ConversationButton } from "../components/ChoreConversation";
 import { BrandTitle } from "../components/BrandTitle";
@@ -1001,9 +1002,9 @@ export function ParentHome({
                         </Button>
                       </View>
                       <ConversationButton assignmentId={a.id} />
-                      {chore && <PartialCredit chore={chore} currency={currencyName} maxPercent={a.photo_half_credit ? 50 : 99} onApprove={async (percent) => {
+                      {chore && <PartialCredit chore={chore} currency={currencyName} maxPercent={a.photo_half_credit ? 50 : 99} onApprove={async (percent, photos) => {
                         if (!await confirmApprove([{ ...approvalItem(a), creditPercent: percent }])) return;
-                        await client.approveAssignment(a.id, percent);
+                        await approveWithPhotos(a.id, percent, "", photos);
                         await reload();
                       }} />}
                     </View>

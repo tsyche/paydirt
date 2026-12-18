@@ -504,7 +504,7 @@ export function Dashboard({
                 >
                   {a.photo_half_credit ? "Approve 50%" : "Approve"}
                 </button>
-                {a.expand?.chore && <PartialCredit chore={a.expand.chore as Chore} currency={currencyName} maxPercent={a.photo_half_credit ? 50 : 99} onApprove={(percent) => act(() => client.approveAssignment(a.id, percent))} />}
+                {a.expand?.chore && <PartialCredit chore={a.expand.chore as Chore} currency={currencyName} maxPercent={a.photo_half_credit ? 50 : 99} onApprove={(percent, photos) => act(() => client.approveAssignment(a.id, percent, undefined, photos))} />}
                 <ConversationButton assignmentId={a.id} />
 
                 <RejectChoreButton assignmentId={a.id} />
