@@ -288,8 +288,8 @@ export function KidDetail({
           <ChunkyButton tile label="Kudos" icon="star" disabled={!kid} onPress={openKudos} style={styles.adjustBtn} />
         </View>
         <View style={styles.accountDetails}>
-          <EarnedTimeBank childId={kidId} />
           {kid && <StreakHistory child={kidId} days={kid.streak_count ?? 0} />}
+          <EarnedTimeBank childId={kidId} />
         </View>
 
         <Text

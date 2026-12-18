@@ -60,14 +60,16 @@ export function ChunkyButton({
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={[styles.wrap, tile && styles.tileWrap, { backgroundColor: disabled ? theme.colors.surfaceDisabled : lip, opacity: disabled ? 0.6 : 1 }, style]}
+      style={[styles.wrap, tile && styles.tileWrap, { backgroundColor: disabled ? theme.colors.surfaceDisabled : tile ? fill : lip, opacity: disabled ? 0.6 : 1 }, style]}
     >
       {({ pressed }) => (
         <View
           style={[
             styles.face,
             tile && styles.tileFace,
-            { backgroundColor: fill, transform: [{ translateY: pressed && !disabled ? LIP : 0 }] },
+            tile
+              ? { opacity: pressed && !disabled ? 0.75 : 1 }
+              : { backgroundColor: fill, transform: [{ translateY: pressed && !disabled ? LIP : 0 }] },
           ]}
         >
           {icon ? <MaterialCommunityIcons name={icon} size={20} color={ink} /> : null}
@@ -91,8 +93,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
   },
-  tileWrap: { borderRadius: 12 },
-  tileFace: { minHeight: 84, borderRadius: 12, flexDirection: "column", paddingHorizontal: 8, gap: 5 },
+  tileWrap: { borderRadius: 12, paddingBottom: 0 },
+  tileFace: { flex: 1, minHeight: 88, borderRadius: 12, flexDirection: "column", paddingHorizontal: 8, gap: 5 },
   tileLabel: { textAlign: "center" },
   label: { fontFamily: "Fredoka_600SemiBold", fontSize: 16, letterSpacing: 0.2 },
 });

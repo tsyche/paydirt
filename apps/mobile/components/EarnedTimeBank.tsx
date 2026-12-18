@@ -162,7 +162,7 @@ export function EarnedTimeBank({ childId, kidControl = false, detail = true }: {
   const summary = totals ? `Banked time: ${totals.available} min` : error ? "Banked time unavailable" : "Loading banked time…";
   const warning = bank ? timeBankWarningLevel(timeBankOccupiedMinutes(bank.ledger), bank.limit) : 0;
   const capStatus = bank && warning !== 0 ? (
-    <Text variant="labelLarge" style={{ color: warning === 100 ? colors.error : colors.tertiary }}>
+    <Text variant="labelLarge" style={{ textAlign: "center", color: warning === 100 ? colors.error : colors.tertiary }}>
       {timeBankWarningTitle(warning, bank.limit)}
     </Text>
   ) : null;

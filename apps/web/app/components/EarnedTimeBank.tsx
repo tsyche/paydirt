@@ -84,7 +84,6 @@ export function EarnedTimeBank({ childId }: { childId: string }) {
     <details>
       <summary>
         {totals ? `Banked time: ${totals.available} min` : error ? "Banked time unavailable" : "Loading banked time…"}
-        {bank && warning !== 0 && <strong style={warning === 100 ? { color: "var(--danger)" } : undefined}> · {timeBankWarningTitle(warning, bank.limit)}</strong>}
       </summary>
       {deliveryWindow && <p aria-label="Delivery window">{deliveryWindowLabel(deliveryWindow, queuedCount)}</p>}
       {deliveryWindow?.temporaryUntil ? <div className="inline">
@@ -140,5 +139,8 @@ export function EarnedTimeBank({ childId }: { childId: string }) {
       {bank.ledger.length > historyLimit && <button onClick={() => setHistoryLimit(historyLimit + 10)}>Show more earned-time history</button>}
     </div>}
     </details>
+    {bank && warning !== 0 && <p className="time-bank-warning" style={warning === 100 ? { color: "var(--danger)" } : undefined}>
+      {timeBankWarningTitle(warning, bank.limit)}
+    </p>}
   </section>;
 }

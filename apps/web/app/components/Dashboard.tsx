@@ -361,8 +361,8 @@ export function Dashboard({
               />
             </div>
             <div className="kid-account-details">
-              <EarnedTimeBank childId={kid.id} />
               <StreakHistory child={kid.id} />
+              <EarnedTimeBank childId={kid.id} />
             </div>
             <div className="inline kid-toolbar">
               <GoalControl kid={kid} goodsRate={kidRate(kid)} currencyName={currencyName} onChanged={reload} />

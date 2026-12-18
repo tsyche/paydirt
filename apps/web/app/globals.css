@@ -1311,3 +1311,13 @@ button.balance-action-tile {
   z-index: 2;
   right: 0;
 }
+
+button.tonal.balance-action-tile,
+button.tonal.balance-action-tile:hover:not(:disabled) {
+  box-shadow: none;
+}
+.time-bank-warning {
+  margin: 6px 0 0;
+  text-align: center;
+  font-weight: 600;
+}
