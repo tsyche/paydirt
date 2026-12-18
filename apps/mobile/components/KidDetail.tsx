@@ -243,6 +243,8 @@ export function KidDetail({
       <Appbar.Header statusBarHeight={0}>
         <Appbar.BackAction onPress={onClose} />
         <Appbar.Content title={kid?.display_name ?? "Kid"} />
+        <Appbar.Action icon="information-outline" accessibilityLabel="About balance adjustments and Kudos"
+          onPress={() => setTipKey("balance_actions")} />
       </Appbar.Header>
 
       <OfflineBanner />
@@ -278,16 +280,16 @@ export function KidDetail({
             )}
           />
         )}
-        {kid && <StreakHistory child={kidId} days={kid.streak_count ?? 0} />}
         {dollarBankWarning !== 0 && <Text variant="labelLarge" style={{ color: dollarBankWarning === 100 ? theme.colors.error : theme.colors.tertiary }}>
           {dollarBankWarningTitle(dollarBankWarning)}
         </Text>}
-        <EarnedTimeBank childId={kidId} />
-
         <View style={styles.adjustRow}>
-          <ChunkyButton label="Adjust balances" icon="tune-variant" disabled={!kid} onPress={openAdjust} style={styles.adjustBtn} />
-          <ChunkyButton label="Kudos" icon="star" disabled={!kid} onPress={openKudos} style={styles.adjustBtn} />
-          <IconButton icon="information-outline" accessibilityLabel="About balance adjustments and Kudos" onPress={() => setTipKey("balance_actions")} />
+          <ChunkyButton tile label="Adjust balances" icon="tune-variant" disabled={!kid} onPress={openAdjust} style={styles.adjustBtn} />
+          <ChunkyButton tile label="Kudos" icon="star" disabled={!kid} onPress={openKudos} style={styles.adjustBtn} />
+        </View>
+        <View style={styles.accountDetails}>
+          <EarnedTimeBank childId={kidId} />
+          {kid && <StreakHistory child={kidId} days={kid.streak_count ?? 0} />}
         </View>
 
         <Text
@@ -675,9 +677,10 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   content: { padding: 16, gap: 10, paddingBottom: 32 },
   previewButton: { width: 48, height: 48, margin: 0 },
-  adjustRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  adjustRow: { flexDirection: "row", alignSelf: "center", width: "100%", maxWidth: 340, gap: 12, marginTop: 4 },
+  accountDetails: { marginTop: 8, gap: 12 },
   adjustFields: { gap: 8, paddingVertical: 12 },
-  adjustBtn: { flex: 1 },
+  adjustBtn: { flex: 1, minWidth: 0 },
   section: { marginTop: 10, letterSpacing: 1, fontSize: 11 },
   empty: { fontSize: 14, opacity: 0.7 },
   card: { borderRadius: 16 },

@@ -28,6 +28,7 @@ export function ChunkyButton({
   icon,
   tone = "primary",
   disabled = false,
+  tile = false,
   style,
 }: {
   label: string;
@@ -35,6 +36,7 @@ export function ChunkyButton({
   icon?: keyof typeof MaterialCommunityIcons.glyphMap;
   tone?: Tone;
   disabled?: boolean;
+  tile?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const theme = useTheme();
@@ -58,17 +60,18 @@ export function ChunkyButton({
       disabled={disabled}
       accessibilityRole="button"
       accessibilityLabel={label}
-      style={[styles.wrap, { backgroundColor: disabled ? theme.colors.surfaceDisabled : lip, opacity: disabled ? 0.6 : 1 }, style]}
+      style={[styles.wrap, tile && styles.tileWrap, { backgroundColor: disabled ? theme.colors.surfaceDisabled : lip, opacity: disabled ? 0.6 : 1 }, style]}
     >
       {({ pressed }) => (
         <View
           style={[
             styles.face,
+            tile && styles.tileFace,
             { backgroundColor: fill, transform: [{ translateY: pressed && !disabled ? LIP : 0 }] },
           ]}
         >
           {icon ? <MaterialCommunityIcons name={icon} size={20} color={ink} /> : null}
-          <Text style={[styles.label, { color: ink }]}>{label}</Text>
+          <Text style={[styles.label, tile && styles.tileLabel, { color: ink }]}>{label}</Text>
         </View>
       )}
     </Pressable>
@@ -88,5 +91,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     gap: 8,
   },
+  tileWrap: { borderRadius: 12 },
+  tileFace: { minHeight: 84, borderRadius: 12, flexDirection: "column", paddingHorizontal: 8, gap: 5 },
+  tileLabel: { textAlign: "center" },
   label: { fontFamily: "Fredoka_600SemiBold", fontSize: 16, letterSpacing: 0.2 },
 });

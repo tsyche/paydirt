@@ -328,26 +328,30 @@ export function Dashboard({
                   </div>
                 </div>
               </div>
-              <div style={{ textAlign: "right" }}>
-                <div className="balance kid-balance" style={{ fontSize: 18 }}>
-                  {roundGrit(kid.balance)}
-                  <span style={{ fontWeight: 400, fontSize: 13, marginLeft: 4 }}>
-                    {currencyName}
-                  </span>
-                </div>
-                {kidRate(kid) > 0 && (
-                  <div className="muted" style={{ fontSize: 12 }}>
-                    ${(kid.balance / kidRate(kid)).toFixed(2)}
+              <div className="kid-summary-balance">
+                <div style={{ textAlign: "right" }}>
+                  <div className="balance kid-balance" style={{ fontSize: 18 }}>
+                    {roundGrit(kid.balance)}
+                    <span style={{ fontWeight: 400, fontSize: 13, marginLeft: 4 }}>
+                      {currencyName}
+                    </span>
                   </div>
-                )}
+                  {kidRate(kid) > 0 && (
+                    <div className="muted" style={{ fontSize: 12 }}>
+                      ${(kid.balance / kidRate(kid)).toFixed(2)}
+                    </div>
+                  )}
+                </div>
+                <details className="balance-action-help">
+                  <summary aria-label="About balance adjustments and Kudos" title="About balance adjustments and Kudos">ⓘ</summary>
+                  <p>{featureTip("balance_actions")}</p>
+                </details>
               </div>
             </div>
             {warning !== 0 && <strong style={warning === 100 ? { color: "var(--danger)" } : undefined}>
               {dollarBankWarningTitle(warning)}
             </strong>}
-            <StreakHistory child={kid.id} />
-            <EarnedTimeBank childId={kid.id} />
-            <div className="inline kid-toolbar">
+            <div className="kid-balance-actions">
               <AdjustControl canGiveTime={!household?.direct_time_bonus_excluded?.includes(client.currentUser?.id ?? "")} kid={kid} goodsRate={kidRate(kid)} currencyName={currencyName} onAdjusted={reload} />
               <KudosControl
                 kid={kid}
@@ -355,10 +359,12 @@ export function Dashboard({
                 currencyName={currencyName}
                 onGiven={reload}
               />
-              <details className="balance-action-help">
-                <summary aria-label="About balance adjustments and Kudos" title="About balance adjustments and Kudos">ⓘ</summary>
-                <p>{featureTip("balance_actions")}</p>
-              </details>
+            </div>
+            <div className="kid-account-details">
+              <EarnedTimeBank childId={kid.id} />
+              <StreakHistory child={kid.id} />
+            </div>
+            <div className="inline kid-toolbar">
               <GoalControl kid={kid} goodsRate={kidRate(kid)} currencyName={currencyName} onChanged={reload} />
             </div>
             <KidChores assignments={activeByKid[kid.id] ?? []} currencyName={currencyName} />
@@ -1323,10 +1329,11 @@ function AdjustControl({ canGiveTime, kid, goodsRate, currencyName, onAdjusted }
 
   if (!open) {
     return (
-      <button className="sm" onClick={() => {
+      <button className="tonal balance-action-tile" onClick={() => {
         resetForm();
         setOpen(true);
       }}>
+        <span aria-hidden="true">±</span>
         Adjust balances
       </button>
     );
@@ -1466,7 +1473,8 @@ function KudosControl({
   if (!open) {
     return (
       <button
-        className="sm"
+        className="tonal balance-action-tile"
+        aria-label="⭐ Kudos"
         onClick={() => {
           setAmount(0);
           setMinutes(0);
@@ -1474,7 +1482,8 @@ function KudosControl({
           setOpen(true);
         }}
       >
-        ⭐ Kudos
+        <span aria-hidden="true">★</span>
+        Kudos
       </button>
     );
   }
