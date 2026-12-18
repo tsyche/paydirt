@@ -42,13 +42,13 @@ class PayDirtNativeModule(reactContext: ReactApplicationContext) :
   // Cancel only inbox notifications that no longer exist. Keep timer alerts
   // and the foreground-service indicator, which have separate lifecycles.
   @ReactMethod
-  fun syncInboxNotifications(ids: ReadableArray, promise: Promise) {
+  fun syncInboxNotificationsBefore(ids: ReadableArray, startedAt: Double, promise: Promise) {
     try {
       val active = (0 until ids.size()).mapNotNull { ids.getString(it) }.toSet()
       val manager = reactApplicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
       for (notification in manager.activeNotifications) {
         val tag = notification.tag ?: continue
-        if (tag.startsWith("paydirt-inbox:") && tag.removePrefix("paydirt-inbox:") !in active) {
+        if (shouldCancelInboxNotification(tag, notification.postTime, startedAt.toLong(), active)) {
           manager.cancel(tag, notification.id)
         }
       }
@@ -236,3 +236,7 @@ class PayDirtPackage : ReactPackage {
     reactContext: ReactApplicationContext
   ): List<ViewManager<in Nothing, in Nothing>> = emptyList()
 }
+
+// Keep pushes posted during or after the inbox fetch. They may not be in its snapshot.
+internal fun shouldCancelInboxNotification(tag: String, postedAt: Long, startedAt: Long, active: Set<String>): Boolean =
+  postedAt < startedAt && tag.startsWith("paydirt-inbox:") && tag.removePrefix("paydirt-inbox:") !in active

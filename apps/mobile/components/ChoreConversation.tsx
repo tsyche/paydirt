@@ -31,6 +31,7 @@ export function ConversationProvider({ children, userId, notificationRoute }: {
     if (!userId || !notificationRoute?.inboxId) return;
     let active = true;
     void client.pb.collection("inbox").getOne(notificationRoute.inboxId).then((item) => {
+      if (item.type !== "chore_message" && item.type !== "chore_reply") return;
       const target = conversationSource(item.source);
       if (active && item.user === userId && target) setId(target);
     }).catch(() => {});

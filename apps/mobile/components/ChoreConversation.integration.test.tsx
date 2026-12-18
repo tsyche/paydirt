@@ -289,6 +289,26 @@ describe("Native chore conversations (real PocketBase)", () => {
       await act(async () => restored.unmount());
     } finally { network.mockRestore(); }
   });
+  it("keeps the conversation closed when a parent taps an approval notification", async () => {
+    const a = await assignment();
+    await kid.markComplete(a.id);
+    const parentId = parent.currentUser!.id;
+    const inbox = (await parent.listInbox(parentId, 100)).find((item) =>
+      item.type === "chore_completed" && item.source === "assignments:" + a.id)!;
+    expect(inbox).toBeDefined();
+    await kid.login("parent1@test.local", "password123");
+    let view!: ReactTestRenderer;
+    try {
+      await act(async () => { view = create(createElement(ConversationProvider, { userId: parentId,
+        notificationRoute: { inboxId: inbox.id, nonce: 1 }, children: null })); });
+      await act(async () => { await new Promise((done) => setTimeout(done, 200)); });
+      expect(input(view)).toBeUndefined();
+    } finally {
+      await act(async () => view.unmount());
+      await kid.login("child1@test.local", "password123");
+    }
+  });
+
   it("opens the notification's exact thread using only an authorized inbox record", async () => {
     const a = await assignment();
     await parent.sendChoreMessage(a.id, "Question from notification", "native_notification_msg");

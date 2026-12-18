@@ -8,13 +8,13 @@ const endpointFile = () => new File(Paths.document, "up_endpoint.txt");
 
 // Reads the UP endpoint written by the native BroadcastReceiver and syncs it
 // to PocketBase. Returns true if an endpoint was found and saved.
-// Called on kid login — ensures the server always has the current endpoint.
+// Called at sign-in and while foregrounded to catch distributor changes.
 export async function syncUnifiedPushEndpoint(userId: string): Promise<boolean> {
   try {
     const file = endpointFile();
     if (!file.exists) return false;
     const endpoint = (await file.text()).trim();
-    if (!endpoint) return false;
+    if (!endpoint || client.currentUser?.id !== userId) return false;
     // Skip if already synced. Updating the child's own auth record makes the
     // PocketBase SDK save it back to the authStore, which fires onChange →
     // App re-renders with a new user identity → the [user] effect re-runs this

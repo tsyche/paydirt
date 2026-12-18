@@ -24,7 +24,7 @@ vi.mock("expo-file-system", () => ({
 const { update, collection, currentUser } = vi.hoisted(() => {
   const update = vi.fn();
   const collection = vi.fn(() => ({ update }));
-  const currentUser = { up_endpoint: undefined as string | undefined };
+  const currentUser = { id: "user_1", up_endpoint: undefined as string | undefined };
   return { update, collection, currentUser };
 });
 
@@ -46,6 +46,13 @@ describe("syncUnifiedPushEndpoint", () => {
 
   it("returns false without touching the server when no endpoint file exists", async () => {
     expect(await syncUnifiedPushEndpoint("user_1")).toBe(false);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("does not update a different account after the local endpoint read", async () => {
+    fsState.exists = true;
+    fsState.text = "https://ntfy.sh/endpoint";
+    expect(await syncUnifiedPushEndpoint("previous_user")).toBe(false);
     expect(update).not.toHaveBeenCalled();
   });
 

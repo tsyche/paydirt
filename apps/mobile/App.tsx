@@ -26,11 +26,7 @@ import {
   requestNotificationPermissions,
   setupNotificationChannels,
 } from "./lib/notifications";
-import {
-  startBackgroundService,
-  stopBackgroundService,
-  storePbUrl,
-} from "./lib/backgroundService";
+import { storePbUrl } from "./lib/backgroundService";
 import { syncUnifiedPushEndpoint } from "./lib/unifiedpush";
 import { parseNotificationType, parseNotificationInboxId } from "./lib/deepLinks";
 import { NtfySetup } from "./components/NtfySetup";
@@ -53,11 +49,11 @@ function AppContent() {
   const [ready, setReady] = useState(false);
   // Set once the login-time endpoint sync has run, so the setup banner doesn't
   // flash for users whose endpoint is already registered.
-  const [ntfySetupLoaded, setNtfySetupLoaded] = useState(false);
+  const [pushStatus, setPushStatus] = useState<{ userId: string; ready: boolean } | null>(null);
   const [ntfySetupVisible, setNtfySetupVisible] = useState(false);
   const [notificationRoute, setNotificationRoute] = useState<NotificationRoute | null>(null);
   useEffect(() => {
-    if (!user || !NativeModules.PayDirtNative?.syncInboxNotifications) return;
+    if (!user || !NativeModules.PayDirtNative?.syncInboxNotificationsBefore) return;
     let disposed = false;
     let running = false;
     let again = false;
@@ -68,9 +64,10 @@ function AppContent() {
       try {
         do {
           again = false;
+          const startedAt = Date.now();
           const ids = await client.listInboxIds(user.id);
           if (!disposed && client.currentUser?.id === user.id) {
-            await NativeModules.PayDirtNative.syncInboxNotifications(ids);
+            await NativeModules.PayDirtNative.syncInboxNotificationsBefore(ids, startedAt);
           }
         } while (again && !disposed);
       } catch { /* Offline: keep notifications until the next successful refresh. */ }
@@ -115,8 +112,7 @@ function AppContent() {
   }
 
   useEffect(() => {
-    // One-time setup: notification channels, store the PB URL so the background
-    // service can read it after the app is killed. The permission prompt waits
+    // Set up notification channels and persist the PB URL. The permission prompt waits
     // for sign-in (below): asking at launch put the system dialog on top of the
     // first frame and stole window focus (ANR "waiting for FocusEvent").
     setupNotificationChannels();
@@ -265,37 +261,45 @@ function AppContent() {
     };
   }, []);
 
-  // Notification setup is done when the server holds this user's UnifiedPush
-  // endpoint (users.up_endpoint) — same rule for every role. Kids additionally
-  // fall back to the polling service until an endpoint exists.
-  // Deps are the id/role values, not the user object: updating the user's own
-  // auth record (up_endpoint sync) makes the SDK fire authStore.onChange with
-  // a NEW user object, and depending on [user] identity re-ran this effect →
-  // endless update/reload loop.
+  // The distributor can register or rotate its endpoint after sign-in.
+  // Recheck the local file while active. Only a changed endpoint needs a PATCH.
   const userId = user?.id;
-  const userRole = user?.role;
   useEffect(() => {
-    if (!userId) {
-      setNtfySetupLoaded(false);
-      void stopBackgroundService();
-      return;
+    if (!userId) return;
+    let active = true;
+    let syncing = false;
+    let checked = false;
+    async function syncEndpoint(id: string) {
+      if (syncing) return;
+      syncing = true;
+      try {
+        const ready = await syncUnifiedPushEndpoint(id);
+        if (!active) return;
+        setPushStatus((previous) => previous?.userId === id && previous.ready === ready ? previous : { userId: id, ready });
+        if (!checked && !ready) setNtfySetupVisible(true);
+        checked = true;
+      } finally {
+        syncing = false;
+      }
     }
-    void syncUnifiedPushEndpoint(userId).then((hasUp) => {
-      setNtfySetupLoaded(true);
-      if (!hasUp) setNtfySetupVisible(true);
-      if (userRole !== "child") return;
-      if (hasUp) void stopBackgroundService();
-      else void startBackgroundService();
+    void syncEndpoint(userId);
+    const timer = setInterval(() => {
+      if (AppState.currentState === "active") void syncEndpoint(userId);
+    }, 5000);
+    const listener = AppState.addEventListener("change", (state) => {
+      if (state === "active") void syncEndpoint(userId);
     });
-  }, [userId, userRole]);
+    return () => { active = false; clearInterval(timer); listener.remove(); };
+  }, [userId]);
 
   function logout() {
     client.logout();
-    void stopBackgroundService();
+    setPushStatus(null);
+    setNtfySetupVisible(false);
     setUser(null);
   }
 
-  const ntfySetupNeeded = !!user && ntfySetupLoaded && !user.up_endpoint;
+  const ntfySetupNeeded = !!user && pushStatus?.userId === user.id && !pushStatus.ready;
 
   function renderScreen() {
     if (!ready || !fontsLoaded) return null;
@@ -327,6 +331,7 @@ function AppContent() {
           visible
           user={user}
           onComplete={() => {
+            setPushStatus({ userId: user.id, ready: true });
             setNtfySetupVisible(false);
           }}
           onDismiss={() => setNtfySetupVisible(false)}
