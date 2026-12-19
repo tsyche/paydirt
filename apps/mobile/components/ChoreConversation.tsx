@@ -1,3 +1,4 @@
+import { tabForNotificationType } from "../lib/deepLinks";
 import { useKidPreview } from "../lib/kidPreview";
 import type { ImagePickerAsset } from "expo-image-picker";
 import { approveWithPhotos, DenialPhotoPicker, DenialPhotos, sendBackWithPhotos } from "./DenialPhotos";
@@ -24,11 +25,16 @@ export function ConversationLink({ source, onOpen }: { source?: string; onOpen?:
   return id ? <Button icon="comment-text-outline" onPress={() => { onOpen?.(); open(id); }}>Open conversation</Button> : null;
 }
 export function ConversationProvider({ children, userId, notificationRoute }: {
-  children: ReactNode; userId?: string; notificationRoute?: { inboxId?: string | null; nonce: number } | null;
+  children: ReactNode; userId?: string; notificationRoute?: { inboxId?: string | null; type?: string | null; nonce: number } | null;
 }) {
   const [id, setId] = useState<string | null>(null);
   useEffect(() => {
-    if (!userId || !notificationRoute?.inboxId) return;
+    if (!userId || !notificationRoute) return;
+    if (client.isParent && notificationRoute.type !== "chore_reply" && tabForNotificationType(notificationRoute.type) === "approvals") {
+      setId(null);
+      return;
+    }
+    if (!notificationRoute.inboxId) return;
     let active = true;
     void client.pb.collection("inbox").getOne(notificationRoute.inboxId).then((item) => {
       if (item.type !== "chore_message" && item.type !== "chore_reply") return;

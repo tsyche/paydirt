@@ -297,6 +297,34 @@ describe("Native parent controls (isolated PocketBase)", () => {
     }
   });
 
+  it("opens the Approvals list from a notification while kid details are open", async () => {
+    const user = kid.currentUser!;
+    const child = await parent.pb.collection("users").getOne<User>(target);
+    const { KidDetail: Detail } = await import("./KidDetail");
+    const screen = (nonce?: number) => createElement(ParentHome, {
+      user, onLogout() {}, notificationRoute: nonce ? { type: "chore_completed", nonce } : null,
+    });
+    let view!: ReactTestRenderer;
+    await act(async () => { view = create(screen()); });
+    const openKid = async () => {
+      await act(async () => view.root.findByType("nav").props.onTabPress({ route: { key: "kids" } }));
+      await settle(view, child.display_name);
+      const card = view.root.findAllByType("section").find((node) =>
+        typeof node.props.onPress === "function" && JSON.stringify(node.props.style ?? {}).includes("borderLeftColor"),
+      )!;
+      await act(async () => card.props.onPress());
+      expect(view.root.findAllByType(Detail)).toHaveLength(1);
+    };
+    try {
+      for (const nonce of [1, 2]) {
+        await openKid();
+        await act(async () => view.update(screen(nonce)));
+        expect(view.root.findAllByType(Detail)).toHaveLength(0);
+        expect(view.root.findByType("nav").props.navigationState.routes[view.root.findByType("nav").props.navigationState.index].key).toBe("approvals");
+      }
+    } finally { await act(async () => view.unmount()); }
+  });
+
   it("updates the native pending-grant UI from a receipt without waiting for cron", async () => {
     await parent.pb.collection("users").update(target, { fl_child_id: "123456789012", fl_device_id: "a".repeat(30) });
     const household = await parent.getHousehold(parent.currentUser!.household);

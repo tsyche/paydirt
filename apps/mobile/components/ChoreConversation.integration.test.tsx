@@ -303,6 +303,13 @@ describe("Native chore conversations (real PocketBase)", () => {
         notificationRoute: { inboxId: inbox.id, nonce: 1 }, children: null })); });
       await act(async () => { await new Promise((done) => setTimeout(done, 200)); });
       expect(input(view)).toBeUndefined();
+      await act(async () => view.update(createElement(ConversationProvider, { userId: parentId,
+        children: createElement(ConversationButton, { assignmentId: a.id }) })));
+      await act(async () => button(view, "Conversation").props.onPress());
+      expect(input(view)).toBeDefined();
+      await act(async () => view.update(createElement(ConversationProvider, { userId: parentId,
+        notificationRoute: { inboxId: inbox.id, type: "chore_completed", nonce: 2 }, children: null })));
+      expect(input(view)).toBeUndefined();
     } finally {
       await act(async () => view.unmount());
       await kid.login("child1@test.local", "password123");

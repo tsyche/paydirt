@@ -136,6 +136,8 @@ export function ParentHome({
   const [broadcasting, setBroadcasting] = useState(false);
   const [snack, setSnack] = useState("");
   const [tab, setTab] = useTabHistory("approvals");
+  const scroll = useRef<ScrollView>(null);
+  const [headerVisit, setHeaderVisit] = useState<number>();
   const [detailKid, setDetailKid] = useState<string | null>(null);
   const [ledgerKid, setLedgerKid] = useState<string | undefined>();
   const [approvedKey, setApprovedKey] = useState(0);
@@ -292,8 +294,17 @@ export function ParentHome({
   useEffect(() => {
     if (!notificationRoute) return;
     const target = tabForNotificationType(notificationRoute.type);
-    if (target) setTab(target);
-  }, [notificationRoute]);
+    if (!target) return;
+    setDetailKid(null);
+    setHeaderVisit(notificationRoute.nonce);
+    setPhotoPreview(null);
+    setHhSettingsOpen(false);
+    setRejectingAssignmentId(null);
+    setReasonDialog(null);
+    setTab(target);
+    scroll.current?.scrollTo({ y: 0, animated: false });
+    void reload();
+  }, [notificationRoute, setTab, reload]);
 
   const act = async (fn: () => Promise<unknown>, ok?: string) => {
     try {
@@ -682,7 +693,7 @@ export function ParentHome({
           subtitle={waitingCount > 0 ? `${waitingCount} item${waitingCount === 1 ? "" : "s"} waiting` : "All clear 🎉"}
         />
         <GritButton rows={kids} currency={currencyName} goodsRate={goodsRate} screenRate={screenRate(household)} total />
-        <HeaderMenu userId={user.id} onLogout={onLogout} onSettings={() => setHhSettingsOpen(true)} overviewAction={<OverviewModalButton household={household} kids={kids} chores={chores} heldByChore={heldByChore} />} />
+        <HeaderMenu key={headerVisit} userId={user.id} onLogout={onLogout} onSettings={() => setHhSettingsOpen(true)} overviewAction={<OverviewModalButton household={household} kids={kids} chores={chores} heldByChore={heldByChore} />} />
       </Appbar.Header>
 
       <OfflineBanner />
@@ -721,6 +732,7 @@ export function ParentHome({
       )}
 
       <ScrollView
+        ref={scroll}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshStatus.refreshing} onRefresh={reload} />}
