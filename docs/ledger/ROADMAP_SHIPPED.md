@@ -4,6 +4,7 @@
 
 ## Shipped index
 
+- [x] 2026-12-19 — Badge expansion first batch deployed and historical unlocks posted
 - [x] 2026-12-19 — First-unlock badge rewards and historical repair deployed; owner accepted streak-payment discrepancies
 - [x] 2026-12-14 — Adjustable banked screen-time cap and mandatory warnings (local implementation)
 - [x] 2026-12-14 — Read-only kid preview parity (local implementation)
@@ -249,6 +250,21 @@ Original requested scope:
 
 
 ## Archived entries
+
+### 2026-12-19 — Badge expansion first batch
+
+- **Big Helper:** 100/250/500/1,000 approved chores award 50/100/200/400 Grit.
+- **Goal Saver:** 5/10 achieved goals award 50/100 Grit.
+- **Chore Explorer:** approvals on five distinct chores earn recognition.
+- **Kudos Collector:** three separate days earn recognition; ten award 100 Grit.
+- **Race Winner:** 3/10 race wins award 50/100 Grit.
+- **Photo Proven:** 10/50 approved chores with required photo proof award 25/50 Grit.
+
+Race and photo badges use approval-time evidence recorded after rollout. The
+owner deployed the service and published APK 1.6.0 from `f6ca80e`. Live preview
+and apply confirmed one 50 Grit credit and two recognition badges per child.
+The owner removed the temporary repair configuration and confirmed the route
+returned 404. Device display has not been confirmed.
 
 ### 2026-12-19 — Badge rewards and historical repair
 

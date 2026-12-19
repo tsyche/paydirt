@@ -122,17 +122,11 @@ comparison are in the [shipped ledger](docs/ledger/ROADMAP_SHIPPED.md#parent-par
 
 ## Backlog (unscheduled)
 
-- **More badge ideas** (discussion) — candidate milestones, rewards, and first-pass difficulty; validate expected time-to-unlock against actual chore, goal, race, spending, Kudos, and photo-proof frequency before implementation. Existing chore badges pay 5/10/25 Grit at 1/10/50 approvals; goal badges pay 10/25 Grit at 1/3 achieved goals. Keep recurring streak payouts and optional parent Kudos rewards.
-  - **Big Helper:** 100/250/500/1,000 approved chores earn 50/100/200/400 Grit, doubling from the existing 25 Grit at 50. Difficulty: long-term, with the upper tiers very hard.
-  - **Goal Saver:** 5/10 achieved goals earn 50/100 Grit, extending the existing 10 Grit at 1 and 25 Grit at 3. Difficulty: long-term and dependent on goal availability.
-  - **Chore Explorer:** recognition-only badge for approved completions across 5 distinct chores; categories are not needed. Difficulty: moderate.
+- **More badge ideas** (discussion) — remaining badge batches. See the [shipped first batch](docs/ledger/ROADMAP_SHIPPED.md#2026-12-19--badge-expansion-first-batch). Check unlock frequency and reward caps before implementing the remaining tiers.
   - **All Clear:** when a parent approves the child's last currently due chore, award 1,000 Grit and 2 hours of bonus time if every active chore assigned to that child that is currently due is complete. Exclude sibling-assigned, archived, and not-yet-due chores. Difficulty: very hard and potentially rare.
   - **Reliable Finisher:** 10 chore approvals with no other interaction or return earn 50 Grit. Difficulty: moderate.
-  - **Kudos Collector:** Kudos received on 3 separate days earn a badge only; 10 separate days earn a badge and 100 Grit. Difficulty: moderate at 3, long-term at 10.
   - **Daily Doer:** 3/7/14/30 consecutive calendar days with at least one eligible chore earn 15/30/60/120 bonus minutes, in addition to recurring streak payouts. Difficulty: moderate through very hard. Define eligible chores, household-timezone day boundaries, late approvals, and time-bank caps before implementation.
-  - **Race Winner:** 3/10 approved race wins earn 50/150 Grit. Difficulty: moderate to hard and dependent on race availability.
   - **Comeback Kid:** 3/10 chores returned for changes and later approved earn 25/75 Grit. The same chore cannot count for Reliable Finisher. Difficulty: moderate to hard and dependent on return frequency.
-  - **Photo Proven:** 10/50 approved submissions with photo proof earn 25/50 Grit. Difficulty: moderate to hard. Count only chores where photo proof is required or reasonably useful; skip if eligible chores cannot be identified without encouraging unnecessary photos.
   - **First Spend:** 5/10 spend requests that are approved and fulfilled earn 25/50 Grit. Difficulty: moderate and dependent on real spending opportunities.
   - **Weekend Warrior:** complete at least one approved chore on both Saturday and Sunday for 4 weekends to earn 50 Grit and 60 bonus minutes. Count only weekends when the child had at least one active chore due on each day. Difficulty: moderate.
   - **Early Bird:** submit 5 newly added, non-recurring chores within 1 hour of becoming visible to the child to earn 25 Grit and 30 bonus minutes. Difficulty: moderate and dependent on assignment timing.
