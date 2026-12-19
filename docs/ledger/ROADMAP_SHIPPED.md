@@ -4,6 +4,7 @@
 
 ## Shipped index
 
+- [x] 2026-12-19 — First-unlock badge rewards and historical repair deployed; owner accepted streak-payment discrepancies
 - [x] 2026-12-14 — Adjustable banked screen-time cap and mandatory warnings (local implementation)
 - [x] 2026-12-14 — Read-only kid preview parity (local implementation)
 - [x] 2026-12-13 — Optional half credit without a photo (local implementation)
@@ -248,6 +249,22 @@ Original requested scope:
 
 
 ## Archived entries
+
+### 2026-12-19 — Badge rewards and historical repair
+
+First-unlock badge rewards shipped for the first, tenth and fiftieth approved
+chores (5/10/25 Grit), first and third achieved goals (10/25 Grit), and first
+crossings of 100 and 500 Grit (30 saved minutes each). Badge credits use unique
+ledger keys, respect the Grit and saved-time caps, and bank minutes without
+advancing chore streaks. The historical repair preserves original unlock dates
+and records posting timestamps.
+
+The owner deployed the change, reviewed the live repair preview, applied all
+12 first-unlock credits, disabled the temporary repair route and restarted
+PayDirt. The preview reported all 50 Grit and 60 minutes per child fit within
+the then-current caps. The owner reviewed the flagged historical streak-payment
+discrepancies and accepted them as close enough to move on. Parent-app badge
+display was checked after the repair.
 
 ### 2026-12-14 — Read-only kid preview parity
 
