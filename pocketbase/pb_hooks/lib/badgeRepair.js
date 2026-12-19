@@ -1,4 +1,4 @@
-const { payoutSpec, postReward } = require(__hooks + "/lib/badges.js");
+const { milestones, expansionBadges, payoutSpec, postReward } = require(__hooks + "/lib/badges.js");
 const { creditRoom: gritRoom } = require(__hooks + "/lib/gritBankCap.js");
 const { creditRoom: minuteRoom } = require(__hooks + "/lib/timeBank.js");
 
@@ -7,15 +7,28 @@ function timestamp(value) {
 }
 
 function historicalDates(tx, child) {
-  const approvals = tx.findRecordsByFilter("assignments", "child = {:child} && status = 'approved'", "approved_at,id", 50, 0, { child });
-  const goals = tx.findRecordsByFilter("savings_goals", "child = {:child} && achieved = true", "achieved_at,id", 3, 0, { child });
+  const approvals = tx.findRecordsByFilter("assignments", "child = {:child} && status = 'approved'", "approved_at,id", 1000, 0, { child });
+  const goals = tx.findRecordsByFilter("savings_goals", "child = {:child} && achieved = true", "achieved_at,id", 10, 0, { child });
   const dates = {
     first_chore: approvals[0]?.getString("approved_at"),
     ten_chores: approvals[9]?.getString("approved_at"),
     fifty_chores: approvals[49]?.getString("approved_at"),
+    hundred_chores: approvals[99]?.getString("approved_at"),
+    "250_chores": approvals[249]?.getString("approved_at"),
+    "500_chores": approvals[499]?.getString("approved_at"),
+    "1000_chores": approvals[999]?.getString("approved_at"),
+    five_goals: goals[4]?.getString("achieved_at"),
+    ten_goals: goals[9]?.getString("achieved_at"),
     first_goal: goals[0]?.getString("achieved_at"),
     three_goals: goals[2]?.getString("achieved_at"),
   };
+  const evidence = require(__hooks + "/lib/badgeEvidence.js");
+  const { explorer, race, photo } = evidence.choreEvidence(evidence.approved(tx, child));
+  for (const [stat, rows] of Object.entries({ explorer, race, photo, kudos: evidence.kudosDays(tx, child) })) {
+    for (const [threshold, badge] of milestones[stat]) {
+      dates[badge] = rows[threshold - 1]?.getString(stat === "kudos" ? "created" : "approved_at");
+    }
+  }
   const ledger = tx.findRecordsByFilter("currency_transactions", "user = {:child}", "created,id", 0, 0, { child });
   let historicalBalance = 0;
   let balance = 0;
@@ -30,7 +43,23 @@ function historicalDates(tx, child) {
   return { dates, balance };
 }
 
+function discover(app) {
+  const kids = app.findRecordsByFilter("users", "role = 'child'", "created,id", 0, 0);
+  const entries = [];
+  for (const kid of kids) {
+    const child = kid.id;
+    const { dates } = historicalDates(app, child);
+    const earned = new Set(app.findRecordsByFilter("earned_badges", "child = {:child}", "", 0, 0, { child })
+      .map((row) => row.getString("badge")));
+    for (const badge of expansionBadges) {
+      if (dates[badge] && !earned.has(badge)) entries.push({ child, badge, earned_at: dates[badge] });
+    }
+  }
+  return { mode: "discover", entries };
+}
+
 function repair(app, { mode, entries }) {
+  if (mode === "discover") return discover(app);
   if (!["preview", "apply"].includes(mode) || !Array.isArray(entries) || !entries.length || entries.length > 100) {
     throw new BadRequestError("Supply preview or apply mode and 1–100 reviewed first-unlock entries.");
   }
@@ -40,7 +69,7 @@ function repair(app, { mode, entries }) {
     const seen = new Set();
     const pending = [];
     for (const { child, badge, earned_at: earnedAt } of entries) {
-      const spec = payoutSpec(badge);
+      const spec = payoutSpec(badge) || (["chore_explorer", "kudos_collector_3"].includes(badge) ? { unit: "badge", amount: 0 } : null);
       const date = timestamp(earnedAt);
       const key = `${child}:${badge}`;
       if (!spec || typeof child !== "string" || !Number.isFinite(date) || date > Date.now() || seen.has(key)) {
@@ -58,9 +87,13 @@ function repair(app, { mode, entries }) {
       const params = { child, badge, key: "badge:" + key };
       const [prior] = spec.unit === "grit"
         ? tx.findRecordsByFilter("currency_transactions", "user = {:child} && badge_key = {:badge}", "", 1, 0, params)
-        : tx.findRecordsByFilter("time_ledger", "child = {:child} && event_key = {:key}", "", 1, 0, params);
+        : spec.unit === "minutes" ? tx.findRecordsByFilter("time_ledger", "child = {:child} && event_key = {:key}", "", 1, 0, params) : [];
       const [existing] = tx.findRecordsByFilter("earned_badges", "child = {:child} && badge = {:badge}", "", 1, 0, params);
       const savedDate = timestamp(existing?.getString("earned_at"));
+      if (spec.unit === "badge" && savedDate === date) {
+        results.push({ child, badge, earned_at: earnedAt, unit: spec.unit, amount: 0, status: "already posted" });
+        continue;
+      }
       if (prior) {
         if (savedDate !== date) throw new BadRequestError("Existing payout has a different earned date for " + key);
         results.push({ child, badge, earned_at: earnedAt, unit: spec.unit, status: "already posted",
@@ -72,7 +105,7 @@ function repair(app, { mode, entries }) {
         throw new BadRequestError("Manual review required for " + key);
       }
       if (spec.amount - room[spec.unit] > 1e-9) throw new BadRequestError("Current bank cap cannot fit the full repair for " + key);
-      room[spec.unit] -= spec.amount;
+      if (spec.amount) room[spec.unit] -= spec.amount;
       const result = { child, badge, earned_at: earnedAt, unit: spec.unit, amount: spec.amount, status: "fits" };
       results.push(result);
       pending.push({ existing, result });
@@ -84,7 +117,7 @@ function repair(app, { mode, entries }) {
       row.set("child", result.child);
       row.set("badge", result.badge);
       row.set("earned_at", result.earned_at);
-      const credit = postReward(tx, row, true);
+      const credit = result.amount ? postReward(tx, row, true) : row;
       result.status = "posted";
       result.posted_at = credit.getString("created");
     }

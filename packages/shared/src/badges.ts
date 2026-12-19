@@ -43,19 +43,33 @@ interface BadgeDef {
   label: string;
   /** Earned when the tracked value reaches this. */
   threshold: number;
-  stat: keyof BadgeStats;
+  stat?: keyof BadgeStats;
+  description?: string;
 }
 
 const DEFS: BadgeDef[] = [
   { id: "first_chore", icon: "🌟", label: "First chore", threshold: 1, stat: "approvedCount" },
   { id: "ten_chores", icon: "💪", label: "10 chores", threshold: 10, stat: "approvedCount" },
   { id: "fifty_chores", icon: "🏆", label: "50 chores", threshold: 50, stat: "approvedCount" },
+  { id: "hundred_chores", icon: "🏅", label: "100 chores", threshold: 100, stat: "approvedCount" },
+  { id: "250_chores", icon: "🏅", label: "250 chores", threshold: 250, stat: "approvedCount" },
+  { id: "500_chores", icon: "🏅", label: "500 chores", threshold: 500, stat: "approvedCount" },
+  { id: "1000_chores", icon: "🏅", label: "1,000 chores", threshold: 1000, stat: "approvedCount" },
   { id: "streak_3", icon: "🔥", label: "3-day streak", threshold: 3, stat: "streakDays" },
   { id: "streak_7", icon: "⚡", label: "7-day streak", threshold: 7, stat: "streakDays" },
   { id: "streak_14", icon: "🌠", label: "14-day streak", threshold: 14, stat: "streakDays" },
   { id: "streak_30", icon: "🚀", label: "30-day streak", threshold: 30, stat: "streakDays" },
   { id: "first_goal", icon: "🎯", label: "First goal", threshold: 1, stat: "goalsAchieved" },
   { id: "three_goals", icon: "🏅", label: "3 goals", threshold: 3, stat: "goalsAchieved" },
+  { id: "five_goals", icon: "🏅", label: "5 goals", threshold: 5, stat: "goalsAchieved" },
+  { id: "ten_goals", icon: "🏅", label: "10 goals", threshold: 10, stat: "goalsAchieved" },
+  { id: "chore_explorer", icon: "🧭", label: "Chore Explorer", threshold: 5, description: "Get 5 distinct chores approved." },
+  { id: "race_winner_3", icon: "🥇", label: "Race Winner", threshold: 3, description: "Win 3 chore races." },
+  { id: "race_winner_10", icon: "🥇", label: "Race Winner: 10 wins", threshold: 10, description: "Win 10 chore races." },
+  { id: "photo_proven_10", icon: "📸", label: "Photo Proven", threshold: 10, description: "Get 10 chores approved with required photo proof." },
+  { id: "photo_proven_50", icon: "📸", label: "Photo Proven: 50 chores", threshold: 50, description: "Get 50 chores approved with required photo proof." },
+  { id: "kudos_collector_3", icon: "⭐", label: "Kudos Collector", threshold: 3, description: "Receive Kudos on 3 separate days." },
+  { id: "kudos_collector_10", icon: "⭐", label: "Kudos Collector: 10 days", threshold: 10, description: "Receive Kudos on 10 separate days." },
   { id: "century", icon: "💰", label: "100 in the bank", threshold: 100, stat: "balance" },
   { id: "half_k", icon: "💎", label: "500 in the bank", threshold: 500, stat: "balance" },
 ];
@@ -63,6 +77,10 @@ const DEFS: BadgeDef[] = [
 const BONUSES: Record<string, Badge["bonus"]> = {
   first_chore: { grit: 5 }, ten_chores: { grit: 10 }, fifty_chores: { grit: 25 },
   first_goal: { grit: 10 }, three_goals: { grit: 25 },
+  hundred_chores: { grit: 50 }, "250_chores": { grit: 100 }, "500_chores": { grit: 200 }, "1000_chores": { grit: 400 },
+  five_goals: { grit: 50 }, ten_goals: { grit: 100 },
+  race_winner_3: { grit: 50 }, race_winner_10: { grit: 100 },
+  photo_proven_10: { grit: 25 }, photo_proven_50: { grit: 50 }, kudos_collector_10: { grit: 100 },
   century: { minutes: 30 }, half_k: { minutes: 30 },
 };
 
@@ -73,15 +91,15 @@ const BONUSES: Record<string, Badge["bonus"]> = {
  */
 export function computeBadges(stats: BadgeStats, history: EarnedBadge[] = []): Badge[] {
   return DEFS.map((def) => {
-    const value = stats[def.stat];
+    const value = def.stat ? stats[def.stat] : 0;
     const record = history.find((row) => row.badge === def.id);
     const earned = !!record || value >= def.threshold;
-    const requirement = {
+    const requirement = def.description ?? (def.stat ? {
       approvedCount: `Get ${def.threshold} ${def.threshold === 1 ? "chore" : "chores"} approved.`,
       streakDays: `Submit a chore on ${def.threshold} consecutive days and have those chores approved.`,
       goalsAchieved: `Reach ${def.threshold} savings ${def.threshold === 1 ? "goal" : "goals"}.`,
       balance: `Build your balance to ${def.threshold}.`,
-    }[def.stat];
+    }[def.stat] : "");
     return {
       id: def.id,
       icon: def.icon,
@@ -93,7 +111,7 @@ export function computeBadges(stats: BadgeStats, history: EarnedBadge[] = []): B
       bonus: BONUSES[def.id],
       reward: record?.reward_minutes ? `${record.reward_minutes} saved minutes`
         : record && record.reward > 0 ? `${record.reward} ${record.currency}` : undefined,
-      progress: earned ? null : `${def.stat === "balance" ? Math.floor(value) : value}/${def.threshold}`,
+      progress: earned || !def.stat ? null : `${def.stat === "balance" ? Math.floor(value) : value}/${def.threshold}`,
     };
   });
 }

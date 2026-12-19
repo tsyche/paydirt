@@ -10,7 +10,7 @@ function saveGoal(e) {
     try {
       e.next();
       const child = goal.getString("child");
-      const rows = tx.findRecordsByFilter("savings_goals", "child = {:child} && achieved = true", "", 3, 0, { child });
+      const rows = tx.findRecordsByFilter("savings_goals", "child = {:child} && achieved = true", "", 11, 0, { child });
       require(__hooks + "/lib/badges.js").recordEarned(tx, child, "goals", rows.length, 0, "", goal.getString("achieved_at") || undefined);
     } finally { e.app = app; }
   });

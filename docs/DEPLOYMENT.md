@@ -116,7 +116,11 @@ cannot fit in full, the batch fails without posting credits. A repeat reports th
 amount and posting timestamp of any existing credit. Historical credits are
 quiet ledger adjustments and do not trigger goal or streak reactions.
 
-The repair covers first-unlock rewards. Resolve missing dates, ambiguous
+For the badge expansion, send `{"mode":"discover"}` to list unrecorded unlocks
+with sufficient evidence. Review the entries and submit them in `preview` mode
+before any apply. Historical race wins and required photo submissions need an
+approval-time snapshot. Current chore settings alone cannot establish that
+evidence, so discovery leaves those older approvals out. Resolve missing dates, ambiguous
 payments, and streak discrepancies separately. Remove the temporary environment
 setting and restart after verifying the posted entries.
 

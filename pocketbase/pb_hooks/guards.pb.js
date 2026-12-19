@@ -18,15 +18,39 @@ onRecordUpdate((e) => {
     }
     e.app = tx;
     try {
+      const approving = before !== "approved" && e.record.getString("status") === "approved";
+      for (const field of ["badge_race_win", "badge_required_photo"]) {
+        e.record.set(field, current.getBool(field));
+      }
+      if (approving) {
+        const chore = tx.findRecordById("chores", e.record.getString("chore"));
+        e.record.set("badge_race_win", chore.getBool("race"));
+        e.record.set("badge_required_photo", chore.getBool("photo_required") && !!e.record.getString("photo"));
+      }
       e.next();
-      if (before !== "approved" && e.record.getString("status") === "approved") {
+      if (approving) {
         require(__hooks + "/lib/timeBank.js").award(tx, e.record);
         const child = e.record.getString("child");
-        const rows = tx.findRecordsByFilter("assignments", "child = {:child} && status = 'approved'", "", 50, 0, { child });
-        require(__hooks + "/lib/badges.js").recordEarned(tx, child, "approved", rows.length, 0, "", e.record.getString("approved_at") || undefined);
+        const evidence = require(__hooks + "/lib/badgeEvidence.js");
+        const badges = require(__hooks + "/lib/badges.js");
+        const date = e.record.getString("approved_at") || undefined;
+        const approvals = evidence.approved(tx, child);
+        const currentCounts = evidence.choreEvidence(approvals);
+        const previousCounts = evidence.choreEvidence(approvals.filter((row) => row.id !== e.record.id));
+        for (const [stat, rows] of Object.entries(currentCounts)) {
+          if (rows.length > previousCounts[stat].length) {
+            badges.recordEarned(tx, child, stat, rows.length, 0, "", date);
+          }
+        }
       }
     } finally { e.app = app; }
   });
+}, "assignments");
+
+onRecordCreate((e) => {
+  e.record.set("badge_race_win", false);
+  e.record.set("badge_required_photo", false);
+  e.next();
 }, "assignments");
 
 // Assignment status + swap authority. The update rule lets the owning child,

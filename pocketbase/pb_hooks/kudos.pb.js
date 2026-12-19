@@ -95,6 +95,10 @@ onRecordCreate((e) => {
           award.getString("reason") || "Kudos");
         db.save(grant);
       }
+      const days = require(__hooks + "/lib/badgeEvidence.js").kudosDays(db, child.id);
+      if (days[days.length - 1]?.id === award.id) {
+        require(__hooks + "/lib/badges.js").recordEarned(db, child.id, "kudos", days.length, 0, "", award.getString("created"));
+      }
     } finally { e.app = app; }
   });
 }, "kudos");

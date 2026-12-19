@@ -112,6 +112,44 @@ describe("Earned-time bank (isolated PocketBase)", () => {
     return { user, client };
   }
 
+  it("awards race, photo, variety and Kudos milestones only once", async () => {
+    const { user, client } = await badgeKid("expansion-badges");
+    const photo = new Blob([Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64",
+    )], { type: "image/png" });
+    for (let i = 0; i < 11; i++) {
+      const chore = await parent.createChore({ household: hh(), name: `Race badge ${i}`, reward: 1,
+        type: "oneoff", created_by: parent.currentUser!.id, active: true, race: true, photo_required: true });
+      const assignments = await parent.startRace(chore.id, [user.id, child()]);
+      const winner = assignments.find((row) => row.child === user.id)!;
+      await client.markComplete(winner.id, photo);
+      await parent.approveAssignment(winner.id);
+      const loser = assignments.find((row) => row.child !== user.id)!;
+      expect((await admin.collection("assignments").getOne(loser.id)).status).toBe("closed");
+    }
+    const db = new DatabaseSync(join(root, "data/data.db"));
+    try {
+      const setCreated = db.prepare("UPDATE kudos SET created = ? WHERE id = ?");
+      for (let i = 0; i < 9; i++) {
+        const award = await parent.giveKudos(user.id, 0, "Practice award");
+        const date = new Date(Date.now() - (9 - i) * 86_400_000).toISOString().replace("T", " ");
+        setCreated.run(date, award.id);
+      }
+    } finally { db.close(); }
+    await parent.giveKudos(user.id, 0, "Tenth day");
+    await parent.giveKudos(user.id, 0, "Same day again");
+    const badges = await client.listEarnedBadges(user.id);
+    for (const [badge, reward] of Object.entries({
+      race_winner_3: 50, race_winner_10: 100, photo_proven_10: 25,
+      chore_explorer: 0, kudos_collector_3: 0, kudos_collector_10: 100,
+    })) {
+      expect(badges.filter((row) => row.badge === badge)).toEqual([expect.objectContaining({ reward })]);
+    }
+    const credits = await admin.collection("currency_transactions").getFullList({ filter: `user = '${user.id}' && badge_key != ''` });
+    expect(credits.filter((row) => row.badge_key.startsWith("race_winner")).map((row) => row.amount).sort((a, b) => a - b)).toEqual([50, 100]);
+    expect(credits.filter((row) => row.badge_key === "kudos_collector_10")).toHaveLength(1);
+  }, 25_000);
+
   it("posts first-unlock badge credits once and keeps saved badge minutes out of streaks", async () => {
     const { user, client } = await badgeKid("live-badges");
     const household = await admin.collection("households").getOne(hh());
@@ -664,7 +702,7 @@ describe("Earned-time bank (isolated PocketBase)", () => {
     server!.kill(); await exit;
     const binary = join(repo, "pocketbase/pocketbase");
     const args = ["--dir", join(root, "data"), "--migrationsDir", join(repo, "pocketbase/pb_migrations")];
-    expect(() => execFileSync(binary, ["migrate", "down", "1", ...args], { input: "y\n", stdio: "pipe" })).toThrow(/Preserve badge rewards/);
+    expect(() => execFileSync(binary, ["migrate", "down", rollbackCount(repo, 1717000062), ...args], { input: "y\n", stdio: "pipe" })).toThrow(/Preserve badge rewards/);
     const badgesDb = new DatabaseSync(join(root, "data/data.db"));
     try { removeBadgePayoutFixtures(badgesDb); } finally { badgesDb.close(); }
     expect(() => execFileSync(binary, ["migrate", "down", rollbackCount(repo, 1717000061), ...args], { input: "y\n", stdio: "pipe" })).toThrow(/Preserve recorded awards and time deductions/);

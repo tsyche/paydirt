@@ -1,14 +1,24 @@
 // Match the thresholds and catalog rewards in packages/shared/src/badges.ts.
 const milestones = {
   balance: [[100, "century"], [500, "half_k"]],
-  approved: [[1, "first_chore"], [10, "ten_chores"], [50, "fifty_chores"]],
-  goals: [[1, "first_goal"], [3, "three_goals"]],
+  approved: [[1, "first_chore"], [10, "ten_chores"], [50, "fifty_chores"], [100, "hundred_chores"], [250, "250_chores"], [500, "500_chores"], [1000, "1000_chores"]],
+  goals: [[1, "first_goal"], [3, "three_goals"], [5, "five_goals"], [10, "ten_goals"]],
+  explorer: [[5, "chore_explorer"]],
+  race: [[3, "race_winner_3"], [10, "race_winner_10"]],
+  photo: [[10, "photo_proven_10"], [50, "photo_proven_50"]],
+  kudos: [[3, "kudos_collector_3"], [10, "kudos_collector_10"]],
   streak: [[3, "streak_3"], [7, "streak_7"], [14, "streak_14"], [30, "streak_30"]],
 };
 const gritRewards = { first_chore: 5, ten_chores: 10, fifty_chores: 25, first_goal: 10, three_goals: 25 };
+const newGritRewards = {
+  hundred_chores: 50, "250_chores": 100, "500_chores": 200, "1000_chores": 400,
+  five_goals: 50, ten_goals: 100, race_winner_3: 50, race_winner_10: 100,
+  photo_proven_10: 25, photo_proven_50: 50, kudos_collector_10: 100,
+};
 const timeRewards = { century: 30, half_k: 30 };
 
 function payoutSpec(badge) {
+  if (Object.hasOwn(newGritRewards, badge)) return { unit: "grit", amount: newGritRewards[badge] };
   if (Object.hasOwn(gritRewards, badge)) return { unit: "grit", amount: gritRewards[badge] };
   if (Object.hasOwn(timeRewards, badge)) return { unit: "minutes", amount: timeRewards[badge] };
   return null;
@@ -51,7 +61,9 @@ function recordEarned(app, child, stat, value, reward = 0, currency = "", earned
     const earned = new Set(existing.map((row) => row.getString("badge")));
     const collection = tx.findCollectionByNameOrId("earned_badges");
     for (const [threshold, badge] of eligible) {
-      if (earned.has(badge)) continue;
+      // Historical tiers require a reviewed repair. Live events pay only on crossing.
+      const reviewHistorical = Object.hasOwn(newGritRewards, badge) || stat === "explorer" || stat === "kudos";
+      if (earned.has(badge) || (reviewHistorical && threshold !== value)) continue;
       const row = new Record(collection);
       row.set("child", child);
       row.set("badge", badge);
@@ -66,4 +78,6 @@ function recordEarned(app, child, stat, value, reward = 0, currency = "", earned
   });
 }
 
-module.exports = { recordEarned, payoutSpec, postReward };
+const expansionBadges = [...Object.keys(newGritRewards), "chore_explorer", "kudos_collector_3"];
+
+module.exports = { milestones, expansionBadges, recordEarned, payoutSpec, postReward };

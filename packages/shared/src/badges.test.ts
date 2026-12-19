@@ -9,8 +9,16 @@ describe("computeBadges", () => {
     expect(badges.length).toBeGreaterThanOrEqual(10);
     for (const b of badges) {
       expect(b.earned).toBe(false);
-      expect(b.progress).toBe("0/" + b.progress!.split("/")[1]);
+      if (b.progress !== null) expect(b.progress).toMatch(/^0\/\d+$/);
     }
+  });
+
+  it("uses the server record for a race badge and shows its payout", () => {
+    const locked = computeBadges(EMPTY).find((badge) => badge.id === "race_winner_10");
+    expect(locked).toMatchObject({ earned: false, progress: null, bonus: { grit: 100 } });
+    const badge = computeBadges(EMPTY, [{ badge: "race_winner_10", earned_at: "2026-12-19", reward: 100, currency: "Grit" }])
+      .find((row) => row.id === "race_winner_10");
+    expect(badge).toMatchObject({ earned: true, reward: "100 Grit" });
   });
 
   it("earns first chore at 1 approved and shows remaining progress", () => {
