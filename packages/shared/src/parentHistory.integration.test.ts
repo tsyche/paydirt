@@ -1,6 +1,6 @@
 import PocketBase from "pocketbase";
 import { localDateInstant, localDateKey } from "./dates";
-import { rollbackCount } from "./integration.fixtures";
+import { removeBadgePayoutFixtures, rollbackCount } from "./integration.fixtures";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -394,7 +394,10 @@ describe("parent history and approval feedback (isolated PocketBase)", () => {
     const args = ["--dir", join(root, "data"), "--migrationsDir", join(repo, "pocketbase/pb_migrations")];
     const down = () => execFileSync(binary, ["migrate", "down", "1", ...args], { input: "y\n", stdio: ["pipe", "ignore", "ignore"] });
     const messagesDb = new DatabaseSync(join(root, "data/data.db"));
-    try { messagesDb.prepare("DELETE FROM chore_messages").run(); } finally { messagesDb.close(); }
+    try {
+      messagesDb.prepare("DELETE FROM chore_messages").run();
+      removeBadgePayoutFixtures(messagesDb);
+    } finally { messagesDb.close(); }
     execFileSync(binary, ["migrate", "down", rollbackCount(repo, 1717000044), ...args], { input: "y\n", stdio: ["pipe", "ignore", "ignore"] });
     expect(down).toThrow(); // Archives must be restored before removing their storage.
     const archiveDb = new DatabaseSync(join(root, "data/data.db"));

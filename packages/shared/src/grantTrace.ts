@@ -10,13 +10,13 @@ type Allocation = { source: TraceLedgerEntry; minutes: number };
 
 /** Historical bank accounting is pooled. Attribute it oldest-earned-first for display. */
 export function grantTraces(ledger: TraceLedgerEntry[], grants: TraceGrant[]) {
-  const order = { earn: 0, reserve: 1, redeem: 2, release: 3, deduct: 4 };
+  const order = { earn: 0, badge: 0, reserve: 1, redeem: 2, release: 3, deduct: 4 };
   const chronological = [...ledger].sort((a, b) => a.created.localeCompare(b.created) || order[a.kind] - order[b.kind] || a.id.localeCompare(b.id));
   const lots: Allocation[] = [];
   const reservations = new Map<string, Allocation[]>();
   const events = new Map<string, TraceLedgerEntry[]>();
   for (const row of chronological) {
-    if (row.kind === "earn") {
+    if (row.kind === "earn" || row.kind === "badge") {
       lots.push({ source: row, minutes: row.minutes });
       continue;
     }
@@ -61,7 +61,9 @@ export function approvalTraceLabel(source: ApprovalExpansion & { created: string
 
 export function grantTraceLines(trace: ReturnType<typeof grantTraces>[number]): string[] {
   const { grant, sources, events } = trace;
-  const lines = sources.map(({ source, minutes }) => approvalTraceLabel(source, minutes));
+  const lines = sources.map(({ source, minutes }) => source.kind === "badge"
+    ? `${source.reason || "Badge reward"} · ${householdDateTime(source.created)} · ${minutes} saved min`
+    : approvalTraceLabel(source, minutes));
   if (sources.length) lines.unshift("Earned minutes attributed oldest first from the shared bank.");
   if (!sources.length) {
     if (grant.redemption) lines.push("No matching earning records in the bank history.");

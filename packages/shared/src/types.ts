@@ -372,7 +372,7 @@ export interface SpendRequest extends BaseRecord {
 /** Append-only minute accounting, separate from Grit and queued delivery. */
 export interface TimeLedgerEntry extends Omit<BaseRecord, "updated"> {
   child: string;
-  kind: "earn" | "reserve" | "redeem" | "release" | "deduct";
+  kind: "earn" | "badge" | "reserve" | "redeem" | "release" | "deduct";
   reason?: string;
   minutes: number;
   capped_minutes?: number;

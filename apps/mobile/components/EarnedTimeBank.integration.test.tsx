@@ -218,7 +218,7 @@ describe("Native earned-time controls (real PocketBase)", () => {
       expect(choreHeading?.props.style).toMatchObject({ flexWrap: "wrap" });
       await act(async () => view.root.findByType("nav").props.onTabPress({ route: { key: "home" } }));
       expect(text(view).indexOf("Streak history")).toBeLessThan(text(view).indexOf("Badges"));
-      const badge = view.root.findAllByType("button").find((item) => item.props.accessibilityLabel === "First chore");
+      const badge = view.root.findAllByType("button").find((item) => item.props.accessibilityLabel === "Show all badges");
       const badgeSize = Object.assign({}, ...(badge?.props.style ?? []));
       expect(badgeSize.width).toBeGreaterThan(0);
       expect(badgeSize.height).toBe(badgeSize.width);
@@ -226,8 +226,12 @@ describe("Native earned-time controls (real PocketBase)", () => {
       const badgeShelf = view.root.findAllByType("div").find((node) => node.props.horizontal && node.findAllByType("button").includes(badge!));
       expect(badgeShelf?.props.contentContainerStyle).toMatchObject({ alignItems: "center" });
       await act(async () => badge!.props.onPress());
+      const firstChore = view.root.findAllByType("button").find((node) => node.props.accessibilityLabel === "First chore");
+      await act(async () => firstChore!.props.onPress());
       expect(text(view)).toContain("Get 1 chore approved.");
+      expect(text(view)).toContain("First-unlock bonus: 5 Grit, subject to bank capacity.");
       expect(text(view)).toContain("Progress: 0/1");
+      await act(async () => button(view, "Back to all badges").props.onPress());
       await act(async () => button(view, "Close").props.onPress());
       await act(async () => button(view, "Streak history").props.onPress());
       await settle(view, "Day 3 reward");
@@ -704,6 +708,12 @@ describe("Native earned-time controls (real PocketBase)", () => {
     const user = kid.currentUser!;
     await parent.pb.collection("users").update(user.id, { goods_rate: 10 });
     const balance = await kid.getBalance(user.id);
+    const badges = await parent.listEarnedBadges(user.id);
+    for (const badge of ["first_chore", "ten_chores", "fifty_chores"]) {
+      if (!badges.some((row) => row.badge === badge)) {
+        await admin.collection("earned_badges").create({ child: user.id, badge });
+      }
+    }
     if (balance !== 995) await parent.adjustBalance(user.id, 995 - balance, "Set up bank cap");
     async function earnGrit() {
       const chore = await parent.createChore({ household: user.household, name: "Dollar cap chore", reward: 10,

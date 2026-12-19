@@ -102,20 +102,20 @@ it("reports earned minutes once and dollar equivalents using the current effecti
   await admin.collection("savings_goals").create({ child: child.currentUser!.id, name: "Soccer ball", target: 440, achieved: false });
   const snapshot = await child.getTimeBank(child.currentUser!.id);
   const body = await recap(child);
-  expect(body).toContain("88 Grit (about $2.00)");
+  expect(body).toContain("93 Grit (about $2.11)");
   expect(body).not.toContain("current rate");
   expect(body).toContain("45 screen-time minutes");
   expect(body).toContain("completed 2 chores!");
-  expect(body).toContain("Goal 'Soccer ball': 20% (88/440 Grit · about $10.00)");
+  expect(body).toContain("Goal 'Soccer ball': 21% (93/440 Grit · about $10.00)");
   expect((await child.getTimeBank(child.currentUser!.id)).ledger).toEqual(snapshot.ledger);
   await parent.pb.collection("users").update(child.currentUser!.id, { goods_rate: 0 });
   const afterRateChange = await recap(child);
-  expect(afterRateChange).toContain("88 Grit (about $1.00)");
-  expect(afterRateChange).toContain("20% (88/440 Grit · about $5.00)");
+  expect(afterRateChange).toContain("93 Grit (about $1.06)");
+  expect(afterRateChange).toContain("21% (93/440 Grit · about $5.00)");
   await parent.pb.collection("households").update(parent.currentUser!.household, { goods_rate: 0 });
   const unavailable = await recap(child);
   expect(unavailable).toContain("dollar value unavailable");
-  expect(unavailable).toContain("20% (88/440 Grit · Dollar target unavailable)");
+  expect(unavailable).toContain("21% (93/440 Grit · Dollar target unavailable)");
   expect(unavailable).not.toContain("$0.00");
 });
 it("includes zero activity, keeps recaps private and skips vacation mode", async () => {

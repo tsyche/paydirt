@@ -24,7 +24,7 @@ import {
   useTheme,
 } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
-import type { Assignment, Broadcast, Chore, KudosAward, ScreenPreset, User } from "@paydirt/shared";
+import type { Assignment, Broadcast, Chore, Household, KudosAward, ScreenPreset, User } from "@paydirt/shared";
 import {
   currencyDisplayName,
   DEFAULT_CURRENCY_NAME,
@@ -69,6 +69,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
   const [historyLimit, setHistoryLimit] = useState(5);
   const [assignments, setAssignments] = useState<Expanded[]>([]);
   const [currencyName, setCurrencyName] = useState(DEFAULT_CURRENCY_NAME);
+  const [badgeHousehold, setBadgeHousehold] = useState<Household | null>(null);
   const [householdRate, setHouseholdRate] = useState<number | null>(null);
   const [rate, setRate] = useState(DEFAULT_SCREEN_RATE);
   const [broadcasts, setBroadcasts] = useState<Broadcast[]>([]);
@@ -118,6 +119,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
       setBalance(bal);
       setAssignments(list as Expanded[]);
       setCurrencyName(currencyDisplayName(household));
+      setBadgeHousehold(household);
       setHouseholdRate(household.goods_rate ?? 0);
       setRate(screenRate(household));
       setBroadcasts(bcs);
@@ -282,7 +284,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
           streakDays: me.streak_count ?? 0,
           goalsAchieved: bankGoals.filter((goal) => goal.achieved).length,
           balance,
-        }, earnedBadges)} streakDays={me.streak_count ?? 0} kudos={kudos} currency={currencyName} />}
+        }, earnedBadges)} streakDays={me.streak_count ?? 0} kudos={kudos} currency={currencyName} household={badgeHousehold} />}
         <MyBank childId={householdRate === null ? undefined : user.id} expiringGrit={expiringGrit} earnedTime={<EarnedTimeBank childId={user.id} kidControl />} balance={balance} currency={currencyName} goodsRate={goodsRate} screenRate={rate} assignments={assignments} goals={bankGoals} requests={bankRequests} grants={bankGrants} simple />
 
         <Surface style={styles.choreCard} elevation={2}>

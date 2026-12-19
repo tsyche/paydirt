@@ -1,5 +1,5 @@
 import { grantTraceLines, grantTraces } from "./grantTrace";
-import { rollbackCount } from "./integration.fixtures";
+import { removeBadgePayoutFixtures, rollbackCount } from "./integration.fixtures";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
@@ -69,7 +69,7 @@ describe("Earned-time bank (isolated PocketBase)", () => {
     execFileSync(binary, ["superuser", "upsert", "admin@paydirt.local", "password123", ...args], { stdio: "ignore" });
     server = spawn(binary, ["serve", ...args, "--hooksDir", hooks, "--http", `127.0.0.1:${port}`], {
       stdio: "ignore",
-      env: { ...process.env, NTFY_DISABLED: "1", FL_AUTOMATION_ENABLED: "1", FL_QUEUE_DIR: queue },
+      env: { ...process.env, NTFY_DISABLED: "1", PAYDIRT_BADGE_REPAIR: "1", FL_AUTOMATION_ENABLED: "1", FL_QUEUE_DIR: queue },
     });
     let healthy = false;
     for (let attempt = 0; attempt < 50; attempt++) {
@@ -101,6 +101,82 @@ describe("Earned-time bank (isolated PocketBase)", () => {
 
   const child = () => kid.currentUser!.id;
   const hh = () => parent.currentUser!.household;
+  async function badgeKid(name: string) {
+    const email = `${name}@test.local`;
+    const user = await admin.collection("users").create({
+      email, password: "password123", passwordConfirm: "password123", role: "child",
+      display_name: name, household: hh(),
+    });
+    const client = new PaydirtClient(url);
+    await client.login(email, "password123");
+    return { user, client };
+  }
+
+  it("posts first-unlock badge credits once and keeps saved badge minutes out of streaks", async () => {
+    const { user, client } = await badgeKid("live-badges");
+    const household = await admin.collection("households").getOne(hh());
+    await admin.collection("households").update(hh(), { time_bank_cap_minutes: 45 });
+    try {
+      await parent.adjustBalance(user.id, 500, "Reach both balance tiers");
+      await parent.adjustBalance(user.id, -500, "Spend down");
+      await parent.adjustBalance(user.id, 500, "Cross both tiers again");
+      let bank = await client.getTimeBank(user.id);
+      expect(bank.ledger.filter((row) => row.kind === "badge").map((row) => row.minutes).sort()).toEqual([15, 30]);
+      expect(timeBankOccupiedMinutes(bank.ledger)).toBe(45);
+      expect(timeBankTotals(bank.ledger, bank.grants).available).toBe(45);
+      await fetch(`${url}/test/streak/${user.id}`, { method: "POST" });
+      expect((await admin.collection("users").getOne(user.id)).streak_count).toBe(0);
+      const goal = await admin.collection("savings_goals").create({ child: user.id, name: "Test goal", target: 501 });
+      await parent.adjustBalance(user.id, 1, "Reach first goal");
+      expect((await admin.collection("savings_goals").getOne(goal.id)).achieved).toBe(true);
+      const chore = await parent.createChore({ household: hh(), name: "Badge chore", reward: 2,
+        type: "oneoff", created_by: parent.currentUser!.id, active: true });
+      const assignment = await parent.assignChore(chore.id, user.id);
+      await client.markComplete(assignment.id);
+      await parent.approveAssignment(assignment.id);
+      const rows = await client.listEarnedBadges(user.id);
+      expect(rows.find((row) => row.badge === "first_chore")).toMatchObject({ reward: 5 });
+      expect(rows.find((row) => row.badge === "first_goal")).toMatchObject({ reward: 10 });
+      expect(await parent.getBalance(user.id)).toBe(518);
+      bank = await client.getTimeBank(user.id);
+      expect(bank.grants).toEqual([]);
+      const redemption = await client.redeemSavedTime(15, "badge_reward_redemption", true);
+      const after = await client.getTimeBank(user.id);
+      const [trace] = grantTraces(after.ledger, after.grants.filter((grant) => grant.redemption === redemption.id));
+      expect(trace?.sources[0]).toMatchObject({ minutes: 15, source: { kind: "badge" } });
+    } finally {
+      await admin.collection("households").update(hh(), { time_bank_cap_minutes: household.time_bank_cap_minutes });
+    }
+  });
+
+  it("previews historical badges read-only and repairs them once with separate posting dates", async () => {
+    const { user } = await badgeKid("historic-badges");
+    const earnedAt = "2026-01-03T12:00:00.000Z";
+    for (const badge of ["first_chore", "century", "half_k"]) {
+      await admin.collection("earned_badges").create({ child: user.id, badge, earned_at: earnedAt });
+    }
+    const entries = ["first_chore", "century"].map((badge) => ({ child: user.id, badge, earned_at: earnedAt }));
+    const path = "/api/badge-rewards/repair";
+    const call = (mode: string, reviewed = entries) => admin.send(path, { method: "POST", body: { mode, entries: reviewed } });
+    await expect(parent.pb.send(path, { method: "POST", body: { mode: "apply", entries } })).rejects.toThrow();
+    const preview = await call("preview");
+    expect(preview.entries.map((row: { status: string }) => row.status)).toEqual(["fits", "fits"]);
+    expect(await parent.getBalance(user.id)).toBe(0);
+    expect((await parent.getTimeBank(user.id)).ledger).toHaveLength(0);
+    await expect(call("apply", [...entries, { child: user.id, badge: "half_k", earned_at: "2026-01-04T12:00:00.000Z" }])).rejects.toThrow();
+    expect(await parent.getBalance(user.id)).toBe(0);
+    const applied = await call("apply");
+    expect(applied.entries.map((row: { status: string }) => row.status)).toEqual(["posted", "posted"]);
+    for (const row of applied.entries) expect(new Date(row.posted_at).getTime()).toBeGreaterThan(new Date(earnedAt).getTime());
+    const retry = await call("apply");
+    expect(retry.entries.map((row: { status: string }) => row.status)).toEqual(["already posted", "already posted"]);
+    expect(await parent.getBalance(user.id)).toBe(5);
+    expect((await parent.getTimeBank(user.id)).ledger).toHaveLength(1);
+    for (const row of (await parent.listEarnedBadges(user.id)).filter((row) => row.badge !== "half_k")) {
+      expect(new Date(row.earned_at).toISOString()).toBe(earnedAt);
+    }
+  });
+
   /** Simulates a legacy stored choice: the API now coerces "use" to "bank", so write it directly. */
   const legacyUse = (id: string) => {
     const db = new DatabaseSync(join(root, "data/data.db"));
@@ -126,11 +202,11 @@ describe("Earned-time bank (isolated PocketBase)", () => {
     expect(response.ok).toBe(true);
   };
 
-  it("holds bedtime earnings through morning; delivers only the explicitly redeemed portion, without Grit", async () => {
+  it("holds bedtime earnings through morning; delivers only the explicitly redeemed portion without charging Grit", async () => {
     await parent.pb.collection("users").update(child(), { fl_child_id: "123456789012", fl_device_id: "a".repeat(30) });
     await parent.pb.collection("households").update(hh(), { grant_timezone: "America/Los_Angeles", grant_weekday_window: "none", grant_weekend_window: "none", grant_expiry_days: 0 });
-    const balance = await kid.getBalance(child());
     const assignment = await earn(45);
+    const balance = await kid.getBalance(child());
     expect((await totals()).available).toBe(45);
     expect((await parent.listBonusGrants(hh())).some((g) => g.assignment === assignment.id)).toBe(false);
     await tick("2099-11-05T04:00:00.000Z");
@@ -185,16 +261,19 @@ describe("Earned-time bank (isolated PocketBase)", () => {
 
   it("serializes concurrent debits, dedupes retries, and rejects reuse for a different amount", async () => {
     const before = (await totals()).available;
+    const minutes = 45;
+    expect(before).toBeGreaterThanOrEqual(minutes);
+    expect(before).toBeLessThan(minutes * 2);
     const calls = await Promise.allSettled([
-      kid.redeemSavedTime(30, "concurrent_bank_one"), kid.redeemSavedTime(30, "concurrent_bank_two"),
+      kid.redeemSavedTime(minutes, "concurrent_bank_one"), kid.redeemSavedTime(minutes, "concurrent_bank_two"),
     ]);
     expect(calls.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-    expect((await totals()).available).toBe(before - 30);
+    expect((await totals()).available).toBe(before - minutes);
     const success = calls.findIndex((r) => r.status === "fulfilled");
     const key = success === 0 ? "concurrent_bank_one" : "concurrent_bank_two";
-    await kid.redeemSavedTime(30, key);
+    await kid.redeemSavedTime(minutes, key);
     await expect(kid.redeemSavedTime(15, key)).rejects.toThrow();
-    expect((await totals()).available).toBe(before - 30);
+    expect((await totals()).available).toBe(before - minutes);
     await processFamilyLinkQueue(queue, async () => 0, true); await tick();
   });
 
@@ -585,7 +664,10 @@ describe("Earned-time bank (isolated PocketBase)", () => {
     server!.kill(); await exit;
     const binary = join(repo, "pocketbase/pocketbase");
     const args = ["--dir", join(root, "data"), "--migrationsDir", join(repo, "pocketbase/pb_migrations")];
-    expect(() => execFileSync(binary, ["migrate", "down", "1", ...args], { input: "y\n", stdio: "pipe" })).toThrow(/Preserve recorded awards and time deductions/);
+    expect(() => execFileSync(binary, ["migrate", "down", "1", ...args], { input: "y\n", stdio: "pipe" })).toThrow(/Preserve badge rewards/);
+    const badgesDb = new DatabaseSync(join(root, "data/data.db"));
+    try { removeBadgePayoutFixtures(badgesDb); } finally { badgesDb.close(); }
+    expect(() => execFileSync(binary, ["migrate", "down", rollbackCount(repo, 1717000061), ...args], { input: "y\n", stdio: "pipe" })).toThrow(/Preserve recorded awards and time deductions/);
     const fixture = new DatabaseSync(join(root, "data/data.db"));
     try {
       // Remove fixtures protected by newer migrations so the older safeguard can be tested.

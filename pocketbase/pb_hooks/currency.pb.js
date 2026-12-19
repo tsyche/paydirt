@@ -29,9 +29,9 @@ onRecordCreate((e) => {
       e.next();
       user.set("balance", user.getFloat("balance") + e.record.getFloat("amount"));
       tx.save(user);
-      if (user.getString("role") === "child") {
+      if (user.getString("role") === "child" && !e.record.getBool("badge_backfill")) {
         const { recordEarned } = require(`${__hooks}/lib/badges.js`);
-        recordEarned(tx, user.id, "balance", user.getFloat("balance"));
+        recordEarned(tx, user.id, "balance", user.getFloat("balance"), 0, "", e.record.getString("created") || undefined);
       }
     } finally { e.app = app; }
   });
@@ -59,6 +59,7 @@ onRecordUpdate((e) => {
 }, "users");
 
 onRecordAfterCreateSuccess((e) => {
+  if (e.record.getBool("badge_backfill")) { e.next(); return; }
   try {
     require(`${__hooks}/lib/balanceReactions.js`).runBalanceReactions(e.app, e.record);
   } catch (err) {
@@ -73,6 +74,9 @@ onRecordAfterCreateSuccess((e) => {
 onRecordCreateRequest((e) => {
   if (e.record.getString("type") === "transfer" || e.record.getString("transfer_key") || e.record.getString("transfer_recipient")) {
     throw new ForbiddenError("Transfers must use the Grit payment endpoint.");
+  }
+  if (e.record.getString("badge_key") || e.record.getBool("badge_backfill")) {
+    throw new ForbiddenError("Badge rewards are posted by the server.");
   }
   const amount = e.record.getFloat("amount");
   if (!Number.isFinite(amount) || amount === 0) throw new BadRequestError("Enter a non-zero amount.");

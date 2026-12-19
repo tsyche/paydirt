@@ -156,27 +156,29 @@ describe("PocketBase hooks & guards (live)", () => {
 
   it("approval undo reverses the reward exactly once", async () => {
     const start = await parent.getBalance(kidUser.id);
+    const alreadyEarned = (await parent.listEarnedBadges(kidUser.id)).some((row) => row.badge === "first_chore");
+    const afterBadge = start + (alreadyEarned ? 0 : 5);
     const { assignment } = await completedAssignment(17, "Undo test chore");
 
     await parent.approveAssignment(assignment.id);
-    expect(await parent.getBalance(kidUser.id)).toBe(start + 17);
+    expect(await parent.getBalance(kidUser.id)).toBe(afterBadge + 17);
 
     // Undo: back to completed, reward reversed by the hook
     const undone = await parent.undoApproval(assignment.id);
     expect(undone.status).toBe("completed");
-    expect(await parent.getBalance(kidUser.id)).toBe(start);
+    expect(await parent.getBalance(kidUser.id)).toBe(afterBadge);
 
     // A second undo is a no-op status-wise and must NOT deduct again
     await parent.undoApproval(assignment.id);
-    expect(await parent.getBalance(kidUser.id)).toBe(start);
+    expect(await parent.getBalance(kidUser.id)).toBe(afterBadge);
 
     // Re-approving pays out again (ledger stays consistent)
     await parent.approveAssignment(assignment.id);
-    expect(await parent.getBalance(kidUser.id)).toBe(start + 17);
+    expect(await parent.getBalance(kidUser.id)).toBe(afterBadge + 17);
 
-    // Final undo restores the starting balance (records removed in afterAll)
+    // Final undo removes the chore pay while preserving any first-unlock credit
     await parent.undoApproval(assignment.id);
-    expect(await parent.getBalance(kidUser.id)).toBe(start);
+    expect(await parent.getBalance(kidUser.id)).toBe(afterBadge);
   });
 
   describe("per-chore pay mode", () => {
@@ -232,7 +234,8 @@ describe("PocketBase hooks & guards (live)", () => {
       await freshKid.markComplete(assignment.id);
       await parent.approveAssignment(assignment.id);
 
-      expect(await parent.getBalance(fresh.id)).toBe(0);
+      expect(await parent.getBalance(fresh.id)).toBe(5); // First-chore badge only.
+      expect((await parent.listTransactions(fresh.id)).every((row) => row.type !== "earn")).toBe(true);
       const k = (await parent.listChildren(householdId)).find((c) => c.id === fresh.id)!;
       expect(k.streak_count).toBe(1);
     });

@@ -21,6 +21,9 @@ onRecordUpdate((e) => {
       e.next();
       if (before !== "approved" && e.record.getString("status") === "approved") {
         require(__hooks + "/lib/timeBank.js").award(tx, e.record);
+        const child = e.record.getString("child");
+        const rows = tx.findRecordsByFilter("assignments", "child = {:child} && status = 'approved'", "", 50, 0, { child });
+        require(__hooks + "/lib/badges.js").recordEarned(tx, child, "approved", rows.length, 0, "", e.record.getString("approved_at") || undefined);
       }
     } finally { e.app = app; }
   });

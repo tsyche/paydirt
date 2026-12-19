@@ -259,12 +259,23 @@ rejected. Only this grant's remaining delivery bypasses PayDirt's windows;
 expiry and external Family Link restrictions still apply. Deferred results may
 be retried safely, while live claims and uncertain receipts remain untouched.
 
+### `earned_badges`
+
+Each `(child, badge)` unlock stores its original `earned_at` and awarded amount.
+The first approved chore, tenth, and fiftieth award 5, 10, and 25 Grit. The
+first and third achieved savings goals award 10 and 25 Grit. The first balance
+crossings at 100 and 500 each award 30 saved minutes. Credits use the posting
+clock and a unique ledger key. Live credits use any available bank capacity and
+record the amount withheld at the cap. Badge minutes take up bank capacity and
+can be redeemed through the usual flow. Badge credits are excluded from chore
+streaks.
+
 ### `time_ledger` and `time_redemptions`
 
 `time_ledger` is immutable and server-written: `child`, `kind` (`earn`, `reserve`,
-`redeem`, `release`), integer `minutes`, optional `assignment`/`redemption`,
-unique `event_key`, and `created`. Available saved minutes = earns + releases −
-reserves. Delivery (`redeem`) records history without charging again. An earn's
+`redeem`, `release`, `deduct`, `badge`), integer `minutes`, optional `assignment`/`redemption`,
+unique `event_key`, and `created`. Available saved minutes include chore and
+badge credits plus releases, less reservations and deductions. Delivery (`redeem`) records history without charging again. An earn's
 `earn:<assignment>` key snapshots the payout and prevents double awards. An
 approval at the cap can record zero credited minutes and the amount withheld in
 `capped_minutes`, preserving the approval for streaks.

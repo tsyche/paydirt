@@ -1,4 +1,5 @@
 import { readdirSync } from "node:fs";
+import type { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 
 // Shared fixtures for the live integration suites.
@@ -23,4 +24,13 @@ export function completionFormWithPhoto(): FormData {
 export function rollbackCount(repo: string, from: number): string {
   const files = readdirSync(join(repo, "pocketbase/pb_migrations"));
   return String(files.filter((name) => /^\d+_.*\.js$/.test(name) && Number(name.split("_")[0]) >= from).length);
+}
+
+/** Remove generated badge credits from a stopped, disposable rollback fixture. */
+export function removeBadgePayoutFixtures(db: DatabaseSync): void {
+  db.exec(`UPDATE users SET balance = balance - COALESCE((
+    SELECT SUM(amount) FROM currency_transactions WHERE user = users.id AND badge_key != ''
+  ), 0);
+  DELETE FROM currency_transactions WHERE badge_key != '';
+  DELETE FROM time_ledger WHERE kind = 'badge';`);
 }

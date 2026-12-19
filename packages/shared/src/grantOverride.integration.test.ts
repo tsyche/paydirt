@@ -1,4 +1,4 @@
-import { rollbackCount } from "./integration.fixtures";
+import { removeBadgePayoutFixtures, rollbackCount } from "./integration.fixtures";
 import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
@@ -301,8 +301,9 @@ describe("Parent delivery override (isolated PocketBase)", () => {
     server!.kill(); await stopped;
     const binary = join(repo, "pocketbase/pocketbase");
     const args = ["--dir", join(root, "data"), "--migrationsDir", join(repo, "pocketbase/pb_migrations")];
-    expect(() => execFileSync(binary, ["migrate", "down", rollbackCount(repo, 1717000046), ...args], { input: "y\n", stdio: ["pipe", "ignore", "ignore"] })).toThrow();
     let db = new DatabaseSync(join(root, "data/data.db"));
+    removeBadgePayoutFixtures(db);
+    expect(() => execFileSync(binary, ["migrate", "down", rollbackCount(repo, 1717000046), ...args], { input: "y\n", stdio: ["pipe", "ignore", "ignore"] })).toThrow();
     const before = db.prepare("SELECT id, balance FROM users ORDER BY id").all();
     const count = db.prepare("SELECT COUNT(*) AS n FROM currency_transactions").get();
     try {

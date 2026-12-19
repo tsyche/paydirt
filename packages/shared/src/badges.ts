@@ -20,6 +20,7 @@ export interface EarnedBadge {
   earned_at: string;
   reward: number;
   currency: string;
+  reward_minutes?: number;
 }
 
 export interface Badge {
@@ -31,6 +32,7 @@ export interface Badge {
   earnedAt?: string;
   streakDays?: number;
   reward?: string;
+  bonus?: { grit: number } | { minutes: number };
   /** Progress toward the next tier, e.g. "3/10" — null when earned or no cap. */
   progress: string | null;
 }
@@ -58,6 +60,12 @@ const DEFS: BadgeDef[] = [
   { id: "half_k", icon: "💎", label: "500 in the bank", threshold: 500, stat: "balance" },
 ];
 
+const BONUSES: Record<string, Badge["bonus"]> = {
+  first_chore: { grit: 5 }, ten_chores: { grit: 10 }, fifty_chores: { grit: 25 },
+  first_goal: { grit: 10 }, three_goals: { grit: 25 },
+  century: { minutes: 30 }, half_k: { minutes: 30 },
+};
+
 /**
  * Compute the full badge shelf for a kid. Unearned badges carry progress
  * (current/threshold) so the UI can show how close they are; earned ones
@@ -70,7 +78,7 @@ export function computeBadges(stats: BadgeStats, history: EarnedBadge[] = []): B
     const earned = !!record || value >= def.threshold;
     const requirement = {
       approvedCount: `Get ${def.threshold} ${def.threshold === 1 ? "chore" : "chores"} approved.`,
-      streakDays: `Earn rewards on ${def.threshold} consecutive days.`,
+      streakDays: `Submit a chore on ${def.threshold} consecutive days and have those chores approved.`,
       goalsAchieved: `Reach ${def.threshold} savings ${def.threshold === 1 ? "goal" : "goals"}.`,
       balance: `Build your balance to ${def.threshold}.`,
     }[def.stat];
@@ -82,7 +90,9 @@ export function computeBadges(stats: BadgeStats, history: EarnedBadge[] = []): B
       description: requirement,
       earnedAt: record?.earned_at,
       streakDays: def.stat === "streakDays" ? def.threshold : undefined,
-      reward: record && record.reward > 0 ? `${record.reward} ${record.currency}` : undefined,
+      bonus: BONUSES[def.id],
+      reward: record?.reward_minutes ? `${record.reward_minutes} saved minutes`
+        : record && record.reward > 0 ? `${record.reward} ${record.currency}` : undefined,
       progress: earned ? null : `${def.stat === "balance" ? Math.floor(value) : value}/${def.threshold}`,
     };
   });

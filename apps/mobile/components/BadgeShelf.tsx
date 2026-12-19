@@ -1,19 +1,19 @@
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Button, Dialog, Portal, Text, useTheme } from "react-native-paper";
-import { localDateLabel, streakBadgeUnlocks, type Badge, type KudosAward, type StreakHistoryEntry } from "@paydirt/shared";
+import { DEFAULT_STREAK_MILESTONES, localDateLabel, streakBadgeUnlocks, type Badge, type Household, type KudosAward, type StreakHistoryEntry } from "@paydirt/shared";
 import { KudosAwardDetails } from "./KudosHistory";
 import { client } from "../lib/client";
 
 /**
- * The badge shelf — earned trophies in full color, plus the next locked badge
- * with its progress so there's always something to reach for. Pure display;
- * computation lives in @paydirt/shared computeBadges.
+ * The shelf shows earned trophies and a shortcut to the complete catalog.
+ * Badge eligibility and progress come from the shared computeBadges helper.
  */
-export function BadgeShelf({ childId, badges, streakDays, kudos, currency }: { childId: string; badges: Badge[]; streakDays: number; kudos: KudosAward[]; currency: string }) {
+export function BadgeShelf({ childId, badges, streakDays, kudos, currency, household }: { childId: string; badges: Badge[]; streakDays: number; kudos: KudosAward[]; currency: string; household?: Household | null }) {
   const theme = useTheme();
   const { fontScale = 1 } = useWindowDimensions();
   const size = Math.ceil(88 * Math.max(fontScale, 1));
+  const [catalogOpen, setCatalogOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [history, setHistory] = useState<StreakHistoryEntry[] | "error" | null>(null);
   const [retry, setRetry] = useState(0);
@@ -34,72 +34,91 @@ export function BadgeShelf({ childId, badges, streakDays, kudos, currency }: { c
       ? [[badge.id, streakBadgeUnlocks(history, badge.streakDays)] as const]
       : [],
   ));
-  const next = badges.find((b) => !b.earned);
-  const kudosBadge: Badge[] = kudos.length ? [{
+  const kudosBadge: Badge = {
     id: "great_work",
     icon: "⭐",
-    label: `Great work ×${kudos.length}`,
-    earned: true,
+    label: kudos.length ? `Great work ×${kudos.length}` : "Great work",
+    earned: kudos.length > 0,
     progress: null,
-    description: "Kudos from your parents.",
-  }] : [];
-  const shown = [...earned, ...(next ? [next] : []), ...kudosBadge];
-  const selected = shown.find((badge) => badge.id === selectedId);
-  if (shown.length === 0) return null;
+    description: "Receive Kudos from a parent.",
+  };
+  const catalog = [...earned, ...(kudosBadge.earned ? [kudosBadge] : []),
+    ...badges.filter((badge) => !badge.earned), ...(!kudosBadge.earned ? [kudosBadge] : [])];
+  const selected = catalog.find((badge) => badge.id === selectedId);
+  const bonus = selected?.bonus;
+  const bonusLabel = bonus && ("minutes" in bonus ? `${bonus.minutes} saved minutes` : `${bonus.grit} ${currency}`);
+  const days = selected?.streakDays;
+  const configured = days ? household?.[`streak_bonus_${days}` as "streak_bonus_3" | "streak_bonus_7" | "streak_bonus_14" | "streak_bonus_30"] : undefined;
+  const streakBonus = days ? (configured && configured > 0 ? configured : DEFAULT_STREAK_MILESTONES[days]) : undefined;
+
+  function closeDialog() {
+    if (selectedId) setSelectedId(null);
+    else setCatalogOpen(false);
+  }
+
+  function renderBadge(b: Badge) {
+    const count = unlocksByBadge.get(b.id)?.length ?? 0;
+    const value = count ? earnedCountLabel(count) : b.progress;
+    const status = b.earned ? value : ["Locked", value].filter(Boolean).join(", ");
+    return (
+      <Pressable
+        key={b.id}
+        accessibilityRole="button"
+        accessibilityLabel={b.label}
+        accessibilityValue={status ? { text: status } : undefined}
+        onPress={() => {
+          setSelectedId(b.id);
+          if (b.earned && b.streakDays && history === "error") {
+            setHistory(null);
+            setRetry((current) => current + 1);
+          }
+        }}
+        style={[
+          styles.badge,
+          {
+            width: size,
+            height: size,
+            backgroundColor: b.earned
+              ? theme.colors.secondaryContainer
+              : theme.colors.surfaceVariant,
+          },
+        ]}
+      >
+        {!b.earned && <Text accessible={false} style={styles.lock}>🔒</Text>}
+        <Text style={[styles.icon, !b.earned && styles.lockedIcon]}>{b.icon}</Text>
+        <Text
+          variant="labelMedium"
+          numberOfLines={2}
+          style={[styles.badgeLabel, { color: b.earned ? theme.colors.onSecondaryContainer : theme.colors.onSurfaceVariant }]}
+        >
+          {count ? `${b.label} ×${count}` : b.label}
+        </Text>
+        {b.progress && (
+          <Text variant="labelSmall" numberOfLines={1} style={{ color: theme.colors.onSurfaceVariant }}>
+            {b.progress}
+          </Text>
+        )}
+      </Pressable>
+    );
+  }
 
   return (
     <View style={styles.wrap}>
-      <Text variant="labelMedium" style={[styles.title, { color: theme.colors.onSurfaceVariant }]}>
-        Badges
-      </Text>
+      <Text variant="labelMedium" style={[styles.title, { color: theme.colors.onSurfaceVariant }]}>Badges</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
-        {shown.map((b) => {
-          const count = unlocksByBadge.get(b.id)?.length ?? 0;
-          const value = count ? earnedCountLabel(count) : b.progress;
-          return (
-            <Pressable
-              key={b.id}
-              accessibilityRole="button"
-              accessibilityLabel={b.label}
-              accessibilityValue={value ? { text: value } : undefined}
-              onPress={() => {
-                setSelectedId(b.id);
-                if (b.earned && b.streakDays && history === "error") {
-                  setHistory(null);
-                  setRetry((current) => current + 1);
-                }
-              }}
-              style={[
-                styles.badge,
-                {
-                  width: size,
-                  height: size,
-                  backgroundColor: b.earned
-                    ? theme.colors.secondaryContainer
-                    : theme.colors.surfaceVariant,
-                },
-              ]}
-            >
-              <Text style={styles.icon}>{b.earned ? b.icon : "🔒"}</Text>
-              <Text
-                variant="labelMedium"
-                numberOfLines={2}
-                style={[styles.badgeLabel, { color: b.earned ? theme.colors.onSecondaryContainer : theme.colors.onSurfaceVariant }]}
-              >
-                {count ? `${b.label} ×${count}` : b.label}
-              </Text>
-              {b.progress && (
-                <Text variant="labelSmall" numberOfLines={1} style={{ color: theme.colors.onSurfaceVariant }}>
-                  {b.progress}
-                </Text>
-              )}
-            </Pressable>
-          );
-        })}
+        {catalog.filter((badge) => badge.earned).map(renderBadge)}
+        <Pressable accessibilityRole="button" accessibilityLabel="Show all badges" onPress={() => setCatalogOpen(true)}
+          style={[styles.badge, { width: size, height: size, backgroundColor: theme.colors.surfaceVariant }]}>
+          <Text style={styles.icon}>🏅</Text>
+          <Text variant="labelMedium" style={[styles.badgeLabel, { color: theme.colors.onSurfaceVariant }]}>Show all badges</Text>
+        </Pressable>
       </ScrollView>
       <Portal>
-        <Dialog visible={!!selected} onDismiss={() => setSelectedId(null)}>
-          <Dialog.Title>{selected?.label}</Dialog.Title>
+        <Dialog visible={catalogOpen || !!selected} onDismiss={closeDialog}>
+          <Dialog.Title>{selected?.label ?? "All badges"}</Dialog.Title>
+          {catalogOpen && !selected && <Dialog.ScrollArea>
+            <ScrollView style={styles.details} contentContainerStyle={styles.catalog}>{catalog.map(renderBadge)}</ScrollView>
+          </Dialog.ScrollArea>}
           {selected && <Dialog.ScrollArea>
             <ScrollView style={styles.details} contentContainerStyle={styles.detailRows}>
               <Text>{selected.description}</Text>
@@ -110,11 +129,14 @@ export function BadgeShelf({ childId, badges, streakDays, kudos, currency }: { c
                 <StreakBadgeDetails badge={selected} unlocks={unlocksByBadge.get(selected.id)} error={history === "error"} />
               ) : selected.earnedAt && <Text>{`Earned ${localDateLabel(selected.earnedAt)}`}</Text>}
               {selected.reward && !selected.streakDays && <Text>{`Reward: ${selected.reward}`}</Text>}
+              {streakBonus !== undefined && <Text>{`Milestone bonus: ${streakBonus} ${currency}`}</Text>}
+              {!selected.reward && bonusLabel && <Text>{`First-unlock bonus: ${bonusLabel}, subject to bank capacity.`}</Text>}
+              {selected.id === "great_work" && <Text>Reward: optional Grit or screen time from a parent.</Text>}
               {selected.progress && <Text>{`Progress: ${selected.progress}`}</Text>}
             </ScrollView>
           </Dialog.ScrollArea>}
           <Dialog.Actions>
-            <Button onPress={() => setSelectedId(null)}>Close</Button>
+            <Button onPress={closeDialog}>{catalogOpen && selected ? "Back to all badges" : "Close"}</Button>
           </Dialog.Actions>
         </Dialog>
       </Portal>
@@ -161,7 +183,10 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   badgeLabel: { textAlign: "center" },
+  lock: { position: "absolute", top: 4, right: 5, fontSize: 10 },
+  lockedIcon: { opacity: 0.65 },
   icon: { fontSize: 22 },
   details: { maxHeight: 340 },
+  catalog: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 8, paddingVertical: 8 },
   detailRows: { gap: 8, paddingVertical: 8 },
 });

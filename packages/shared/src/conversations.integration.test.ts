@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { completionFormWithPhoto, rollbackCount } from "./integration.fixtures";
+import { completionFormWithPhoto, removeBadgePayoutFixtures, rollbackCount } from "./integration.fixtures";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { cpSync, mkdtempSync, rmSync } from "node:fs";
@@ -86,7 +86,7 @@ describe("Chore conversations (isolated PocketBase)", () => {
     await expect(kid.pb.collection("assignments").update(a.id, { chore: strict.chore })).rejects.toThrow();
     const approved = await parent.approveAssignment(a.id);
     expect(approved.credit_percent).toBe(50);
-    expect(await kid.getBalance(kid.currentUser!.id)).toBe(grit + 5);
+    expect(await kid.getBalance(kid.currentUser!.id)).toBe(grit + 10); // Half chore pay plus the first-chore badge.
     const bank = await kid.getTimeBank(kid.currentUser!.id);
     expect(bank.ledger.find((row) => row.assignment === a.id && row.kind === "earn")?.minutes).toBe(5);
   });
@@ -360,7 +360,10 @@ describe("Chore conversations (isolated PocketBase)", () => {
     const exit = new Promise<void>((done) => server!.once("exit", () => done())); server!.kill(); await exit;
     const dbPath = join(root, "data/data.db");
     const fixture = new DatabaseSync(dbPath);
-    try { fixture.prepare("DELETE FROM chore_messages").run(); } finally { fixture.close(); }
+    try {
+      fixture.prepare("DELETE FROM chore_messages").run();
+      removeBadgePayoutFixtures(fixture);
+    } finally { fixture.close(); }
     const binary = join(repo, "pocketbase/pocketbase");
     const args = ["--dir", join(root, "data"), "--migrationsDir", join(repo, "pocketbase/pb_migrations")];
     // Roll back through conversation storage (45).

@@ -103,6 +103,23 @@ is suppressed. Deploy with `just update-service`; no new unit or credentials
 are needed. A superuser can run the same check with
 `POST /api/paydirt/cron/ledger` for diagnosis.
 
+### Historical badge repair
+
+After taking a backup, enable `PAYDIRT_BADGE_REPAIR=1` temporarily in the service
+environment on the PocketBase host and restart. Use the loopback API with a
+PocketBase superuser session. `POST /api/badge-rewards/repair` accepts `mode`
+(`preview` or `apply`) and an `entries` array with `child` (record ID), `badge`,
+and `earned_at` (original timestamp) in each entry. Use the reviewed manifest
+and check the preview before applying. The API verifies evidence and recomputes
+both bank caps inside the apply transaction. If any credit needs review or
+cannot fit in full, the batch fails without posting credits. A repeat reports the
+amount and posting timestamp of any existing credit. Historical credits are
+quiet ledger adjustments and do not trigger goal or streak reactions.
+
+The repair covers first-unlock rewards. Resolve missing dates, ambiguous
+payments, and streak discrepancies separately. Remove the temporary environment
+setting and restart after verifying the posted entries.
+
 ### Push delivery
 
 The deployed PocketBase unit sets `NTFY_QUEUE_DIR=/var/lib/paydirt/notifications`.

@@ -1,12 +1,49 @@
-// Match the thresholds in packages/shared/src/badges.ts.
+// Match the thresholds and catalog rewards in packages/shared/src/badges.ts.
 const milestones = {
   balance: [[100, "century"], [500, "half_k"]],
   approved: [[1, "first_chore"], [10, "ten_chores"], [50, "fifty_chores"]],
   goals: [[1, "first_goal"], [3, "three_goals"]],
   streak: [[3, "streak_3"], [7, "streak_7"], [14, "streak_14"], [30, "streak_30"]],
 };
+const gritRewards = { first_chore: 5, ten_chores: 10, fifty_chores: 25, first_goal: 10, three_goals: 25 };
+const timeRewards = { century: 30, half_k: 30 };
 
-function recordEarned(app, child, stat, value, reward = 0, currency = "") {
+function payoutSpec(badge) {
+  if (Object.hasOwn(gritRewards, badge)) return { unit: "grit", amount: gritRewards[badge] };
+  if (Object.hasOwn(timeRewards, badge)) return { unit: "minutes", amount: timeRewards[badge] };
+  return null;
+}
+
+function postReward(tx, row, backfill = false) {
+  const badge = row.getString("badge");
+  const spec = payoutSpec(badge);
+  const child = row.getString("child");
+  const reason = "Badge reward: " + badge;
+  let credit;
+  if (spec.unit === "minutes") {
+    const bank = require(__hooks + "/lib/timeBank.js");
+    const credited = Math.min(spec.amount, bank.creditRoom(tx, child));
+    credit = bank.entry(tx, child, "badge", credited, `badge:${child}:${badge}`, "", "", spec.amount - credited, reason);
+    row.set("reward_minutes", credited);
+  } else {
+    const kid = tx.findRecordById("users", child);
+    const household = tx.findRecordById("households", kid.getString("household"));
+    credit = new Record(tx.findCollectionByNameOrId("currency_transactions"));
+    credit.set("user", child);
+    credit.set("amount", spec.amount);
+    credit.set("type", "manual_adjustment");
+    credit.set("reason", reason);
+    credit.set("badge_key", badge);
+    credit.set("badge_backfill", backfill);
+    tx.save(credit);
+    row.set("reward", credit.getFloat("amount"));
+    row.set("currency", household.getString("currency_name") || "Grit");
+  }
+  tx.save(row);
+  return credit;
+}
+
+function recordEarned(app, child, stat, value, reward = 0, currency = "", earnedAt = new Date().toISOString()) {
   const eligible = milestones[stat].filter(([threshold]) => value >= threshold);
   if (eligible.length === 0) return;
   app.runInTransaction((tx) => {
@@ -18,14 +55,15 @@ function recordEarned(app, child, stat, value, reward = 0, currency = "") {
       const row = new Record(collection);
       row.set("child", child);
       row.set("badge", badge);
-      row.set("earned_at", new Date().toISOString());
+      row.set("earned_at", earnedAt);
       if (threshold === value && reward > 0) {
         row.set("reward", reward);
         row.set("currency", currency);
       }
       tx.save(row);
+      if (payoutSpec(badge)) postReward(tx, row);
     }
   });
 }
 
-module.exports = { recordEarned };
+module.exports = { recordEarned, payoutSpec, postReward };

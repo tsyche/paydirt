@@ -166,6 +166,10 @@ test("expiry preview shows actual loss and saving does not expire the ledger", a
   } finally {
     await api.updateHousehold(hh.id, { expiry_days: hh.expiry_days });
     for (const row of await admin.collection("currency_transactions").getFullList({ filter: admin.filter("user = {:id}", { id: child.id }) })) await admin.collection("currency_transactions").delete(row.id);
+    const minutes = await admin.collection("time_ledger").getFullList({
+      filter: admin.filter("child = {:id}", { id: child.id }),
+    });
+    for (const row of minutes) await admin.collection("time_ledger").delete(row.id);
     await admin.collection("users").delete(child.id);
   }
 });

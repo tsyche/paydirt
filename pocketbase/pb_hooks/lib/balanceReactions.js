@@ -23,7 +23,10 @@ function runBalanceReactions(app, record) {
     const goals = app
       .findRecordsByFilter("savings_goals", "child = {:c} && achieved = false", "", 0, 0, { c: child.id })
       .filter((g) => goalProgressTarget(g, rate) <= balance);
-    for (const g of goals) {
+    for (const goal of goals) {
+      // A badge credit can trigger another balance reaction and achieve this goal.
+      const g = app.findRecordById("savings_goals", goal.id);
+      if (g.getBool("achieved")) continue;
       g.set("achieved", true);
       g.set("achieved_at", new Date().toISOString());
       app.save(g);

@@ -510,7 +510,20 @@ describe("Native parent controls (isolated PocketBase)", () => {
       await settle(view, "30-day streak ×2");
       expect(text(view)).not.toContain("Earned 2 times");
       await settle(view, "Great work ×2");
-      const badgeDimensions = ["3-day streak", "30-day streak", "First chore", "Great work ×2"].map((label) => {
+      expect(view.root.findAllByType("button").some((node) => node.props.accessibilityLabel === "50 chores")).toBe(false);
+      await press("Show all badges");
+      const catalog = view.root.findAllByType("button");
+      expect(catalog.map((node) => node.props.accessibilityLabel)).toEqual(expect.arrayContaining(["50 chores", "14-day streak", "3 goals", "500 in the bank"]));
+      expect(catalog.find((node) => node.props.accessibilityLabel === "50 chores")?.props.accessibilityValue.text).toMatch(/^Locked/);
+      await press("50 chores");
+      await settle(view, "Get 50 chores approved.");
+      await settle(view, `First-unlock bonus: 25 ${currencyDisplayName(household)}, subject to bank capacity.`);
+      await act(async () => button(view, "Back to all badges").props.onPress());
+      await press("14-day streak");
+      await settle(view, `Milestone bonus: ${household.streak_bonus_14 || 40} ${currencyDisplayName(household)}`);
+      await act(async () => button(view, "Back to all badges").props.onPress());
+      await act(async () => button(view, "Close").props.onPress());
+      const badgeDimensions = ["3-day streak", "30-day streak", "Show all badges", "Great work ×2"].map((label) => {
         const tile = view.root.findAllByType("button").find((node) =>
           node.props.accessibilityLabel === label && node.props.accessibilityState?.expanded === undefined,
         );
