@@ -120,6 +120,8 @@ The API grant path and manual fallback are implemented; historical milestones ar
 The owner accepted the November 24 pass on November 29; its original scope and field/action
 comparison are in the [shipped ledger](docs/ledger/ROADMAP_SHIPPED.md#parent-parity-pass-2026-11-24). Remaining rollout/device checks are in the [acceptance plan](docs/plans/feature-acceptance.md).
 
+**Badges (2026-12-20):** the owner wants only a badge **count** on web; the per-badge list, tier help and progress live on mobile only, by choice. Streak, goals and the badge count match on both. Known small gaps: web shows the streak chip only at 2+ days and its streak history omits the current run, while mobile shows it from day 1; badge-count loading is duplicated in both `ParentBadgeSummary` components. [parentParity.test.ts](packages/shared/src/parentParity.test.ts) guards that both apps use the same shared parent helpers.
+
 ## Backlog (unscheduled)
 
 - **Badge rollout follow-ups** — see the [shipped badge batches](docs/ledger/ROADMAP_SHIPPED.md#2026-12-19--calendar-badges).

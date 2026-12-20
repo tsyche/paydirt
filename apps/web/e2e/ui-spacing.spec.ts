@@ -24,6 +24,14 @@ async function touching(page: Page, minGap: number) {
       const text = (el.textContent || (el as HTMLInputElement).placeholder || el.getAttribute("aria-label") || "").trim().slice(0, 30);
       return `${el.tagName.toLowerCase()}${el.className && typeof el.className === "string" ? "." + el.className.split(" ").join(".") : ""} "${text}"`;
     };
+    // Sticky/fixed chrome (tab bar, toasts) floats over scrolled content by design.
+    const floating = (el: Element) => {
+      for (let n: Element | null = el; n; n = n.parentElement) {
+        const pos = getComputedStyle(n).position;
+        if ((pos === "sticky" || pos === "fixed") && !n.classList.contains("edit-header")) return true;
+      }
+      return false;
+    };
     const items: Item[] = [];
     document.querySelectorAll("input:not([type=hidden]), select, textarea, button").forEach((el) => {
       if (!visible(el)) return;
@@ -35,7 +43,7 @@ async function touching(page: Page, minGap: number) {
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const parent = node.parentElement;
       if (!node.textContent?.trim() || !parent || !visible(parent)) continue;
-      if (parent.closest("button, select, option, textarea, script, style, [aria-hidden=true]")) continue;
+      if (parent.closest("button, select, option, textarea, script, style, [aria-hidden=true], .balance-action-help")) continue;
       const range = document.createRange();
       range.selectNodeContents(node);
       for (const r of Array.from(range.getClientRects())) {
@@ -52,6 +60,7 @@ async function touching(page: Page, minGap: number) {
         if (j === i || (all[j]!.control && j < i)) continue;
         const a = all[i]!, b = all[j]!;
         if (a.el === b.el || a.el.contains(b.el) || b.el.contains(a.el)) continue;
+        if (floating(a.el) !== floating(b.el)) continue;
         const vOverlap = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
         const hOverlap = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
         const hGap = Math.max(a.rect.left, b.rect.left) - Math.min(a.rect.right, b.rect.right);

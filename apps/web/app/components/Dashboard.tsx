@@ -650,7 +650,7 @@ export function Dashboard({
                   <div className="muted">{householdDateTime(a.approved_at || a.updated)}</div>
                   {a.approval_comment && <p style={{ marginBottom: 0 }}>Feedback: {a.approval_comment}</p>}
                 </div>
-                <div style={{ display: "flex", flexShrink: 0 }}>
+                <div style={{ display: "flex", flexShrink: 0, gap: 6 }}>
                   {a.reaction ? (
                     <span style={{ fontSize: 22 }}>{a.reaction}</span>
                   ) : (
@@ -2373,7 +2373,7 @@ function KidEarnings({ kid, currencyName, onMore }: { kid: User; currencyName: s
   return (
     <div className="goal-list">
       <button type="button" className="goal-section-toggle" onClick={onMore}>💰 Recent earnings</button>
-      {rows.length === 0 && <p className="muted" style={{ margin: "0 0 8px", fontSize: 13 }}>No approved chores yet.</p>}
+      {rows.length === 0 && <p className="muted" style={{ margin: "6px 0 8px", fontSize: 13 }}>No approved chores yet.</p>}
       {rows.map((a) => {
         const chore = a.expand?.chore as Chore | undefined;
         return (

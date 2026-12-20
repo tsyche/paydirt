@@ -117,11 +117,11 @@ export function EarnedTimeBank({ childId }: { childId: string }) {
           <p>{grant.minutes} minutes requested · {outcome.title}</p>
           <p>{outcome.detail}</p>
           <p>{householdDateTime(grant.created)}</p>
-          <button onClick={() => setTraceId(traceId === grant.id ? "" : grant.id)} aria-expanded={traceId === grant.id}>Delivery trace</button>
+          <button style={{ marginTop: 6 }} onClick={() => setTraceId(traceId === grant.id ? "" : grant.id)} aria-expanded={traceId === grant.id}>Delivery trace</button>
           {traceId === grant.id && <ul>{grantTraceLines(trace).map((line, index) => <li key={index}>{line}</li>)}</ul>}
         </div>;
       })}
-      {bank.grants.length > deliveryLimit && <button onClick={() => setDeliveryLimit(deliveryLimit + 10)}>Show more time deliveries</button>}
+      {bank.grants.length > deliveryLimit && <button style={{ marginTop: 6 }} onClick={() => setDeliveryLimit(deliveryLimit + 10)}>Show more time deliveries</button>}
     </div>}
     {error && <p role="alert">{error}</p>}
     {bank && <div><strong>Earned-time history</strong>
@@ -136,7 +136,7 @@ export function EarnedTimeBank({ childId }: { childId: string }) {
           <ul>{grantTraceLines(trace).map((line, index) => <li key={index}>{line}</li>)}</ul>
         </details>)}
       </div>)}
-      {bank.ledger.length > historyLimit && <button onClick={() => setHistoryLimit(historyLimit + 10)}>Show more earned-time history</button>}
+      {bank.ledger.length > historyLimit && <button style={{ marginTop: 6 }} onClick={() => setHistoryLimit(historyLimit + 10)}>Show more earned-time history</button>}
     </div>}
     </details>
     {bank && warning !== 0 && <p className="time-bank-warning" style={warning === 100 ? { color: "var(--danger)" } : undefined}>
