@@ -62,6 +62,13 @@ describe("Earned-time bank (isolated PocketBase)", () => {
         require(__hooks + "/lib/balanceReactions.js").refreshStreak(e.app, kid, hh);
         return e.json(200, {});
       });
+      routerAdd("POST", "/test/badge-submission/{id}", (e) => {
+        const assignment = e.app.findRecordById("assignments", e.request.pathValue("id"));
+        assignment.set("completed_at", e.requestInfo().body.at);
+        assignment.set("status", "completed");
+        e.app.save(assignment);
+        return e.json(200, {});
+      }, $apis.requireSuperuserAuth());
     `);
     const binary = join(repo, "pocketbase/pocketbase");
     const args = ["--dir", join(root, "data"), "--migrationsDir", join(repo, "pocketbase/pb_migrations")];
@@ -148,6 +155,16 @@ describe("Earned-time bank (isolated PocketBase)", () => {
     const credits = await admin.collection("currency_transactions").getFullList({ filter: `user = '${user.id}' && badge_key != ''` });
     expect(credits.filter((row) => row.badge_key.startsWith("race_winner")).map((row) => row.amount).sort((a, b) => a - b)).toEqual([50, 100]);
     expect(credits.filter((row) => row.badge_key === "kudos_collector_10")).toHaveLength(1);
+
+    const explorer = await admin.collection("earned_badges").getFirstListItem(`child = '${user.id}' && badge = 'chore_explorer'`);
+    await admin.collection("earned_badges").delete(explorer.id);
+    const entries = [{ child: user.id, badge: "chore_explorer", earned_at: explorer.earned_at }];
+    const repair = (mode: string) => admin.send("/api/badge-rewards/repair", { method: "POST", body: { mode, entries } });
+    const balance = await parent.getBalance(user.id);
+    expect((await repair("preview")).entries[0].status).toBe("fits");
+    expect((await repair("apply")).entries[0]).toMatchObject({ status: "posted", amount: 0 });
+    expect((await repair("apply")).entries[0].status).toBe("already posted");
+    expect(await parent.getBalance(user.id)).toBe(balance);
   }, 25_000);
 
   it("awards the second badge batch from approved work and fulfilled purchases", async () => {
@@ -190,6 +207,71 @@ describe("Earned-time bank (isolated PocketBase)", () => {
       expect(badges.filter((row) => row.badge === badge)).toEqual([expect.objectContaining({ reward, reward_minutes })]);
     }
   }, 25_000);
+
+  it("counts late approvals on their submission days and awards four qualifying weekends", async () => {
+    const { user, client } = await badgeKid("calendar-badges");
+    const create = (name: string, due_at: string) => parent.createChore({
+      household: hh(), name, due_at, reward: 1, type: "oneoff", created_by: parent.currentUser!.id, active: true,
+    });
+    const blocked = await create("Unfinished due chore", "2026-01-01T18:00:00Z");
+    await parent.assignChore(blocked.id, user.id);
+    const approveOn = async (day: string, due = day) => {
+      const chore = await create(`Calendar badge ${day}`, `${due}T18:00:00Z`);
+      const row = await parent.assignChore(chore.id, user.id);
+      await admin.send(`/test/badge-submission/${row.id}`, { method: "POST", body: { at: `${day}T19:00:00Z` } });
+      await parent.approveAssignment(row.id);
+    };
+    for (const day of ["03", "04", "06", "07", "08", "09"]) await approveOn(`2026-01-${day}`);
+    expect((await client.listEarnedBadges(user.id)).some((row) => row.badge === "daily_doer_7")).toBe(false);
+    await approveOn("2026-01-05");
+    for (const day of ["10", "11", "17", "18", "24"]) await approveOn(`2026-01-${day}`);
+    await approveOn("2026-01-25", "2026-01-26");
+    expect((await client.listEarnedBadges(user.id)).some((row) => row.badge === "weekend_warrior")).toBe(false);
+    await approveOn("2026-01-25");
+    await approveOn("2026-01-25");
+    const rows = await client.listEarnedBadges(user.id);
+    expect(rows.filter((row) => row.badge === "daily_doer_3")).toEqual([expect.objectContaining({ reward_minutes: 15 })]);
+    expect(rows.filter((row) => row.badge === "daily_doer_7")).toEqual([expect.objectContaining({ reward_minutes: 30 })]);
+    expect(rows.filter((row) => row.badge === "weekend_warrior")).toEqual([expect.objectContaining({ reward: 50, reward_minutes: 60 })]);
+    expect(rows.some((row) => row.badge === "all_clear")).toBe(false);
+  }, 20_000);
+
+  it("awards All Clear on the last due approval and banks only the minutes that fit", async () => {
+    const { user, client } = await badgeKid("all-clear-badge");
+    const household = await admin.collection("households").getOne(hh());
+    await admin.collection("households").update(hh(), { time_bank_cap_minutes: 45 });
+    try {
+      const make = async (name: string, due_at: string, active = true, childId = user.id) => {
+        const chore = await parent.createChore({ household: hh(), name, due_at, reward: 1,
+          type: "oneoff", created_by: parent.currentUser!.id, active: true });
+        const assignment = await parent.assignChore(chore.id, childId);
+        if (!active) await parent.deactivateChore(chore.id);
+        return assignment;
+      };
+      const past = new Date(Date.now() - 3_600_000).toISOString();
+      const future = new Date(Date.now() + 3_600_000).toISOString();
+      await make("Sibling due", past, true, child());
+      await make("Archived due", past, false);
+      await make("Future due", future);
+      const first = await make("First due", past);
+      const last = await make("Last due", past);
+      await client.markComplete(first.id);
+      await parent.approveAssignment(first.id);
+      expect((await client.listEarnedBadges(user.id)).some((row) => row.badge === "all_clear")).toBe(false);
+      await client.markComplete(last.id);
+      await parent.approveAssignment(last.id);
+      expect((await client.listEarnedBadges(user.id)).filter((row) => row.badge === "all_clear"))
+        .toEqual([expect.objectContaining({ reward: 993, reward_minutes: 45 })]);
+      expect(await admin.collection("currency_transactions").getFirstListItem(`related_assignment = '${last.id}' && type = 'earn'`))
+        .toMatchObject({ amount: 1 });
+      const bank = await client.getTimeBank(user.id);
+      expect(bank.ledger.filter((row) => row.event_key.endsWith(":all_clear")))
+        .toEqual([expect.objectContaining({ minutes: 45, capped_minutes: 75 })]);
+      expect(bank.grants).toEqual([]);
+    } finally {
+      await admin.collection("households").update(hh(), { time_bank_cap_minutes: household.time_bank_cap_minutes });
+    }
+  });
 
   it("posts first-unlock badge credits once and keeps saved badge minutes out of streaks", async () => {
     const { user, client } = await badgeKid("live-badges");
@@ -756,6 +838,7 @@ describe("Earned-time bank (isolated PocketBase)", () => {
       fixture.prepare("DELETE FROM chore_messages").run();
       // Remove the cap-specific fixture so this test reaches the older ledger migration.
       fixture.prepare("DELETE FROM time_ledger WHERE capped_minutes > 0").run();
+      fixture.prepare("UPDATE currency_transactions SET capped_amount = 0 WHERE capped_amount > 0").run();
     } finally { fixture.close(); }
     execFileSync(binary, ["migrate", "down", rollbackCount(repo, 1717000045), "--dir", join(root, "data"), "--migrationsDir", join(repo, "pocketbase/pb_migrations")], { input: "y\n", stdio: ["pipe", "ignore", "ignore"] });
     expect(() => execFileSync(binary, ["migrate", "down", "1", "--dir", join(root, "data"),

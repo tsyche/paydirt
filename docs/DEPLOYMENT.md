@@ -126,7 +126,12 @@ Bird, Chore Inventor, and First Spend require the recorded submission timing,
 linked chore, or fulfillment timestamp added in the second batch. Parents can
 mark approved goods requests delivered on web or mobile. A purchased screen
 time request counts when delivery completes. A withdrawal of already banked
-time does not create a purchase. Resolve missing dates, ambiguous payments,
+time does not create a purchase. Daily Doer can use dated approved submissions.
+Weekend Warrior and All Clear require due-chore evidence captured after the
+calendar badges are deployed. Live bonus minutes are capped to available room.
+Historical repair requires room for the full reward.
+
+Resolve missing dates, ambiguous payments,
 and streak discrepancies separately. Remove the temporary environment
 setting and restart after verifying the posted entries.
 

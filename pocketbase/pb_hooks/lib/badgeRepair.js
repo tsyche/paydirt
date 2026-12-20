@@ -23,7 +23,10 @@ function historicalDates(tx, child) {
     three_goals: goals[2]?.getString("achieved_at"),
   };
   const evidence = require(__hooks + "/lib/badgeEvidence.js");
-  const { approved: _, ...chores } = evidence.choreEvidence(tx, child, evidence.approved(tx, child));
+  const allApprovals = evidence.approved(tx, child);
+  const { approved: _, ...chores } = evidence.choreEvidence(tx, child, allApprovals);
+  const calendar = require(__hooks + "/lib/calendarBadges.js");
+  for (const [badge, row] of calendar.unlocks(tx, child, allApprovals)) dates[badge] = row.getString("approved_at");
   const groups = { ...chores, kudos: evidence.kudosDays(tx, child), inventor: evidence.inventions(tx, child), spend: evidence.purchases(tx, child) };
   const dateFields = { kudos: "created", inventor: "added_at", spend: "fulfilled_at" };
   for (const [stat, rows] of Object.entries(groups)) {
@@ -126,9 +129,13 @@ function repair(app, { mode, entries }) {
       row.set("child", result.child);
       row.set("badge", result.badge);
       row.set("earned_at", result.earned_at);
-      const credit = result.amount ? postReward(tx, row, true) : row;
+      if (result.amount) {
+        const credit = postReward(tx, row, true);
+        result.posted_at = credit.getString("created");
+      } else {
+        tx.save(row);
+      }
       result.status = "posted";
-      result.posted_at = credit.getString("created");
     }
   });
   return { mode, entries: results };

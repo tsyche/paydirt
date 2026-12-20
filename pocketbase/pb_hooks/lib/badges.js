@@ -12,6 +12,9 @@ const milestones = {
   inventor: [[3, "chore_inventor_3"], [10, "chore_inventor_10"]],
   early: [[5, "early_bird"]],
   spend: [[5, "first_spend_5"], [10, "first_spend_10"]],
+  daily: [[3, "daily_doer_3"], [7, "daily_doer_7"], [14, "daily_doer_14"], [30, "daily_doer_30"]],
+  weekend: [[4, "weekend_warrior"]],
+  allClear: [[1, "all_clear"]],
   streak: [[3, "streak_3"], [7, "streak_7"], [14, "streak_14"], [30, "streak_30"]],
 };
 const gritRewards = { first_chore: 5, ten_chores: 10, fifty_chores: 25, first_goal: 10, three_goals: 25 };
@@ -20,10 +23,15 @@ const newGritRewards = {
   five_goals: 50, ten_goals: 100, race_winner_3: 50, race_winner_10: 100,
   reliable_finisher: 50, comeback_kid_3: 25, comeback_kid_10: 75,
   chore_inventor_3: 25, chore_inventor_10: 100, early_bird: 25,
+  weekend_warrior: 50, all_clear: 1000,
   first_spend_5: 25, first_spend_10: 50,
   photo_proven_10: 25, photo_proven_50: 50, kudos_collector_10: 100,
 };
-const timeRewards = { century: 30, half_k: 30, chore_inventor_10: 60, early_bird: 30 };
+const timeRewards = {
+  century: 30, half_k: 30, chore_inventor_10: 60, early_bird: 30,
+  daily_doer_3: 15, daily_doer_7: 30, daily_doer_14: 60, daily_doer_30: 120,
+  weekend_warrior: 60, all_clear: 120,
+};
 
 function payoutSpec(badge) {
   if (Object.hasOwn(newGritRewards, badge) && Object.hasOwn(timeRewards, badge)) {
@@ -66,8 +74,8 @@ function postReward(tx, row, backfill = false) {
   return credit;
 }
 
-function recordEarned(app, child, stat, value, reward = 0, currency = "", earnedAt = new Date().toISOString()) {
-  const eligible = milestones[stat].filter(([threshold]) => value >= threshold);
+function recordEarned(app, child, stat, value, reward = 0, currency = "", earnedAt = new Date().toISOString(), onlyBadge = "") {
+  const eligible = milestones[stat].filter(([threshold, badge]) => value >= threshold && (!onlyBadge || onlyBadge === badge));
   if (eligible.length === 0) return;
   app.runInTransaction((tx) => {
     const existing = tx.findRecordsByFilter("earned_badges", "child = {:child}", "", 0, 0, { child });
@@ -91,6 +99,19 @@ function recordEarned(app, child, stat, value, reward = 0, currency = "", earned
   });
 }
 
-const expansionBadges = [...Object.keys(newGritRewards), "chore_explorer", "kudos_collector_3"];
+const calendarStats = ["daily", "weekend", "allClear"];
+const expansionBadges = [...new Set([...Object.keys(newGritRewards), "chore_explorer", "kudos_collector_3",
+  ...calendarStats.flatMap((stat) => milestones[stat].map(([, badge]) => badge))])];
 
-module.exports = { milestones, expansionBadges, recordEarned, payoutSpec, postReward };
+function recordCalendarUnlocks(db, child, approvals, current) {
+  const dates = require(__hooks + "/lib/calendarBadges.js").unlocks(db, child, approvals);
+  for (const stat of calendarStats) {
+    for (const [threshold, badge] of milestones[stat]) {
+      if (dates.get(badge)?.id === current.id) {
+        recordEarned(db, child, stat, threshold, 0, "", current.getString("approved_at") || undefined, badge);
+      }
+    }
+  }
+}
+
+module.exports = { milestones, expansionBadges, recordCalendarUnlocks, recordEarned, payoutSpec, postReward };

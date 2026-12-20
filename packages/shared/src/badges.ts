@@ -78,6 +78,12 @@ const DEFS: BadgeDef[] = [
   { id: "early_bird", icon: "🐦", label: "Early Bird", threshold: 5, description: "Submit 5 newly added one-time chores within an hour of assignment and get them approved." },
   { id: "first_spend_5", icon: "🛍️", label: "First Spend: 5 purchases", threshold: 5, description: "Have 5 approved purchases delivered." },
   { id: "first_spend_10", icon: "🛍️", label: "First Spend: 10 purchases", threshold: 10, description: "Have 10 approved purchases delivered." },
+  { id: "daily_doer_3", icon: "📅", label: "Daily Doer: 3 days", threshold: 3, description: "Submit an approved chore on 3 consecutive days." },
+  { id: "daily_doer_7", icon: "📅", label: "Daily Doer: 7 days", threshold: 7, description: "Submit an approved chore on 7 consecutive days." },
+  { id: "daily_doer_14", icon: "📅", label: "Daily Doer: 14 days", threshold: 14, description: "Submit an approved chore on 14 consecutive days." },
+  { id: "daily_doer_30", icon: "📅", label: "Daily Doer: 30 days", threshold: 30, description: "Submit an approved chore on 30 consecutive days." },
+  { id: "weekend_warrior", icon: "🛠️", label: "Weekend Warrior", threshold: 4, description: "On both days of 4 weekends, have a chore due and submit a chore that gets approved." },
+  { id: "all_clear", icon: "✨", label: "All Clear", threshold: 1, description: "Get every active chore currently due for you approved." },
   { id: "century", icon: "💰", label: "100 in the bank", threshold: 100, stat: "balance" },
   { id: "half_k", icon: "💎", label: "500 in the bank", threshold: 500, stat: "balance" },
 ];
@@ -92,6 +98,9 @@ const BONUSES: Record<string, Badge["bonus"]> = {
   reliable_finisher: { grit: 50 }, comeback_kid_3: { grit: 25 }, comeback_kid_10: { grit: 75 },
   chore_inventor_3: { grit: 25 }, chore_inventor_10: { grit: 100, minutes: 60 }, early_bird: { grit: 25, minutes: 30 },
   first_spend_5: { grit: 25 }, first_spend_10: { grit: 50 },
+  daily_doer_3: { minutes: 15 }, daily_doer_7: { minutes: 30 },
+  daily_doer_14: { minutes: 60 }, daily_doer_30: { minutes: 120 },
+  weekend_warrior: { grit: 50, minutes: 60 }, all_clear: { grit: 1000, minutes: 120 },
   century: { minutes: 30 }, half_k: { minutes: 30 },
 };
 

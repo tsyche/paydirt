@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { Button, Dialog, Portal, Text, useTheme } from "react-native-paper";
 import { DEFAULT_STREAK_MILESTONES, localDateLabel, streakBadgeUnlocks, type Badge, type Household, type KudosAward, type StreakHistoryEntry } from "@paydirt/shared";
@@ -14,6 +14,7 @@ export function BadgeShelf({ childId, badges, streakDays, kudos, currency, house
   const { fontScale = 1 } = useWindowDimensions();
   const size = Math.ceil(88 * Math.max(fontScale, 1));
   const [catalogOpen, setCatalogOpen] = useState(false);
+  const catalogOffset = useRef(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [history, setHistory] = useState<StreakHistoryEntry[] | "error" | null>(null);
   const [retry, setRetry] = useState(0);
@@ -108,7 +109,10 @@ export function BadgeShelf({ childId, badges, streakDays, kudos, currency, house
       <Text variant="labelMedium" style={[styles.title, { color: theme.colors.onSurfaceVariant }]}>Badges</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
         {catalog.filter((badge) => badge.earned).map(renderBadge)}
-        <Pressable accessibilityRole="button" accessibilityLabel="Show all badges" onPress={() => setCatalogOpen(true)}
+        <Pressable accessibilityRole="button" accessibilityLabel="Show all badges" onPress={() => {
+          catalogOffset.current = 0;
+          setCatalogOpen(true);
+        }}
           style={[styles.badge, { width: size, height: size, backgroundColor: theme.colors.surfaceVariant }]}>
           <Text style={styles.icon}>🏅</Text>
           <Text variant="labelMedium" style={[styles.badgeLabel, { color: theme.colors.onSurfaceVariant }]}>Show all badges</Text>
@@ -118,7 +122,16 @@ export function BadgeShelf({ childId, badges, streakDays, kudos, currency, house
         <Dialog visible={catalogOpen || !!selected} onDismiss={closeDialog}>
           <Dialog.Title>{selected?.label ?? "All badges"}</Dialog.Title>
           {catalogOpen && !selected && <Dialog.ScrollArea>
-            <ScrollView style={styles.details} contentContainerStyle={styles.catalog}>{catalog.map(renderBadge)}</ScrollView>
+            <ScrollView
+              testID="badge-catalog-scroll"
+              style={styles.details}
+              contentContainerStyle={styles.catalog}
+              contentOffset={{ x: 0, y: catalogOffset.current }}
+              onScroll={(event) => { catalogOffset.current = event.nativeEvent.contentOffset.y; }}
+              scrollEventThrottle={16}
+            >
+              {catalog.map(renderBadge)}
+            </ScrollView>
           </Dialog.ScrollArea>}
           {selected && <Dialog.ScrollArea>
             <ScrollView style={styles.details} contentContainerStyle={styles.detailRows}>

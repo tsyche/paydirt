@@ -62,4 +62,18 @@ function approvalCredit(assignment, chore, requested) {
   }
   return effective;
 }
-module.exports = { normalizePay, validatePay, enforce, partialPay, approvalCredit };
+function awardGrit(app, assignment) {
+  const chore = app.findRecordById("chores", assignment.getString("chore"));
+  const percent = assignment.getFloat("credit_percent") || 100;
+  const { bucks } = partialPay(chore, percent);
+  if (bucks <= 0) return;
+  const credit = new Record(app.findCollectionByNameOrId("currency_transactions"));
+  credit.set("user", assignment.getString("child"));
+  credit.set("amount", bucks);
+  credit.set("type", "earn");
+  credit.set("reason", "Chore: " + chore.getString("name") + (percent < 100 ? " (" + percent + "% credit)" : ""));
+  credit.set("related_assignment", assignment.id);
+  app.save(credit);
+}
+
+module.exports = { awardGrit, normalizePay, validatePay, enforce, partialPay, approvalCredit };

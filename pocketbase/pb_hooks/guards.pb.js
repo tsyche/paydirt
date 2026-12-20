@@ -22,24 +22,31 @@ onRecordUpdate((e) => {
       for (const field of ["badge_race_win", "badge_required_photo", "badge_early_bird"]) {
         e.record.set(field, current.getBool(field));
       }
+      for (const field of ["badge_weekend_due", "badge_all_clear"]) e.record.set(field, current.getBool(field));
+      e.record.set("badge_submission_day", current.getString("badge_submission_day"));
+      const calendarBadges = require(__hooks + "/lib/calendarBadges.js");
       e.record.set("badge_requested_help", current.getBool("badge_requested_help") || current.getBool("needs_help") || e.record.getBool("needs_help"));
       const evidence = require(__hooks + "/lib/badgeEvidence.js");
       if (before !== "completed" && e.record.getString("status") === "completed") {
         const [earlier] = tx.findRecordsByFilter("chore_messages", "assignment = {:id} && kind = 'submitted'", "", 1, 0, { id: e.record.id });
         if (!earlier) e.record.set("badge_early_bird", evidence.earlySubmission(tx, e.record));
+        calendarBadges.snapshotSubmission(tx, e.record);
       }
       if (approving) {
         const chore = tx.findRecordById("chores", e.record.getString("chore"));
         e.record.set("badge_race_win", chore.getBool("race"));
+        e.record.set("badge_all_clear", calendarBadges.clearsDueChores(tx, e.record, Date.now()));
         e.record.set("badge_required_photo", chore.getBool("photo_required") && !!e.record.getString("photo"));
       }
       e.next();
       if (approving) {
         require(__hooks + "/lib/timeBank.js").award(tx, e.record);
+        require(__hooks + "/lib/chorePay.js").awardGrit(tx, e.record);
         const child = e.record.getString("child");
         const badges = require(__hooks + "/lib/badges.js");
         const date = e.record.getString("approved_at") || undefined;
         const approvals = evidence.approved(tx, child);
+        badges.recordCalendarUnlocks(tx, child, approvals, e.record);
         const currentCounts = evidence.choreEvidence(tx, child, approvals);
         for (const [stat, rows] of Object.entries(currentCounts)) {
           if (rows.some((row) => row.id === e.record.id)) {
@@ -56,6 +63,9 @@ onRecordCreate((e) => {
   e.record.set("badge_required_photo", false);
   e.record.set("badge_early_bird", false);
   e.record.set("badge_requested_help", false);
+  e.record.set("badge_submission_day", "");
+  e.record.set("badge_weekend_due", false);
+  e.record.set("badge_all_clear", false);
   e.next();
 }, "assignments");
 

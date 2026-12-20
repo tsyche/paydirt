@@ -134,33 +134,15 @@ onRecordCreate((e) => {
   });
 }, "spend_requests");
 
-// ── assignments → approved: pay the chore (bucks, screen time, or both) ──────
-// Grit earnings snapshot the payout here; minute earnings are recorded inside
-// the assignment transaction by lib/timeBank.js. Later chore edits rewrite neither.
+// Time-only approvals have no Grit earn row to trigger the streak refresh.
 onRecordAfterUpdateSuccess((e) => {
-  const becameApproved =
-    e.record.getString("status") === "approved" &&
-    e.record.original().getString("status") !== "approved";
-  if (becameApproved) {
+  if (e.record.getString("status") === "approved" && e.record.original().getString("status") !== "approved") {
     const chore = e.app.findRecordById("chores", e.record.getString("chore"));
-    const percent = e.record.getFloat("credit_percent") || 100;
-    const pay = require(`${__hooks}/lib/chorePay.js`).partialPay(chore, percent);
-    if (pay.bucks > 0) {
-      const tx = new Record(e.app.findCollectionByNameOrId("currency_transactions"));
-      tx.set("user", e.record.getString("child"));
-      tx.set("amount", pay.bucks);
-      tx.set("type", "earn");
-      tx.set("reason", "Chore: " + chore.getString("name") + (percent < 100 ? " (" + percent + "% credit)" : ""));
-      tx.set("related_assignment", e.record.id);
-      e.app.save(tx);
-    }
-    if (pay.minutes > 0) {
-      if (pay.bucks <= 0) {
-        // No earn row to trigger the streak check, so run it here.
-        const child = e.app.findRecordById("users", e.record.getString("child"));
-        const household = e.app.findRecordById("households", child.getString("household"));
-        require(`${__hooks}/lib/balanceReactions.js`).refreshStreak(e.app, child, household);
-      }
+    const pay = require(__hooks + "/lib/chorePay.js").partialPay(chore, e.record.getFloat("credit_percent") || 100);
+    if (pay.minutes > 0 && pay.bucks <= 0) {
+      const child = e.app.findRecordById("users", e.record.getString("child"));
+      const household = e.app.findRecordById("households", child.getString("household"));
+      require(__hooks + "/lib/balanceReactions.js").refreshStreak(e.app, child, household);
     }
   }
   e.next();

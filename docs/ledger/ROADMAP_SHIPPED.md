@@ -4,6 +4,7 @@
 
 ## Shipped index
 
+- [x] 2026-12-19 — Second badge batch backend deployed and historical Grit credits posted
 - [x] 2026-12-19 — Badge expansion first batch deployed and historical unlocks posted
 - [x] 2026-12-19 — First-unlock badge rewards and historical repair deployed; owner accepted streak-payment discrepancies
 - [x] 2026-12-14 — Adjustable banked screen-time cap and mandatory warnings (local implementation)
@@ -251,6 +252,19 @@ Original requested scope:
 
 ## Archived entries
 
+### 2026-12-19 — Second badge batch
+
+Backend `c0fbbdf` supports these milestones:
+
+- **Reliable Finisher:** 10 full approvals on the first submission with no other interaction award 50 Grit.
+- **Comeback Kid:** 3/10 returned chores later approved award 25/75 Grit.
+- **Chore Inventor:** 3/10 distinct suggestions added by a parent award 25/100 Grit. The 10 tier adds 60 banked minutes.
+- **Early Bird:** Five newly added one-time chores submitted within an hour of assignment and later approved award 25 Grit and 30 banked minutes.
+- **First Spend:** 5/10 fulfilled purchases award 25/50 Grit. Parents confirm goods delivery on web or Android.
+
+The live repair posted 50 Grit to each child for Reliable Finisher and 25
+Grit to one child for Comeback Kid. Device validation is pending.
+
 ### 2026-12-19 — Badge expansion first batch
 
 - **Big Helper:** 100/250/500/1,000 approved chores award 50/100/200/400 Grit.
@@ -262,7 +276,10 @@ Original requested scope:
 
 Race and photo badges use approval-time evidence recorded after rollout. The
 owner deployed the service and published APK 1.6.0 from `f6ca80e`. Live preview
-and apply confirmed one 50 Grit credit and two recognition badges per child.
+and apply confirmed one 50 Grit credit per child. The repair initially
+reported two recognition badges per child as posted without saving them. The
+second preview exposed the missing rows. A tested local fix awaits deployment
+and a recognition-only repair.
 The owner removed the temporary repair configuration and confirmed the route
 returned 404. Device display has not been confirmed.
 

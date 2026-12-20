@@ -515,10 +515,13 @@ describe("Native parent controls (isolated PocketBase)", () => {
       const catalog = view.root.findAllByType("button");
       expect(catalog.map((node) => node.props.accessibilityLabel)).toEqual(expect.arrayContaining(["50 chores", "14-day streak", "3 goals", "500 in the bank"]));
       expect(catalog.find((node) => node.props.accessibilityLabel === "50 chores")?.props.accessibilityValue.text).toMatch(/^Locked/);
+      const catalogScroll = () => view.root.findAllByType("div").find((node) => node.props.testID === "badge-catalog-scroll")!;
+      await act(async () => catalogScroll().props.onScroll({ nativeEvent: { contentOffset: { x: 0, y: 240 } } }));
       await press("50 chores");
       await settle(view, "Get 50 chores approved.");
       await settle(view, `First-unlock bonus: 25 ${currencyDisplayName(household)}, subject to bank capacity.`);
       await act(async () => button(view, "Back to all badges").props.onPress());
+      expect(catalogScroll().props.contentOffset).toEqual({ x: 0, y: 240 });
       await press("14-day streak");
       await settle(view, `Milestone bonus: ${household.streak_bonus_14 || 40} ${currencyDisplayName(household)}`);
       await act(async () => button(view, "Back to all badges").props.onPress());
