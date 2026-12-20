@@ -146,6 +146,11 @@ export function computeBadges(stats: BadgeStats, history: EarnedBadge[] = []): B
   });
 }
 
+/** Earned-badge total shown on every surface: catalog badges plus the one "Great work" kudos badge. */
+export function countEarnedBadges(badges: Badge[], kudosCount: number): number {
+  return badges.filter((b) => b.earned).length + (kudosCount > 0 ? 1 : 0);
+}
+
 /** Badges earned so far (for counters / shelves that only show wins). */
 export function earnedBadges(stats: BadgeStats): Badge[] {
   return computeBadges(stats).filter((b) => b.earned);

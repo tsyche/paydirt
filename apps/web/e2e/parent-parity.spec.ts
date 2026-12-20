@@ -48,6 +48,23 @@ test("a parent opens a kid’s dated streak history", async ({ page }) => {
   }
 });
 
+test("a kid card shows how many badges the kid has earned", async ({ page }) => {
+  const admin = await adminPb();
+  const child = await admin.collection("users").getFirstListItem('email = "child1@test.local"');
+  await page.getByRole("tab", { name: /Kids/ }).click();
+  const banner = page.getByTestId(`badge-count-${child.id}`);
+  await expect(banner).toContainText(/\d+ badges? earned/);
+  const before = Number((await banner.textContent())!.match(/(\d+)/)![1]);
+  const row = await admin.collection("earned_badges").create({ child: child.id, badge: "race_winner_10", earned_at: "2026-04-03 12:00:00Z" });
+  try {
+    await page.reload();
+    await page.getByRole("tab", { name: /Kids/ }).click();
+    await expect(banner).toContainText(`${before + 1} badge`);
+  } finally {
+    await admin.collection("earned_badges").delete(row.id);
+  }
+});
+
 test("a failed dashboard refresh leaves rows and drafts visible until retry succeeds", async ({ page }) => {
   await page.getByRole("tab", { name: /Chores/ }).click();
   await expect(page.getByText("Take out trash", { exact: true })).toBeVisible();

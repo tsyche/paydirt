@@ -632,6 +632,18 @@ export class PaydirtClient {
     });
   }
 
+  /** Everything a parent-side badge count needs for one kid: approved total, earned rows and kudos count. */
+  async getBadgeInputs(childId: string): Promise<{ approvedCount: number; earned: EarnedBadge[]; kudosCount: number }> {
+    const [approved, earned, kudos] = await Promise.all([
+      this.pb.collection(Collections.Assignments).getList(1, 1, {
+        filter: this.pb.filter("child = {:c} && status = 'approved'", { c: childId }), fields: "id", skipTotal: false,
+      }),
+      this.listEarnedBadges(childId),
+      this.listKudosForChild(childId),
+    ]);
+    return { approvedCount: approved.totalItems, earned, kudosCount: kudos.length };
+  }
+
   listStreakHistory(childId: string): Promise<StreakHistoryEntry[]> {
     return this.pb.collection("streak_history").getFullList<StreakHistoryEntry>({
       filter: this.pb.filter("child = {:child}", { child: childId }),

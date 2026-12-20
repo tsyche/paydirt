@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ScrollView, StyleSheet, View } from "react-native";
 import { Button, Dialog, Portal, Text, useTheme } from "react-native-paper";
-import { computeBadges, type Badge, type EarnedBadge, type SavingsGoal, type User } from "@paydirt/shared";
+import { computeBadges, countEarnedBadges, type Badge, type SavingsGoal, type User } from "@paydirt/shared";
 import { client } from "../lib/client";
 import { BadgeTierHelp } from "./BadgeTierHelp";
 
@@ -11,15 +11,18 @@ export function ParentBadgeSummary({ kid, goals }: { kid: User; goals: SavingsGo
   const [open, setOpen] = useState(false);
   const [badges, setBadges] = useState<Badge[] | null>(null);
   const [error, setError] = useState(false);
-  const earnedCount = badges?.filter((b) => b.earned).length ?? 0;
+  const [kudosCount, setKudosCount] = useState(0);
+  const earnedCount = badges ? countEarnedBadges(badges, kudosCount) : 0;
   const goalsAchieved = goals.filter((g) => g.badge_qualified_at).length;
 
   useEffect(() => {
     let active = true;
     setError(false);
-    Promise.all([client.listApprovedHistory(kid.id, 500), client.listEarnedBadges(kid.id)])
-      .then(([history, earned]) => {
-        if (active) setBadges(computeBadges({ approvedCount: history.length, streakDays: kid.streak_count ?? 0, goalsAchieved, balance: kid.balance }, earned as EarnedBadge[]));
+    client.getBadgeInputs(kid.id)
+      .then(({ approvedCount, earned, kudosCount: kudos }) => {
+        if (!active) return;
+        setKudosCount(kudos);
+        setBadges(computeBadges({ approvedCount, streakDays: kid.streak_count ?? 0, goalsAchieved, balance: kid.balance }, earned));
       })
       .catch(() => { if (active) setError(true); });
     return () => { active = false; };
@@ -41,6 +44,10 @@ export function ParentBadgeSummary({ kid, goals }: { kid: User; goals: SavingsGo
             <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
               {error && <Text accessibilityRole="alert">Couldn’t load badges.</Text>}
               {!badges && !error && <Text>Loading badges…</Text>}
+              {kudosCount > 0 && <View style={[styles.item, { backgroundColor: theme.colors.surfaceVariant }]}>
+                <Text>{`⭐ Great work ×${kudosCount}`}</Text>
+                <Text variant="labelMedium" style={{ color: theme.colors.onSurfaceVariant }}>Earned</Text>
+              </View>}
               {badges?.map((b) => (
                 <View key={b.id} style={[styles.item, { backgroundColor: theme.colors.surfaceVariant, opacity: b.earned ? 1 : 0.7 }]}>
                   <Text>{b.icon} {b.label}{b.tierCount !== undefined ? ` · T${b.tierCount}` : ""}</Text>
