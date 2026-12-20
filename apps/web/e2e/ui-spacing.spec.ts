@@ -1,0 +1,97 @@
+import { test, expect, type Page } from "@playwright/test";
+
+// Layout guard: form controls, their label text and buttons must never touch.
+// Measures every visible control / label-text pair on each dashboard tab with all disclosures open.
+const MIN_GAP = 6;
+
+async function signIn(page: Page) {
+  await page.goto("/");
+  await page.getByPlaceholder("Email").fill("parent1@test.local");
+  await page.getByPlaceholder("Password").fill("password123");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByRole("tab", { name: /Approvals/ })).toBeVisible();
+}
+
+async function touching(page: Page, minGap: number) {
+  return page.evaluate((min) => {
+    type Item = { rect: DOMRect; el: Element; desc: string; control: boolean };
+    const visible = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      const s = getComputedStyle(el);
+      return r.width > 0 && r.height > 0 && s.visibility !== "hidden" && s.display !== "none" && s.opacity !== "0";
+    };
+    const describe = (el: Element) => {
+      const text = (el.textContent || (el as HTMLInputElement).placeholder || el.getAttribute("aria-label") || "").trim().slice(0, 30);
+      return `${el.tagName.toLowerCase()}${el.className && typeof el.className === "string" ? "." + el.className.split(" ").join(".") : ""} "${text}"`;
+    };
+    const items: Item[] = [];
+    document.querySelectorAll("input:not([type=hidden]), select, textarea, button").forEach((el) => {
+      if (!visible(el)) return;
+      const r = el.getBoundingClientRect();
+      // Native checkbox / radio inputs are small; their own label text is what must clear them.
+      items.push({ rect: r, el, desc: describe(el), control: true });
+    });
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const parent = node.parentElement;
+      if (!node.textContent?.trim() || !parent || !visible(parent)) continue;
+      if (parent.closest("button, select, option, textarea, script, style, [aria-hidden=true]")) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      for (const r of Array.from(range.getClientRects())) {
+        if (r.width > 0 && r.height > 0) items.push({ rect: r, el: parent, desc: `text "${node.textContent!.trim().slice(0, 30)}"`, control: false });
+      }
+    }
+    // An open dialog hides the page behind it, so only its contents can collide.
+    const dialog = document.querySelector("dialog[open], [role=dialog]");
+    const all = dialog ? items.filter((item) => dialog.contains(item.el)) : items;
+    const found = new Set<string>();
+    for (let i = 0; i < all.length; i++) {
+      if (!all[i]!.control) continue;
+      for (let j = 0; j < all.length; j++) {
+        if (j === i || (all[j]!.control && j < i)) continue;
+        const a = all[i]!, b = all[j]!;
+        if (a.el === b.el || a.el.contains(b.el) || b.el.contains(a.el)) continue;
+        const vOverlap = Math.min(a.rect.bottom, b.rect.bottom) - Math.max(a.rect.top, b.rect.top);
+        const hOverlap = Math.min(a.rect.right, b.rect.right) - Math.max(a.rect.left, b.rect.left);
+        const hGap = Math.max(a.rect.left, b.rect.left) - Math.min(a.rect.right, b.rect.right);
+        const vGap = Math.max(a.rect.top, b.rect.top) - Math.min(a.rect.bottom, b.rect.bottom);
+        const sameLine = vOverlap > Math.min(a.rect.height, b.rect.height) * 0.4 && hOverlap <= 0 && hGap < min;
+        const stacked = hOverlap > Math.min(a.rect.width, b.rect.width) * 0.4 && vOverlap <= 0 && vGap < min - 2;
+        if (sameLine || stacked) found.add(`${sameLine ? `h ${hGap.toFixed(1)}px` : `v ${vGap.toFixed(1)}px`}: ${a.desc}  <->  ${b.desc}`);
+      }
+    }
+    return [...found];
+  }, minGap);
+}
+
+async function openEverything(page: Page) {
+  await page.evaluate(() => document.querySelectorAll("details").forEach((d) => { d.open = true; }));
+  for (const name of [/Add a chore/, /More/, /Advanced/]) {
+    for (const button of await page.getByRole("button", { name }).all()) {
+      if (await button.isVisible()) await button.click({ trial: false }).catch(() => {});
+    }
+  }
+  await page.evaluate(() => document.querySelectorAll("details").forEach((d) => { d.open = true; }));
+}
+
+for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+for (const tab of [/Approvals/, /Kids/, /Chores/, /Ledger/, /Alerts/, /Shopping/]) {
+  test(`controls, labels and buttons keep ${MIN_GAP}px apart on ${tab.source} at ${viewport.width}px`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await signIn(page);
+    await page.getByRole("tab", { name: tab }).click();
+    await openEverything(page);
+    const problems = await touching(page, MIN_GAP);
+    expect(problems, problems.join("\n")).toEqual([]);
+  });
+}
+}
+
+test(`household settings keep ${MIN_GAP}px between controls, labels and buttons`, async ({ page }) => {
+  await signIn(page);
+  await page.getByRole("button", { name: /Settings/ }).click();
+  await page.evaluate(() => document.querySelectorAll("details").forEach((d) => { d.open = true; }));
+  const problems = await touching(page, MIN_GAP);
+  expect(problems, problems.join("\n")).toEqual([]);
+});

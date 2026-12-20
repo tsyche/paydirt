@@ -499,6 +499,16 @@ input[type="checkbox"]:focus-visible {
   outline-offset: 2px;
 }
 
+/* A label that wraps its own control keeps text and control apart, whatever order they come in. */
+label:has(> input:not([type="checkbox"]):not([type="radio"]), > select, > textarea) {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* Inline help icons sit clear of neighboring text. */
+.settings-tip { margin-inline: 4px; }
+
 /* ─── Layout Utilities ───────────────────────────────────────────────────── */
 .row {
   display: flex;

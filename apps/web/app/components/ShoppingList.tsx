@@ -51,7 +51,7 @@ export function ShoppingList() {
         <h2>Shopping list</h2>
         <button type="button" disabled={busy} onClick={() => void run()}>Refresh</button>
       </div>
-      <form className="card" onSubmit={(event) => {
+      <form className="card inline" onSubmit={(event) => {
         event.preventDefault();
         if (name.trim()) void run(async () => { await client.requestShoppingItem(name); setName(""); });
       }}>

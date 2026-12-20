@@ -16,7 +16,7 @@ test("parents manage one shared shopping row and kids see the purchase in their 
   await page.getByPlaceholder("Email").fill("parent1@test.local");
   await page.getByPlaceholder("Password").fill("password123");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.getByRole("tab", { name: "Shopping", exact: true }).click();
+  await page.getByRole("tab", { name: /Shopping/ }).click();
   const card = page.getByRole("article").filter({ has: page.getByText(name, { exact: true }) });
   await expect(card).toHaveCount(1);
   await expect(card).toContainText("Kid 1");

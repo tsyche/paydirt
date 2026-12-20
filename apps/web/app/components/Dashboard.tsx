@@ -62,7 +62,7 @@ const TABS: { key: TabKey; label: string }[] = [
   { key: "chores", label: "📋 Chores" },
   { key: "ledger", label: "📒 Ledger" },
   { key: "alerts", label: "🔔 Alerts" },
-  { key: "shopping", label: "Shopping" },
+  { key: "shopping", label: "🛒 Shopping" },
 ];
 
 type Expanded<T> = T & { expand?: Record<string, User | Chore> };
