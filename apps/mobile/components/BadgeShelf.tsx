@@ -88,7 +88,7 @@ export function BadgeShelf({ childId, badges, streakDays, kudos, currency, house
       >
         {b.tierCount !== undefined && <View accessible={false} importantForAccessibility="no-hide-descendants"
           style={[styles.tierCircle, { backgroundColor: theme.colors.primaryContainer }]}>
-          <Text variant="labelSmall" style={{ color: theme.colors.onPrimaryContainer }}>{`×${b.tierCount}`}</Text>
+          <Text variant="labelSmall" style={{ color: theme.colors.onPrimaryContainer }}>{`T${b.tierCount}`}</Text>
         </View>}
         {!b.earned && <Text accessible={false} style={styles.lock}>🔒</Text>}
         <Text style={[styles.icon, !b.earned && styles.lockedIcon]}>{b.icon}</Text>

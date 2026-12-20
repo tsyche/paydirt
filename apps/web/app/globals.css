@@ -1321,3 +1321,16 @@ button.tonal.balance-action-tile:hover:not(:disabled) {
   text-align: center;
   font-weight: 600;
 }
+
+.badge-help { display: inline-block; position: relative; vertical-align: middle; font-size: 14px; }
+.badge-help summary { display: inline-block; cursor: pointer; color: var(--md-primary); list-style: none; }
+.badge-help p { position: absolute; z-index: 5; width: min(280px, 80vw); margin: 8px 0; padding: 12px; border-radius: 12px; background: var(--md-surface-container); box-shadow: 0 4px 16px #0003; font-size: 14px; font-weight: 400; }
+.badge-summary { display: flex; width: 100%; justify-content: space-between; align-items: center; margin: 10px 0; padding: 11px 14px; border: 1px solid var(--md-outline-variant); border-radius: 12px; background: var(--md-surface-container-low); color: var(--md-on-surface); text-align: left; cursor: pointer; }
+.badge-details-dialog { width: min(620px, calc(100vw - 32px)); max-height: 85vh; border: 0; border-radius: 16px; padding: 20px; color: var(--md-on-surface); background: var(--md-surface); }
+.badge-details-dialog::backdrop { background: #0008; }
+.badge-details-list { display: grid; gap: 8px; padding: 0; list-style: none; }
+.badge-details-list li { display: grid; grid-template-columns: 28px 1fr auto; gap: 8px; align-items: center; padding: 8px; border-radius: 8px; background: var(--md-surface-container-low); }
+.badge-tier { color: var(--md-primary); font-weight: 700; }
+.badge-summary-row { margin: 10px 0; }
+.badge-summary-row > strong { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.badge-summary { margin: 5px 0 0; }

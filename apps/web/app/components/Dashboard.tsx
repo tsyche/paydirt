@@ -51,6 +51,7 @@ import { LedgerView } from "./LedgerView";
 import { InboxView } from "./InboxView";
 import { StarterChores } from "./StarterChores";
 import { Celebration } from "./Celebration";
+import { ParentBadgeSummary } from "./ParentBadgeSummary";
 
 const ASSIGN_DRAFT_KEY = "paydirt.assignDraft";
 
@@ -326,6 +327,7 @@ export function Dashboard({
                       </span>
                     )}
                   </div>
+                  <ParentBadgeSummary kid={kid} goals={goalsByKid[kid.id] ?? []} />
                 </div>
               </div>
               <div className="kid-summary-balance">
