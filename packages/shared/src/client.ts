@@ -632,16 +632,22 @@ export class PaydirtClient {
     });
   }
 
+  /** All-time approved chore total, uncapped (history lists are capped, so badge stats must not use their length). */
+  async countApprovedChores(childId: string): Promise<number> {
+    const page = await this.pb.collection(Collections.Assignments).getList(1, 1, {
+      filter: this.pb.filter("child = {:c} && status = 'approved'", { c: childId }), fields: "id",
+    });
+    return page.totalItems;
+  }
+
   /** Everything a parent-side badge count needs for one kid: approved total, earned rows and kudos count. */
   async getBadgeInputs(childId: string): Promise<{ approvedCount: number; earned: EarnedBadge[]; kudosCount: number }> {
     const [approved, earned, kudos] = await Promise.all([
-      this.pb.collection(Collections.Assignments).getList(1, 1, {
-        filter: this.pb.filter("child = {:c} && status = 'approved'", { c: childId }), fields: "id", skipTotal: false,
-      }),
+      this.countApprovedChores(childId),
       this.listEarnedBadges(childId),
       this.listKudosForChild(childId),
     ]);
-    return { approvedCount: approved.totalItems, earned, kudosCount: kudos.length };
+    return { approvedCount: approved, earned, kudosCount: kudos.length };
   }
 
   listStreakHistory(childId: string): Promise<StreakHistoryEntry[]> {

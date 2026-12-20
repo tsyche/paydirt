@@ -516,7 +516,7 @@ describe("Native parent controls (isolated PocketBase)", () => {
       expect(catalog.map((node) => node.props.accessibilityLabel)).toEqual(expect.arrayContaining(["50 chores", "14-day streak", "3 goals", "500 in the bank"]));
       const fifty = catalog.find((node) => node.props.accessibilityLabel === "50 chores");
       expect(fifty?.props.accessibilityValue.text).toMatch(/^Locked/);
-      expect(fifty?.findAllByType("section").flatMap((node) => node.children)).toEqual(expect.arrayContaining(["Chores", "×50"]));
+      expect(fifty?.findAllByType("section").flatMap((node) => node.children)).toEqual(expect.arrayContaining(["Chores", "T50"]));
       const catalogScroll = () => view.root.findAllByType("div").find((node) => node.props.testID === "badge-catalog-scroll")!;
       await act(async () => catalogScroll().props.onScroll({ nativeEvent: { contentOffset: { x: 0, y: 240 } } }));
       await press("50 chores");

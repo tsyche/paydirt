@@ -169,6 +169,8 @@ describe("Chore conversations (isolated PocketBase)", () => {
     const a = await assignment({ timer_minutes: 30, photo_required: started });
     if (started) await kid.startChoreTimer(a.id);
     const balance = await kid.getBalance(kid.currentUser!.id);
+    const badgeGrit = async () => (await kid.listEarnedBadges(kid.currentUser!.id)).reduce((sum, row) => sum + (row.reward || 0), 0);
+    const badgesBefore = await badgeGrit();
     await expect(kid.markComplete(a.id)).rejects.toThrow();
     const form = started ? completionFormWithPhoto() : new FormData();
     form.set("status", "completed");
@@ -190,7 +192,8 @@ describe("Chore conversations (isolated PocketBase)", () => {
     await kid.pb.collection("assignments").update(a.id, retry);
     expect(timerEvidence(await parent.getConversationAssignment(a.id))).toBe(started ? "Timer incomplete" : "Timer not used");
     await parent.approveAssignment(a.id);
-    expect(await kid.getBalance(kid.currentUser!.id)).toBe(balance + 10);
+    // A returned-then-approved chore can cross a Comeback Kid tier; its Grit bonus is not chore pay.
+    expect(await kid.getBalance(kid.currentUser!.id)).toBe(balance + 10 + (await badgeGrit() - badgesBefore));
     expect((await parent.listChoreMessages(a.id))[0]?.body).toContain("practiced soccer");
   });
 

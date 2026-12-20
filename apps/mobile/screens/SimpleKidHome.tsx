@@ -66,6 +66,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
   const [me, setMe] = useState<User>(user);
   const [balance, setBalance] = useState(user.balance);
   const [history, setHistory] = useState<Expanded[]>([]);
+  const [approvedTotal, setApprovedTotal] = useState<number | null>(null);
   const [historyLimit, setHistoryLimit] = useState(5);
   const [assignments, setAssignments] = useState<Expanded[]>([]);
   const [currencyName, setCurrencyName] = useState(DEFAULT_CURRENCY_NAME);
@@ -113,6 +114,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
       ]);
       await Promise.all([
         client.listEarnedBadges(user.id).then(setEarnedBadges).catch(() => {}),
+        client.countApprovedChores(user.id).then(setApprovedTotal).catch(() => {}),
         client.getExpiringGrit({ id: user.id, balance: bal }, household).then(setExpiringGrit).catch(() => setExpiringGrit(0)),
       ]);
       setMe(freshMe);
@@ -280,7 +282,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
         <GritTransfers user={me} goodsRate={goodsRate} available={kidBankSummary(balance, [], bankRequests).available} currency={currencyName} onSent={reload} />
         <StreakHistory child={user.id} days={me.streak_count ?? 0} />
         {!calm && <BadgeShelf childId={user.id} badges={computeBadges({
-          approvedCount: history.length,
+          approvedCount: approvedTotal ?? history.length,
           streakDays: me.streak_count ?? 0,
           goalsAchieved: bankGoals.filter((goal) => goal.badge_qualified_at).length,
           balance,

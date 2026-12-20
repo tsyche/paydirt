@@ -83,6 +83,10 @@ test("create → assign → kid completes → approve → undo", async ({ page }
   const readBalance = async () => parseInt((await kidBalance.innerText()).trim(), 10);
   await goTab(page, /Kids/);
   const startBalance = await readBalance();
+  // Approval can cross a badge tier; its Grit bonus is separate from the chore reward.
+  const badgeGrit = async () => (await api.listEarnedBadges(kid1!.id)).reduce((sum, row) => sum + (row.reward || 0), 0);
+  const badgesBefore = await badgeGrit();
+  const badgeDelta = async () => (await badgeGrit()) - badgesBefore;
 
   // Create the chore (Chores tab). The create form is a `.card-filled` block.
   await goTab(page, /Chores/);
@@ -129,7 +133,7 @@ test("create → assign → kid completes → approve → undo", async ({ page }
   await expect(approvalRow).toBeVisible();
   await approvalRow.getByRole("button", { name: "Approve", exact: true }).click();
   await goTab(page, /Kids/);
-  await expect.poll(readBalance).toBe(startBalance + REWARD);
+  await expect.poll(async () => (await readBalance()) - (await badgeDelta())).toBe(startBalance + REWARD);
 
   // Undo from "Recently approved" (Approvals tab) — balance must come back
   await goTab(page, /Approvals/);
@@ -140,7 +144,7 @@ test("create → assign → kid completes → approve → undo", async ({ page }
   await expect(undoRow).toBeVisible();
   await undoRow.getByRole("button", { name: "Undo approval", exact: true }).click();
   await goTab(page, /Kids/);
-  await expect.poll(readBalance).toBe(startBalance);
+  await expect.poll(async () => (await readBalance()) - (await badgeDelta())).toBe(startBalance);
 
   // Cleanup: close out the assignment and retire the chore
   await api.rejectAssignment(assignmentId, "e2e cleanup");

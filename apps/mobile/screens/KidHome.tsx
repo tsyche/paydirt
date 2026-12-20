@@ -118,6 +118,7 @@ export function KidHome({
   const [goals, setGoals] = useState<SavingsGoal[]>([]);
   const [kudos, setKudos] = useState<KudosAward[]>([]);
   const [earnedBadges, setEarnedBadges] = useState<EarnedBadge[]>([]);
+  const [approvedTotal, setApprovedTotal] = useState<number | null>(null);
   const [expiringGrit, setExpiringGrit] = useState(0);
   const [bankRequests, setBankRequests] = useState<SpendRequest[]>([]);
   const [bankGrants, setBankGrants] = useState<TimeGrant[]>([]);
@@ -171,6 +172,7 @@ export function KidHome({
       ]);
       await Promise.all([
         client.listEarnedBadges(user.id).then(setEarnedBadges).catch(() => {}),
+        client.countApprovedChores(user.id).then(setApprovedTotal).catch(() => {}),
         client.getExpiringGrit(freshMe, hh).then(setExpiringGrit).catch(() => setExpiringGrit(0)),
       ]);
       setMe(freshMe);
@@ -332,7 +334,7 @@ export function KidHome({
   const streak = me.streak_count ?? 0;
   const calm = !!me.calm_mode;
   const badges = computeBadges({
-    approvedCount: history.length,
+    approvedCount: approvedTotal ?? history.length,
     streakDays: streak,
     goalsAchieved: goals.filter((g) => g.badge_qualified_at).length,
     balance: me.balance,
