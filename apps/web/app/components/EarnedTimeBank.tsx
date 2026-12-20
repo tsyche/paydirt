@@ -117,7 +117,7 @@ export function EarnedTimeBank({ childId }: { childId: string }) {
           <p>{grant.minutes} minutes requested · {outcome.title}</p>
           <p>{outcome.detail}</p>
           <p>{householdDateTime(grant.created)}</p>
-          <button style={{ marginTop: 6 }} onClick={() => setTraceId(traceId === grant.id ? "" : grant.id)} aria-expanded={traceId === grant.id}>Delivery trace</button>
+          <button style={{ margin: "6px 0" }} onClick={() => setTraceId(traceId === grant.id ? "" : grant.id)} aria-expanded={traceId === grant.id}>Delivery trace</button>
           {traceId === grant.id && <ul>{grantTraceLines(trace).map((line, index) => <li key={index}>{line}</li>)}</ul>}
         </div>;
       })}

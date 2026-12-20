@@ -45,7 +45,7 @@ function AvatarSection({ kid, colors, onSaved }: Props & { colors: readonly stri
           style={{ width: 190 }}
           title="Click the picture at the top of the card to use a photo instead"
         />
-        <div className="inline" style={{ gap: 4 }}>
+        <div className="inline" style={{ gap: 6 }}>
           {colors.map((c) => (
             <button
               key={c}

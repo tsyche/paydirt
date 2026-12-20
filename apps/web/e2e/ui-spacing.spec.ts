@@ -104,3 +104,20 @@ test(`household settings keep ${MIN_GAP}px between controls, labels and buttons`
   const problems = await touching(page, MIN_GAP);
   expect(problems, problems.join("\n")).toEqual([]);
 });
+
+test(`kid settings editors keep ${MIN_GAP}px between controls, labels and buttons`, async ({ page }) => {
+  await signIn(page);
+  await page.getByRole("tab", { name: /Kids/ }).click();
+  await page.getByRole("button", { name: /Edit avatar & settings/ }).first().click();
+  // One editor is open at a time, so check each in turn.
+  const names = await page.getByRole("button", { name: /^Edit / }).evaluateAll((els) =>
+    els.map((el) => el.textContent?.trim() ?? "").filter((t) => /^Edit [a-z]/.test(t)));
+  expect(names.length).toBeGreaterThan(0);
+  for (const name of names) {
+    await page.getByRole("button", { name, exact: true }).first().click();
+    await page.evaluate(() => document.querySelectorAll("details").forEach((d) => { d.open = true; }));
+    const problems = await touching(page, MIN_GAP);
+    expect(problems, `${name}: ${problems.join("\n")}`).toEqual([]);
+    await page.getByRole("button", { name: "Cancel", exact: true }).first().click();
+  }
+});
