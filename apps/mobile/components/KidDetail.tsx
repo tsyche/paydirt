@@ -3,6 +3,7 @@ import { goalBadgeStatus, roundGrit } from "@paydirt/shared";
 import { KidPreview } from "../screens/KidPreview";
 import { ChoreSummaryCard } from "./ChoreSummaryCard";
 import { StreakHistory } from "./StreakHistory";
+import { ParentBadgeSummary } from "./ParentBadgeSummary";
 import { ConversationButton } from "./ChoreConversation";
 import { EarnedTimeBank } from "./EarnedTimeBank";
 import { TimeField } from "./TimeField";
@@ -289,6 +290,7 @@ export function KidDetail({
         </View>
         <View style={styles.accountDetails}>
           {kid && <StreakHistory child={kidId} days={kid.streak_count ?? 0} />}
+          {kid && <ParentBadgeSummary kid={kid} goals={goals} />}
           <EarnedTimeBank childId={kidId} />
         </View>
 

@@ -4,6 +4,7 @@ import { Button, Dialog, Portal, Text, useTheme } from "react-native-paper";
 import { DEFAULT_STREAK_MILESTONES, localDateLabel, streakBadgeUnlocks, type Badge, type Household, type KudosAward, type StreakHistoryEntry } from "@paydirt/shared";
 import { KudosAwardDetails } from "./KudosHistory";
 import { client } from "../lib/client";
+import { BadgeTierHelp } from "./BadgeTierHelp";
 
 /**
  * The shelf shows earned trophies and a shortcut to the complete catalog.
@@ -110,7 +111,10 @@ export function BadgeShelf({ childId, badges, streakDays, kudos, currency, house
 
   return (
     <View style={styles.wrap}>
-      <Text variant="labelMedium" style={[styles.title, { color: theme.colors.onSurfaceVariant }]}>Badges</Text>
+      <View style={styles.titleRow}>
+        <Text variant="labelMedium" style={[styles.title, { color: theme.colors.onSurfaceVariant }]}>Badges</Text>
+        <BadgeTierHelp />
+      </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
         {catalog.filter((badge) => badge.earned).map(renderBadge)}
         <Pressable accessibilityRole="button" accessibilityLabel="Show all badges" onPress={() => {
@@ -190,7 +194,8 @@ function StreakBadgeDetails({ badge, unlocks, error }: {
 
 const styles = StyleSheet.create({
   wrap: { marginTop: 4, alignSelf: "stretch" },
-  title: { letterSpacing: 1, textTransform: "uppercase", fontSize: 11, marginBottom: 6 },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 2 },
+  title: { letterSpacing: 1, textTransform: "uppercase", fontSize: 11 },
   row: { gap: 8, alignItems: "center" },
   badge: {
     alignItems: "center",
