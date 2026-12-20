@@ -120,8 +120,14 @@ For the badge expansion, send `{"mode":"discover"}` to list unrecorded unlocks
 with sufficient evidence. Review the entries and submit them in `preview` mode
 before any apply. Historical race wins and required photo submissions need an
 approval-time snapshot. Current chore settings alone cannot establish that
-evidence, so discovery leaves those older approvals out. Resolve missing dates, ambiguous
-payments, and streak discrepancies separately. Remove the temporary environment
+evidence, so discovery leaves those older approvals out. Reliable Finisher and
+Comeback Kid use the recorded chore conversation and approval history. Early
+Bird, Chore Inventor, and First Spend require the recorded submission timing,
+linked chore, or fulfillment timestamp added in the second batch. Parents can
+mark approved goods requests delivered on web or mobile. A purchased screen
+time request counts when delivery completes. A withdrawal of already banked
+time does not create a purchase. Resolve missing dates, ambiguous payments,
+and streak discrepancies separately. Remove the temporary environment
 setting and restart after verifying the posted entries.
 
 ### Push delivery

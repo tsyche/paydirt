@@ -241,7 +241,7 @@ export function ParentHome({
       client.getHousehold(user.household),
       client.listChildren(user.household),
       client.listPendingApprovals(user.household),
-      client.listPendingSpendRequests(user.household),
+      client.listSpendRequestsNeedingAction(user.household),
       client.listChores(user.household),
       client.listArchivedChores(user.household),
       client.listPendingProposals(user.household),
@@ -1052,6 +1052,9 @@ export function ParentHome({
                       </Chip>
                     </View>
                     <View style={styles.approvalActions}>
+                      {s.status === "approved" ? (
+                        <Button mode="contained" onPress={() => act(() => client.confirmSpendFulfillment(s.id), "Purchase delivered!")}>Mark delivered</Button>
+                      ) : <>
                       <Button
                         mode="contained"
                         icon="check"
@@ -1074,6 +1077,7 @@ export function ParentHome({
                       >
                         Deny
                       </Button>
+                      </>}
                     </View>
                   </Card.Content>
                 </Card>

@@ -32,7 +32,7 @@ export interface Badge {
   earnedAt?: string;
   streakDays?: number;
   reward?: string;
-  bonus?: { grit: number } | { minutes: number };
+  bonus?: { grit?: number; minutes?: number };
   /** Progress toward the next tier, e.g. "3/10" — null when earned or no cap. */
   progress: string | null;
 }
@@ -70,6 +70,14 @@ const DEFS: BadgeDef[] = [
   { id: "photo_proven_50", icon: "📸", label: "Photo Proven: 50 chores", threshold: 50, description: "Get 50 chores approved with required photo proof." },
   { id: "kudos_collector_3", icon: "⭐", label: "Kudos Collector", threshold: 3, description: "Receive Kudos on 3 separate days." },
   { id: "kudos_collector_10", icon: "⭐", label: "Kudos Collector: 10 days", threshold: 10, description: "Receive Kudos on 10 separate days." },
+  { id: "reliable_finisher", icon: "✅", label: "Reliable Finisher", threshold: 10, description: "Get 10 chores approved in full on the first submission without a conversation." },
+  { id: "comeback_kid_3", icon: "🔄", label: "Comeback Kid", threshold: 3, description: "Get 3 returned chores approved after resubmitting." },
+  { id: "comeback_kid_10", icon: "🔄", label: "Comeback Kid: 10 chores", threshold: 10, description: "Get 10 returned chores approved after resubmitting." },
+  { id: "chore_inventor_3", icon: "💡", label: "Chore Inventor", threshold: 3, description: "Suggest 3 new chores that a parent adds." },
+  { id: "chore_inventor_10", icon: "💡", label: "Chore Inventor: 10 ideas", threshold: 10, description: "Suggest 10 new chores that a parent adds." },
+  { id: "early_bird", icon: "🐦", label: "Early Bird", threshold: 5, description: "Submit 5 newly added one-time chores within an hour of assignment and get them approved." },
+  { id: "first_spend_5", icon: "🛍️", label: "First Spend: 5 purchases", threshold: 5, description: "Have 5 approved purchases delivered." },
+  { id: "first_spend_10", icon: "🛍️", label: "First Spend: 10 purchases", threshold: 10, description: "Have 10 approved purchases delivered." },
   { id: "century", icon: "💰", label: "100 in the bank", threshold: 100, stat: "balance" },
   { id: "half_k", icon: "💎", label: "500 in the bank", threshold: 500, stat: "balance" },
 ];
@@ -81,6 +89,9 @@ const BONUSES: Record<string, Badge["bonus"]> = {
   five_goals: { grit: 50 }, ten_goals: { grit: 100 },
   race_winner_3: { grit: 50 }, race_winner_10: { grit: 100 },
   photo_proven_10: { grit: 25 }, photo_proven_50: { grit: 50 }, kudos_collector_10: { grit: 100 },
+  reliable_finisher: { grit: 50 }, comeback_kid_3: { grit: 25 }, comeback_kid_10: { grit: 75 },
+  chore_inventor_3: { grit: 25 }, chore_inventor_10: { grit: 100, minutes: 60 }, early_bird: { grit: 25, minutes: 30 },
+  first_spend_5: { grit: 25 }, first_spend_10: { grit: 50 },
   century: { minutes: 30 }, half_k: { minutes: 30 },
 };
 
@@ -109,8 +120,8 @@ export function computeBadges(stats: BadgeStats, history: EarnedBadge[] = []): B
       earnedAt: record?.earned_at,
       streakDays: def.stat === "streakDays" ? def.threshold : undefined,
       bonus: BONUSES[def.id],
-      reward: record?.reward_minutes ? `${record.reward_minutes} saved minutes`
-        : record && record.reward > 0 ? `${record.reward} ${record.currency}` : undefined,
+      reward: record ? [record.reward > 0 && `${record.reward} ${record.currency}`,
+        record.reward_minutes && `${record.reward_minutes} saved minutes`].filter(Boolean).join(" + ") || undefined : undefined,
       progress: earned || !def.stat ? null : `${def.stat === "balance" ? Math.floor(value) : value}/${def.threshold}`,
     };
   });

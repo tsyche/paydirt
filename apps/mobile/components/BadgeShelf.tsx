@@ -46,7 +46,8 @@ export function BadgeShelf({ childId, badges, streakDays, kudos, currency, house
     ...badges.filter((badge) => !badge.earned), ...(!kudosBadge.earned ? [kudosBadge] : [])];
   const selected = catalog.find((badge) => badge.id === selectedId);
   const bonus = selected?.bonus;
-  const bonusLabel = bonus && ("minutes" in bonus ? `${bonus.minutes} saved minutes` : `${bonus.grit} ${currency}`);
+  const bonusLabel = bonus && [bonus.grit && `${bonus.grit} ${currency}`,
+    bonus.minutes && `${bonus.minutes} saved minutes`].filter(Boolean).join(" + ");
   const days = selected?.streakDays;
   const configured = days ? household?.[`streak_bonus_${days}` as "streak_bonus_3" | "streak_bonus_7" | "streak_bonus_14" | "streak_bonus_30"] : undefined;
   const streakBonus = days ? (configured && configured > 0 ? configured : DEFAULT_STREAK_MILESTONES[days]) : undefined;

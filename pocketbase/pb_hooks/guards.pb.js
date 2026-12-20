@@ -19,8 +19,14 @@ onRecordUpdate((e) => {
     e.app = tx;
     try {
       const approving = before !== "approved" && e.record.getString("status") === "approved";
-      for (const field of ["badge_race_win", "badge_required_photo"]) {
+      for (const field of ["badge_race_win", "badge_required_photo", "badge_early_bird"]) {
         e.record.set(field, current.getBool(field));
+      }
+      e.record.set("badge_requested_help", current.getBool("badge_requested_help") || current.getBool("needs_help") || e.record.getBool("needs_help"));
+      const evidence = require(__hooks + "/lib/badgeEvidence.js");
+      if (before !== "completed" && e.record.getString("status") === "completed") {
+        const [earlier] = tx.findRecordsByFilter("chore_messages", "assignment = {:id} && kind = 'submitted'", "", 1, 0, { id: e.record.id });
+        if (!earlier) e.record.set("badge_early_bird", evidence.earlySubmission(tx, e.record));
       }
       if (approving) {
         const chore = tx.findRecordById("chores", e.record.getString("chore"));
@@ -31,14 +37,12 @@ onRecordUpdate((e) => {
       if (approving) {
         require(__hooks + "/lib/timeBank.js").award(tx, e.record);
         const child = e.record.getString("child");
-        const evidence = require(__hooks + "/lib/badgeEvidence.js");
         const badges = require(__hooks + "/lib/badges.js");
         const date = e.record.getString("approved_at") || undefined;
         const approvals = evidence.approved(tx, child);
-        const currentCounts = evidence.choreEvidence(approvals);
-        const previousCounts = evidence.choreEvidence(approvals.filter((row) => row.id !== e.record.id));
+        const currentCounts = evidence.choreEvidence(tx, child, approvals);
         for (const [stat, rows] of Object.entries(currentCounts)) {
-          if (rows.length > previousCounts[stat].length) {
+          if (rows.some((row) => row.id === e.record.id)) {
             badges.recordEarned(tx, child, stat, rows.length, 0, "", date);
           }
         }
@@ -50,6 +54,8 @@ onRecordUpdate((e) => {
 onRecordCreate((e) => {
   e.record.set("badge_race_win", false);
   e.record.set("badge_required_photo", false);
+  e.record.set("badge_early_bird", false);
+  e.record.set("badge_requested_help", false);
   e.next();
 }, "assignments");
 

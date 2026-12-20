@@ -352,6 +352,7 @@ export interface TimeGrant extends BaseRecord {
 export type SpendRequestStatus = "pending" | "approved" | "denied";
 
 export interface SpendRequest extends BaseRecord {
+  fulfilled_at?: string;
   grant_window_override?: boolean;
   grant_delivered_seconds?: number;
   child: string; // -> users.id

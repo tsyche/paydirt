@@ -124,6 +124,7 @@ comparison are in the [shipped ledger](docs/ledger/ROADMAP_SHIPPED.md#parent-par
 
 - **More badge ideas** (discussion) — remaining badge batches. See the [shipped first batch](docs/ledger/ROADMAP_SHIPPED.md#2026-12-19--badge-expansion-first-batch). Check unlock frequency and reward caps before implementing the remaining tiers.
   - **All Clear:** when a parent approves the child's last currently due chore, award 1,000 Grit and 2 hours of bonus time if every active chore assigned to that child that is currently due is complete. Exclude sibling-assigned, archived, and not-yet-due chores. Difficulty: very hard and potentially rare.
+  - **Second badge batch** (implemented locally) includes Reliable Finisher, Comeback Kid, Chore Inventor, Early Bird, and First Spend. Deploy backend and updated apps, then preview any historical unlocks before applying.
   - **Reliable Finisher:** 10 chore approvals with no other interaction or return earn 50 Grit. Difficulty: moderate.
   - **Daily Doer:** 3/7/14/30 consecutive calendar days with at least one eligible chore earn 15/30/60/120 bonus minutes, in addition to recurring streak payouts. Difficulty: moderate through very hard. Define eligible chores, household-timezone day boundaries, late approvals, and time-bank caps before implementation.
   - **Comeback Kid:** 3/10 chores returned for changes and later approved earn 25/75 Grit. The same chore cannot count for Reliable Finisher. Difficulty: moderate to hard and dependent on return frequency.

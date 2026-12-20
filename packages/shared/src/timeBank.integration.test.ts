@@ -150,6 +150,47 @@ describe("Earned-time bank (isolated PocketBase)", () => {
     expect(credits.filter((row) => row.badge_key === "kudos_collector_10")).toHaveLength(1);
   }, 25_000);
 
+  it("awards the second badge batch from approved work and fulfilled purchases", async () => {
+    const { user, client } = await badgeKid("badge-batch-two");
+    const photo = new Blob([Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64",
+    )], { type: "image/png" });
+    for (let i = 0; i < 10; i++) {
+      const idea = await client.proposeChore(hh(), user.id, `Invented chore ${i}`, 2);
+      await parent.approveProposal(idea, parent.currentUser!.id);
+    }
+    for (let i = 0; i < 13; i++) {
+      const chore = await parent.createChore({ household: hh(), name: `Second batch ${i}`, reward: 2,
+        type: "oneoff", created_by: parent.currentUser!.id, active: true });
+      const assignment = await parent.assignChore(chore.id, user.id);
+      await client.markComplete(assignment.id);
+      if (i < 3) {
+        await parent.rejectAssignment(assignment.id, "Try again");
+        await client.markComplete(assignment.id, photo);
+      }
+      await parent.approveAssignment(assignment.id);
+      if (i === 11) expect((await client.listEarnedBadges(user.id)).some((row) => row.badge === "reliable_finisher")).toBe(false);
+    }
+    const spendIds = [];
+    for (let i = 0; i < 10; i++) {
+      const spend = await client.submitSpendRequest(user.id, 1, `Purchase ${i}`);
+      spendIds.push(spend.id);
+      await parent.approveSpendRequest(spend.id, parent.currentUser!.id);
+    }
+    expect((await client.listEarnedBadges(user.id)).some((row) => row.badge.startsWith("first_spend"))).toBe(false);
+    await expect(client.confirmSpendFulfillment(spendIds[0]!)).rejects.toMatchObject({ status: 403 });
+    for (const id of spendIds) await parent.confirmSpendFulfillment(id);
+    await parent.confirmSpendFulfillment(spendIds[0]!);
+    const badges = await client.listEarnedBadges(user.id);
+    const expectations = [
+      ["reliable_finisher", 50, 0], ["comeback_kid_3", 25, 0], ["chore_inventor_3", 25, 0],
+      ["chore_inventor_10", 100, 60], ["early_bird", 25, 30], ["first_spend_5", 25, 0], ["first_spend_10", 50, 0],
+    ] as const;
+    for (const [badge, reward, reward_minutes] of expectations) {
+      expect(badges.filter((row) => row.badge === badge)).toEqual([expect.objectContaining({ reward, reward_minutes })]);
+    }
+  }, 25_000);
+
   it("posts first-unlock badge credits once and keeps saved badge minutes out of streaks", async () => {
     const { user, client } = await badgeKid("live-badges");
     const household = await admin.collection("households").getOne(hh());

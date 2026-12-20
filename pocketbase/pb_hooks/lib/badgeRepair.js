@@ -23,10 +23,12 @@ function historicalDates(tx, child) {
     three_goals: goals[2]?.getString("achieved_at"),
   };
   const evidence = require(__hooks + "/lib/badgeEvidence.js");
-  const { explorer, race, photo } = evidence.choreEvidence(evidence.approved(tx, child));
-  for (const [stat, rows] of Object.entries({ explorer, race, photo, kudos: evidence.kudosDays(tx, child) })) {
+  const { approved: _, ...chores } = evidence.choreEvidence(tx, child, evidence.approved(tx, child));
+  const groups = { ...chores, kudos: evidence.kudosDays(tx, child), inventor: evidence.inventions(tx, child), spend: evidence.purchases(tx, child) };
+  const dateFields = { kudos: "created", inventor: "added_at", spend: "fulfilled_at" };
+  for (const [stat, rows] of Object.entries(groups)) {
     for (const [threshold, badge] of milestones[stat]) {
-      dates[badge] = rows[threshold - 1]?.getString(stat === "kudos" ? "created" : "approved_at");
+      dates[badge] = rows[threshold - 1]?.getString(dateFields[stat] || "approved_at");
     }
   }
   const ledger = tx.findRecordsByFilter("currency_transactions", "user = {:child}", "created,id", 0, 0, { child });
@@ -85,9 +87,11 @@ function repair(app, { mode, entries }) {
       }
       const room = kids.get(child);
       const params = { child, badge, key: "badge:" + key };
-      const [prior] = spec.unit === "grit"
-        ? tx.findRecordsByFilter("currency_transactions", "user = {:child} && badge_key = {:badge}", "", 1, 0, params)
-        : spec.unit === "minutes" ? tx.findRecordsByFilter("time_ledger", "child = {:child} && event_key = {:key}", "", 1, 0, params) : [];
+      const [gritCredit] = (spec.unit === "grit" || spec.unit === "both")
+        ? tx.findRecordsByFilter("currency_transactions", "user = {:child} && badge_key = {:badge}", "", 1, 0, params) : [];
+      const [timeCredit] = (spec.unit === "minutes" || spec.unit === "both")
+        ? tx.findRecordsByFilter("time_ledger", "child = {:child} && event_key = {:key}", "", 1, 0, params) : [];
+      const prior = gritCredit || timeCredit;
       const [existing] = tx.findRecordsByFilter("earned_badges", "child = {:child} && badge = {:badge}", "", 1, 0, params);
       const savedDate = timestamp(existing?.getString("earned_at"));
       if (spec.unit === "badge" && savedDate === date) {
@@ -95,18 +99,23 @@ function repair(app, { mode, entries }) {
         continue;
       }
       if (prior) {
-        if (savedDate !== date) throw new BadRequestError("Existing payout has a different earned date for " + key);
+        if (savedDate !== date || (spec.unit === "both" && !(gritCredit && timeCredit))) throw new BadRequestError("Existing payout has a different earned date for " + key);
         results.push({ child, badge, earned_at: earnedAt, unit: spec.unit, status: "already posted",
-          amount: prior.getFloat(spec.unit === "grit" ? "amount" : "minutes"), posted_at: prior.getString("created") });
+          amount: prior.getFloat(gritCredit ? "amount" : "minutes"),
+          ...(spec.unit === "both" ? { minutes: timeCredit.getInt("minutes") } : {}), posted_at: prior.getString("created") });
         continue;
       }
       const candidates = [savedDate, timestamp(room.dates[badge])].filter(Number.isFinite);
       if (date !== Math.min(...candidates) || existing?.getFloat("reward") || existing?.getInt("reward_minutes")) {
         throw new BadRequestError("Manual review required for " + key);
       }
-      if (spec.amount - room[spec.unit] > 1e-9) throw new BadRequestError("Current bank cap cannot fit the full repair for " + key);
-      if (spec.amount) room[spec.unit] -= spec.amount;
-      const result = { child, badge, earned_at: earnedAt, unit: spec.unit, amount: spec.amount, status: "fits" };
+      const grit = spec.unit === "grit" || spec.unit === "both" ? spec.amount : 0;
+      const minutes = spec.unit === "minutes" ? spec.amount : (spec.minutes || 0);
+      if (grit - room.grit > 1e-9 || minutes > room.minutes) throw new BadRequestError("Current bank cap cannot fit the full repair for " + key);
+      room.grit -= grit;
+      room.minutes -= minutes;
+      const result = { child, badge, earned_at: earnedAt, unit: spec.unit, amount: spec.amount,
+        ...(spec.unit === "both" ? { minutes } : {}), status: "fits" };
       results.push(result);
       pending.push({ existing, result });
     }

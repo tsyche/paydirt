@@ -175,7 +175,7 @@ export function Dashboard({
       client.listChores(householdId),
       client.listArchivedChores(householdId),
       client.listPendingApprovals(householdId),
-      client.listPendingSpendRequests(householdId),
+      client.listSpendRequestsNeedingAction(householdId),
       client.listPendingProposals(householdId),
       client.listScreenTimeGrants(householdId, 0),
       client.listBonusGrants(householdId, 0),
@@ -543,6 +543,7 @@ export function Dashboard({
               </div>
             </div>
             <div className="inline" style={{ flexShrink: 0 }}>
+              {s.status === "approved" ? <button className="primary sm" onClick={() => act(() => client.confirmSpendFulfillment(s.id))}>Mark delivered</button> : <>
               <button
                 className="primary sm"
                 onClick={() => act(() => client.approveSpendRequest(s.id, user.id))}
@@ -558,6 +559,7 @@ export function Dashboard({
               >
                 Deny
               </button>
+              </>}
             </div>
           </div>
           );

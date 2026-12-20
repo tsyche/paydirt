@@ -787,6 +787,18 @@ export class PaydirtClient {
     });
   }
 
+  listSpendRequestsNeedingAction(householdId: string): Promise<SpendRequest[]> {
+    return this.pb.collection(Collections.SpendRequests).getFullList<SpendRequest>({
+      filter: this.pb.filter("child.household = {:hh} && (status = 'pending' || (status = 'approved' && screen_minutes = 0 && fulfilled_at = ''))", { hh: householdId }),
+      sort: "created",
+      expand: "child",
+    });
+  }
+
+  confirmSpendFulfillment(id: string): Promise<{ fulfilled: boolean }> {
+    return this.pb.send(`/api/paydirt/spend-requests/${encodeURIComponent(id)}/fulfill`, { method: "POST" });
+  }
+
   /** Outstanding manual/queued grants plus the latest completed grants. */
   async listScreenTimeGrants(householdId: string, historyLimit = 10): Promise<SpendRequest[]> {
     const options = {
@@ -1032,6 +1044,7 @@ export class PaydirtClient {
     await this.assignChore(chore.id, proposal.child);
     await this.pb.collection(Collections.ChoreProposals).update(proposal.id, {
       status: "approved",
+      added_chore: chore.id,
       resolved_by: parentId,
     });
     return chore;

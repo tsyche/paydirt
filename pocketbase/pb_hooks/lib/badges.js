@@ -7,17 +7,28 @@ const milestones = {
   race: [[3, "race_winner_3"], [10, "race_winner_10"]],
   photo: [[10, "photo_proven_10"], [50, "photo_proven_50"]],
   kudos: [[3, "kudos_collector_3"], [10, "kudos_collector_10"]],
+  reliable: [[10, "reliable_finisher"]],
+  comeback: [[3, "comeback_kid_3"], [10, "comeback_kid_10"]],
+  inventor: [[3, "chore_inventor_3"], [10, "chore_inventor_10"]],
+  early: [[5, "early_bird"]],
+  spend: [[5, "first_spend_5"], [10, "first_spend_10"]],
   streak: [[3, "streak_3"], [7, "streak_7"], [14, "streak_14"], [30, "streak_30"]],
 };
 const gritRewards = { first_chore: 5, ten_chores: 10, fifty_chores: 25, first_goal: 10, three_goals: 25 };
 const newGritRewards = {
   hundred_chores: 50, "250_chores": 100, "500_chores": 200, "1000_chores": 400,
   five_goals: 50, ten_goals: 100, race_winner_3: 50, race_winner_10: 100,
+  reliable_finisher: 50, comeback_kid_3: 25, comeback_kid_10: 75,
+  chore_inventor_3: 25, chore_inventor_10: 100, early_bird: 25,
+  first_spend_5: 25, first_spend_10: 50,
   photo_proven_10: 25, photo_proven_50: 50, kudos_collector_10: 100,
 };
-const timeRewards = { century: 30, half_k: 30 };
+const timeRewards = { century: 30, half_k: 30, chore_inventor_10: 60, early_bird: 30 };
 
 function payoutSpec(badge) {
+  if (Object.hasOwn(newGritRewards, badge) && Object.hasOwn(timeRewards, badge)) {
+    return { unit: "both", amount: newGritRewards[badge], minutes: timeRewards[badge] };
+  }
   if (Object.hasOwn(newGritRewards, badge)) return { unit: "grit", amount: newGritRewards[badge] };
   if (Object.hasOwn(gritRewards, badge)) return { unit: "grit", amount: gritRewards[badge] };
   if (Object.hasOwn(timeRewards, badge)) return { unit: "minutes", amount: timeRewards[badge] };
@@ -30,12 +41,14 @@ function postReward(tx, row, backfill = false) {
   const child = row.getString("child");
   const reason = "Badge reward: " + badge;
   let credit;
-  if (spec.unit === "minutes") {
+  if (spec.unit === "minutes" || spec.unit === "both") {
     const bank = require(__hooks + "/lib/timeBank.js");
-    const credited = Math.min(spec.amount, bank.creditRoom(tx, child));
-    credit = bank.entry(tx, child, "badge", credited, `badge:${child}:${badge}`, "", "", spec.amount - credited, reason);
+    const minutes = spec.minutes ?? spec.amount;
+    const credited = Math.min(minutes, bank.creditRoom(tx, child));
+    credit = bank.entry(tx, child, "badge", credited, `badge:${child}:${badge}`, "", "", minutes - credited, reason);
     row.set("reward_minutes", credited);
-  } else {
+  }
+  if (spec.unit !== "minutes") {
     const kid = tx.findRecordById("users", child);
     const household = tx.findRecordById("households", kid.getString("household"));
     credit = new Record(tx.findCollectionByNameOrId("currency_transactions"));
