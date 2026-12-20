@@ -8,7 +8,7 @@ function timestamp(value) {
 
 function historicalDates(tx, child) {
   const approvals = tx.findRecordsByFilter("assignments", "child = {:child} && status = 'approved'", "approved_at,id", 1000, 0, { child });
-  const goals = tx.findRecordsByFilter("savings_goals", "child = {:child} && achieved = true", "achieved_at,id", 10, 0, { child });
+  const goals = require(__hooks + "/lib/badgeGoals.js").completions(tx, child);
   const dates = {
     first_chore: approvals[0]?.getString("approved_at"),
     ten_chores: approvals[9]?.getString("approved_at"),
@@ -17,10 +17,10 @@ function historicalDates(tx, child) {
     "250_chores": approvals[249]?.getString("approved_at"),
     "500_chores": approvals[499]?.getString("approved_at"),
     "1000_chores": approvals[999]?.getString("approved_at"),
-    five_goals: goals[4]?.getString("achieved_at"),
-    ten_goals: goals[9]?.getString("achieved_at"),
-    first_goal: goals[0]?.getString("achieved_at"),
-    three_goals: goals[2]?.getString("achieved_at"),
+    five_goals: goals[4]?.getString("qualified_at"),
+    ten_goals: goals[9]?.getString("qualified_at"),
+    first_goal: goals[0]?.getString("qualified_at"),
+    three_goals: goals[2]?.getString("qualified_at"),
   };
   const evidence = require(__hooks + "/lib/badgeEvidence.js");
   const allApprovals = evidence.approved(tx, child);

@@ -44,3 +44,21 @@ export function goalTargetLabel(target: number, dollars: string | undefined, cur
     ? `${grit} · about $${estimate.toFixed(2)}`
     : `${grit} · Dollar target unavailable`;
 }
+
+export const GOAL_BADGE_MIN_GRIT = 100;
+
+export function goalBadgeMinimumWarning(target: number, currency: string): string | undefined {
+  return target < GOAL_BADGE_MIN_GRIT ? `Goals under ${GOAL_BADGE_MIN_GRIT} ${currency} don’t count toward Goal Saver.` : undefined;
+}
+
+export function goalBadgeStatus(goal: SavingsGoal, currency: string): string {
+  if (goal.badge_qualified_at) return "Counts toward Goal Saver";
+  const warning = goalBadgeMinimumWarning(goal.target, currency);
+  if (warning) return warning;
+  const date = goal.badge_ready_at && new Date(goal.badge_ready_at.replace(" ", "T"));
+  if (date && Number.isFinite(date.getTime())) {
+    if (date.getTime() <= Date.now()) return "Goal Saver pending. Keep the target amount in your bank.";
+    return `Counts toward Goal Saver from ${Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(date)} if your balance covers it.`;
+  }
+  return `Goal Saver: ${goal.badge_saved_grit ?? 0} / ${goal.target} ${currency} from new chore earnings`;
+}

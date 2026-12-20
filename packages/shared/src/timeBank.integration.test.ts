@@ -69,6 +69,10 @@ describe("Earned-time bank (isolated PocketBase)", () => {
         e.app.save(assignment);
         return e.json(200, {});
       }, $apis.requireSuperuserAuth());
+      routerAdd("POST", "/test/goal-badges", (e) => {
+        require(__hooks + "/lib/badgeGoals.js").tick(e.app, new Date(e.requestInfo().body.at));
+        return e.json(200, {});
+      }, $apis.requireSuperuserAuth());
     `);
     const binary = join(repo, "pocketbase/pocketbase");
     const args = ["--dir", join(root, "data"), "--migrationsDir", join(repo, "pocketbase/pb_migrations")];
@@ -236,6 +240,38 @@ describe("Earned-time bank (isolated PocketBase)", () => {
     expect(rows.some((row) => row.badge === "all_clear")).toBe(false);
   }, 20_000);
 
+  it("resets rising runs on ties and gaps and counts late approvals on submission dates", async () => {
+    const { user, client } = await badgeKid("rising-chore-badges");
+    const complete = async (day: number, count: number) => {
+      for (let i = 0; i < count; i++) {
+        const chore = await parent.createChore({ household: hh(), name: `Rising ${day} chore ${i}`, reward: 1,
+          type: "oneoff", created_by: parent.currentUser!.id, active: true });
+        const row = await parent.assignChore(chore.id, user.id);
+        const at = `2026-01-${String(day).padStart(2, "0")}T19:00:00Z`;
+        await admin.send(`/test/badge-submission/${row.id}`, { method: "POST", body: { at } });
+        await parent.approveAssignment(row.id);
+      }
+    };
+    const rising = async () => (await client.listEarnedBadges(user.id))
+      .filter((badge) => badge.badge.startsWith("rising_chore_streak_"));
+
+    await complete(1, 2);
+    await complete(2, 2);
+    await complete(3, 3);
+    await complete(5, 4);
+    expect(await rising()).toHaveLength(0);
+
+    for (const day of [10, 11, 13, 14, 15, 16]) await complete(day, day - 9);
+    expect(await rising()).toEqual([expect.objectContaining({ badge: "rising_chore_streak_3", reward: 50 })]);
+    await complete(12, 3);
+    await complete(17, 8);
+    expect(await rising()).toEqual(expect.arrayContaining([
+      expect.objectContaining({ badge: "rising_chore_streak_3", reward: 50 }),
+      expect.objectContaining({ badge: "rising_chore_streak_7", reward: 250 }),
+    ]));
+    expect(await rising()).toHaveLength(2);
+  }, 25_000);
+
   it("awards All Clear on the last due approval and banks only the minutes that fit", async () => {
     const { user, client } = await badgeKid("all-clear-badge");
     const household = await admin.collection("households").getOne(hh());
@@ -273,6 +309,39 @@ describe("Earned-time bank (isolated PocketBase)", () => {
     }
   });
 
+  it("requires an aged goal and allocates each chore payment to one goal only", async () => {
+    const { user, client } = await badgeKid("qualified-goal-badges");
+    const small = await client.createGoal(user.id, "Small", 10);
+    const first = await client.createGoal(user.id, "First", 100);
+    const second = await client.createGoal(user.id, "Second", 100);
+    await parent.adjustBalance(user.id, 100, "Existing savings");
+    expect((await client.listGoals(user.id)).find((row) => row.id === small.id)).toMatchObject({
+      achieved: true, badge_saved_grit: 0, badge_qualified_at: "",
+    });
+    const chore = await parent.createChore({ household: hh(), name: "Save for goal", reward: 120,
+      type: "oneoff", created_by: parent.currentUser!.id, active: true });
+    const assignment = await parent.assignChore(chore.id, user.id);
+    await client.markComplete(assignment.id);
+    await parent.approveAssignment(assignment.id);
+    const get = async (id: string) => (await client.listGoals(user.id)).find((row) => row.id === id)!;
+    expect(await get(first.id)).toMatchObject({ badge_saved_grit: 100, badge_qualified_at: "" });
+    expect(await get(second.id)).toMatchObject({ badge_saved_grit: 0 });
+    await client.updateGoal(first.id, "First", "", { goal_amount: 120, goal_unit: "grit", target: 120, target_dollars: "12.00" });
+    expect(await get(first.id)).toMatchObject({ badge_saved_grit: 100, badge_ready_at: "" });
+    await client.updateGoal(first.id, "First", "", { goal_amount: 100, goal_unit: "grit", target: 100, target_dollars: "10.00" });
+    expect(await get(first.id)).toMatchObject({ badge_saved_grit: 100, badge_qualified_at: "" });
+    const tick = (at: string) => admin.send("/test/goal-badges", { method: "POST", body: { at } });
+    const ready = Date.parse((await get(first.id)).badge_ready_at!.replace(" ", "T"));
+    await tick(new Date(ready - 1).toISOString());
+    expect((await client.listEarnedBadges(user.id)).some((row) => row.badge === "first_goal")).toBe(false);
+    await tick(new Date(ready).toISOString());
+    await tick(new Date(ready + 1).toISOString());
+    expect((await client.listEarnedBadges(user.id)).filter((row) => row.badge === "first_goal"))
+      .toEqual([expect.objectContaining({ reward: 10 })]);
+    expect(await get(first.id)).toMatchObject({ badge_qualified_at: expect.any(String) });
+    expect(await get(second.id)).toMatchObject({ badge_saved_grit: 0, badge_qualified_at: "" });
+  });
+
   it("posts first-unlock badge credits once and keeps saved badge minutes out of streaks", async () => {
     const { user, client } = await badgeKid("live-badges");
     const household = await admin.collection("households").getOne(hh());
@@ -297,8 +366,8 @@ describe("Earned-time bank (isolated PocketBase)", () => {
       await parent.approveAssignment(assignment.id);
       const rows = await client.listEarnedBadges(user.id);
       expect(rows.find((row) => row.badge === "first_chore")).toMatchObject({ reward: 5 });
-      expect(rows.find((row) => row.badge === "first_goal")).toMatchObject({ reward: 10 });
-      expect(await parent.getBalance(user.id)).toBe(518);
+      expect(rows.find((row) => row.badge === "first_goal")).toBeUndefined();
+      expect(await parent.getBalance(user.id)).toBe(508);
       bank = await client.getTimeBank(user.id);
       expect(bank.grants).toEqual([]);
       const redemption = await client.redeemSavedTime(15, "badge_reward_redemption", true);
@@ -825,6 +894,9 @@ describe("Earned-time bank (isolated PocketBase)", () => {
     server!.kill(); await exit;
     const binary = join(repo, "pocketbase/pocketbase");
     const args = ["--dir", join(root, "data"), "--migrationsDir", join(repo, "pocketbase/pb_migrations")];
+    expect(() => execFileSync(binary, ["migrate", "down", rollbackCount(repo, 1717000066), ...args], { input: "y\n", stdio: "pipe" })).toThrow(/Preserve qualified savings goals/);
+    const goalBadgeDb = new DatabaseSync(join(root, "data/data.db"));
+    try { goalBadgeDb.exec("DELETE FROM goal_badge_completions"); } finally { goalBadgeDb.close(); }
     expect(() => execFileSync(binary, ["migrate", "down", rollbackCount(repo, 1717000062), ...args], { input: "y\n", stdio: "pipe" })).toThrow(/Preserve badge rewards/);
     const badgesDb = new DatabaseSync(join(root, "data/data.db"));
     try { removeBadgePayoutFixtures(badgesDb); } finally { badgesDb.close(); }

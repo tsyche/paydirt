@@ -33,7 +33,7 @@ import type {
   User,
 } from "@paydirt/shared";
 import { kidsAtLimit, knownChoreNames, GOAL_NAME_MAX, GOAL_DETAILS_MAX, parseAssignDraft, serializeAssignDraft, AVATAR_COLORS, REACTIONS, undoApprovalPrompt, avatarUrl, currencyDisplayName, effectiveGoodsRate, kidAccent, kudosDefaultBucks, KUDOS_REASON_MAX, bankedTimeLabel, errorMessage, limitLabel, limitUnit, payLabel, approveTimePrompt, summarizeMonthActivity, waitingActionCount, payMode, validatePay, MINUTES_STEP, MAX_REWARD_MINUTES, validateBalanceAdjustment, validKudosReward, featureTip, submitAdjustBonus, partialBonusMessage, filterChoresByName } from "@paydirt/shared";
-import { dollarBankWarningLevel, dollarBankWarningTitle, adjustmentToGrit, currencyAmountPreview, goalProgressTarget, goalTargetLabel, previewGoalTarget, type AdjustmentUnit, type BonusMode } from "@paydirt/shared";
+import { dollarBankWarningLevel, dollarBankWarningTitle, adjustmentToGrit, currencyAmountPreview, goalBadgeMinimumWarning, goalBadgeStatus, goalProgressTarget, goalTargetLabel, previewGoalTarget, type AdjustmentUnit, type BonusMode } from "@paydirt/shared";
 import { client } from "../lib/client";
 import { HouseholdSettings } from "./HouseholdSettings";
 import { RecurringDueFields } from "./RecurringDueFields";
@@ -1069,6 +1069,7 @@ function GoalList({
             >
               ✕
             </button>
+            <small className="muted">{goalBadgeStatus(g, currencyName)}</small>
             <div className="goal-bar" aria-hidden="true">
               <div style={{ width: `${pct}%` }} />
             </div>
@@ -1167,7 +1168,9 @@ function GoalControl({ kid, goodsRate, currencyName, onChanged, goal, onCancel }
         <input type="checkbox" checked={changeTarget} onChange={(e) => setChangeTarget(e.target.checked)} /> Change target
         {" · "}{goalTargetLabel(goalProgressTarget(goal, goodsRate), goal.target_dollars, currencyName, goodsRate)}
       </label>}
-      {changeTarget && preview && <p role="status">{goalTargetLabel(preview.target, preview.target_dollars, currencyName, goodsRate)}</p>}
+      {changeTarget && preview && <p role="status">{goalTargetLabel(preview.target, preview.target_dollars, currencyName, goodsRate)}
+        {goalBadgeMinimumWarning(preview.target, currencyName) && <> · {goalBadgeMinimumWarning(preview.target, currencyName)}</>}
+      </p>}
       <textarea
         placeholder="Details (optional)"
         maxLength={GOAL_DETAILS_MAX}

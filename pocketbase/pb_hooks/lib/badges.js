@@ -13,6 +13,7 @@ const milestones = {
   early: [[5, "early_bird"]],
   spend: [[5, "first_spend_5"], [10, "first_spend_10"]],
   daily: [[3, "daily_doer_3"], [7, "daily_doer_7"], [14, "daily_doer_14"], [30, "daily_doer_30"]],
+  rising: [[3, "rising_chore_streak_3"], [7, "rising_chore_streak_7"], [14, "rising_chore_streak_14"], [30, "rising_chore_streak_30"]],
   weekend: [[4, "weekend_warrior"]],
   allClear: [[1, "all_clear"]],
   streak: [[3, "streak_3"], [7, "streak_7"], [14, "streak_14"], [30, "streak_30"]],
@@ -23,6 +24,7 @@ const newGritRewards = {
   five_goals: 50, ten_goals: 100, race_winner_3: 50, race_winner_10: 100,
   reliable_finisher: 50, comeback_kid_3: 25, comeback_kid_10: 75,
   chore_inventor_3: 25, chore_inventor_10: 100, early_bird: 25,
+  rising_chore_streak_3: 50, rising_chore_streak_7: 250, rising_chore_streak_14: 1000, rising_chore_streak_30: 2500,
   weekend_warrior: 50, all_clear: 1000,
   first_spend_5: 25, first_spend_10: 50,
   photo_proven_10: 25, photo_proven_50: 50, kudos_collector_10: 100,
@@ -99,7 +101,7 @@ function recordEarned(app, child, stat, value, reward = 0, currency = "", earned
   });
 }
 
-const calendarStats = ["daily", "weekend", "allClear"];
+const calendarStats = ["daily", "rising", "weekend", "allClear"];
 const expansionBadges = [...new Set([...Object.keys(newGritRewards), "chore_explorer", "kudos_collector_3",
   ...calendarStats.flatMap((stat) => milestones[stat].map(([, badge]) => badge))])];
 

@@ -86,6 +86,10 @@ export function BadgeShelf({ childId, badges, streakDays, kudos, currency, house
           },
         ]}
       >
+        {b.tierCount !== undefined && <View accessible={false} importantForAccessibility="no-hide-descendants"
+          style={[styles.tierCircle, { backgroundColor: theme.colors.primaryContainer }]}>
+          <Text variant="labelSmall" style={{ color: theme.colors.onPrimaryContainer }}>{`×${b.tierCount}`}</Text>
+        </View>}
         {!b.earned && <Text accessible={false} style={styles.lock}>🔒</Text>}
         <Text style={[styles.icon, !b.earned && styles.lockedIcon]}>{b.icon}</Text>
         <Text
@@ -93,7 +97,7 @@ export function BadgeShelf({ childId, badges, streakDays, kudos, currency, house
           numberOfLines={2}
           style={[styles.badgeLabel, { color: b.earned ? theme.colors.onSecondaryContainer : theme.colors.onSurfaceVariant }]}
         >
-          {count ? `${b.label} ×${count}` : b.label}
+          {count ? `${b.label} ×${count}` : b.tileLabel ?? b.label}
         </Text>
         {b.progress && (
           <Text variant="labelSmall" numberOfLines={1} style={{ color: theme.colors.onSurfaceVariant }}>
@@ -197,6 +201,10 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   badgeLabel: { textAlign: "center" },
+  tierCircle: {
+    position: "absolute", top: 3, left: 3, minWidth: 20, minHeight: 20,
+    borderRadius: 20, paddingHorizontal: 4, alignItems: "center", justifyContent: "center",
+  },
   lock: { position: "absolute", top: 4, right: 5, fontSize: 10 },
   lockedIcon: { opacity: 0.65 },
   icon: { fontSize: 22 },

@@ -235,6 +235,9 @@ export interface SavingsGoal extends BaseRecord {
   target_goods_rate?: number;
   achieved: boolean;
   achieved_at?: string;
+  badge_saved_grit?: number;
+  badge_ready_at?: string;
+  badge_qualified_at?: string;
   /** Percentage of each approved earn auto-allocated to this goal. 0/unset = off. */
   auto_save_percent?: number;
   /** Optional free-text notes so the goal name can stay short. */

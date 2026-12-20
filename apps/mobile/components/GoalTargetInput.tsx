@@ -1,7 +1,7 @@
 import { useKidPreview } from "../lib/kidPreview";
 import { View } from "react-native";
 import { Button, Text } from "react-native-paper";
-import { goalTargetLabel, previewGoalTarget, type AdjustmentUnit } from "@paydirt/shared";
+import { goalBadgeMinimumWarning, goalTargetLabel, previewGoalTarget, type AdjustmentUnit } from "@paydirt/shared";
 import { TextInput } from "./TextInput";
 
 export type GoalTargetDraft = { raw: string; unit: AdjustmentUnit };
@@ -35,5 +35,6 @@ export function GoalTargetInput({ currencyName, goodsRate, value, onChange, mode
     {preview && <Text variant="bodySmall" accessibilityLiveRegion="polite">
       {goalTargetLabel(preview.target, preview.target_dollars, currencyName, goodsRate)}
     </Text>}
+    {preview && goalBadgeMinimumWarning(preview.target, currencyName) && <Text variant="bodySmall" accessibilityLiveRegion="polite">{goalBadgeMinimumWarning(preview.target, currencyName)}</Text>}
   </View>;
 }

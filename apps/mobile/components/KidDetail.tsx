@@ -1,5 +1,5 @@
 import { CurrencyAmountInput } from "./CurrencyAmountInput";
-import { roundGrit } from "@paydirt/shared";
+import { goalBadgeStatus, roundGrit } from "@paydirt/shared";
 import { KidPreview } from "../screens/KidPreview";
 import { ChoreSummaryCard } from "./ChoreSummaryCard";
 import { StreakHistory } from "./StreakHistory";
@@ -336,6 +336,7 @@ export function KidDetail({
                     {g.achieved ? "Done · " : `${roundGrit(kid?.balance ?? 0)} / `}{goalTargetLabel(target, g.target_dollars, currencyName, goodsRate)}
                   </Text>
                   <ProgressBar progress={progress} style={styles.bar} color={accent} />
+                  <Text variant="bodySmall">{goalBadgeStatus(g, currencyName)}</Text>
                   {openGoal === g.id && (
                     <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant, marginTop: 6 }}>
                       {g.details || "No details."}

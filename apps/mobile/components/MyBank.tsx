@@ -4,7 +4,7 @@ import { useKidPreview } from "../lib/kidPreview";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { Card, Icon, ProgressBar, Text, useTheme } from "react-native-paper";
-import { bankView, bankedTimeLabel, goalProgressTarget, goalTargetLabel, kidBankSummary, type Assignment, type Chore, type SavingsGoal, type SpendRequest, type TimeGrant } from "@paydirt/shared";
+import { bankView, bankedTimeLabel, goalBadgeStatus, goalProgressTarget, goalTargetLabel, kidBankSummary, type Assignment, type Chore, type SavingsGoal, type SpendRequest, type TimeGrant } from "@paydirt/shared";
 
 /** Private bank detail for both kid homes. Goals share the same balance. */
 export function MyBank({ childId, earnedTime, expiringGrit = 0, balance, currency, goodsRate, screenRate, assignments, goals, requests, grants = [], simple = false }: {
@@ -125,6 +125,7 @@ export function MyBank({ childId, earnedTime, expiringGrit = 0, balance, currenc
               <Text variant={body}>{roundGrit(Math.min(balance, target))} / {goalTargetLabel(target, goal.target_dollars, currency, goodsRate)}</Text>
               <ProgressBar progress={progress} style={styles.progress} accessibilityLabel={`${goal.name} progress`} />
               <Text variant="bodySmall" style={{ color: colors.onSurfaceVariant }}>{roundGrit(Math.max(0, target - balance))} to go</Text>
+              <Text variant="bodySmall">{goalBadgeStatus(goal, currency)}</Text>
             </View>;
           })}
           {goals.filter((goal) => goal.achieved).map((goal) => (
@@ -135,6 +136,7 @@ export function MyBank({ childId, earnedTime, expiringGrit = 0, balance, currenc
               </View>
               <Text variant={body}>{goalTargetLabel(goalProgressTarget(goal, goodsRate), goal.target_dollars, currency, goodsRate)}</Text>
               <Text variant="labelMedium" style={{ color: colors.primary }}>Goal reached</Text>
+              <Text variant="bodySmall">{goalBadgeStatus(goal, currency)}</Text>
             </View>
           ))}
           {goals.length > 0

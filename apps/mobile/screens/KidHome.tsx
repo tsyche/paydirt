@@ -34,7 +34,7 @@ import {
 } from "react-native-paper";
 import { TextInput } from "../components/TextInput";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { GOAL_NAME_MAX, goalProgressTarget, goalTargetLabel, previewGoalTarget, type GoalTarget } from "@paydirt/shared";
+import { GOAL_NAME_MAX, goalBadgeStatus, goalProgressTarget, goalTargetLabel, previewGoalTarget, type GoalTarget } from "@paydirt/shared";
 import type { Assignment, Broadcast, Chore, Household, KudosAward, SavingsGoal, ScreenPreset, User } from "@paydirt/shared";
 import {
   bankView,
@@ -334,7 +334,7 @@ export function KidHome({
   const badges = computeBadges({
     approvedCount: history.length,
     streakDays: streak,
-    goalsAchieved: goals.filter((g) => g.achieved).length,
+    goalsAchieved: goals.filter((g) => g.badge_qualified_at).length,
     balance: me.balance,
   }, earnedBadges);
 
@@ -824,6 +824,7 @@ function GoalList({
                 {g.achieved ? "Done · " : `${roundGrit(balance)} / `}{goalTargetLabel(target, g.target_dollars, currencyName, goodsRate)}
               </Text>
               <ProgressBar progress={progress} style={styles.goalBar} />
+              <Text variant="bodySmall">{goalBadgeStatus(g, currencyName)}</Text>
               {open === g.id && g.details ? (
                 <Text variant="bodySmall" style={{ marginTop: 6 }}>
                   {g.details}

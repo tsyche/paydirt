@@ -27,6 +27,8 @@ export interface Badge {
   id: string;
   icon: string;
   label: string;
+  tileLabel?: string;
+  tierCount?: number;
   earned: boolean;
   description: string;
   earnedAt?: string;
@@ -41,6 +43,7 @@ interface BadgeDef {
   id: string;
   icon: string;
   label: string;
+  tileLabel?: string;
   /** Earned when the tracked value reaches this. */
   threshold: number;
   stat?: keyof BadgeStats;
@@ -49,12 +52,12 @@ interface BadgeDef {
 
 const DEFS: BadgeDef[] = [
   { id: "first_chore", icon: "🌟", label: "First chore", threshold: 1, stat: "approvedCount" },
-  { id: "ten_chores", icon: "💪", label: "10 chores", threshold: 10, stat: "approvedCount" },
-  { id: "fifty_chores", icon: "🏆", label: "50 chores", threshold: 50, stat: "approvedCount" },
-  { id: "hundred_chores", icon: "🏅", label: "100 chores", threshold: 100, stat: "approvedCount" },
-  { id: "250_chores", icon: "🏅", label: "250 chores", threshold: 250, stat: "approvedCount" },
-  { id: "500_chores", icon: "🏅", label: "500 chores", threshold: 500, stat: "approvedCount" },
-  { id: "1000_chores", icon: "🏅", label: "1,000 chores", threshold: 1000, stat: "approvedCount" },
+  { id: "ten_chores", icon: "💪", label: "10 chores", tileLabel: "Chores", threshold: 10, stat: "approvedCount" },
+  { id: "fifty_chores", icon: "🏆", label: "50 chores", tileLabel: "Chores", threshold: 50, stat: "approvedCount" },
+  { id: "hundred_chores", icon: "🏅", label: "100 chores", tileLabel: "Chores", threshold: 100, stat: "approvedCount" },
+  { id: "250_chores", icon: "🏅", label: "250 chores", tileLabel: "Chores", threshold: 250, stat: "approvedCount" },
+  { id: "500_chores", icon: "🏅", label: "500 chores", tileLabel: "Chores", threshold: 500, stat: "approvedCount" },
+  { id: "1000_chores", icon: "🏅", label: "1,000 chores", tileLabel: "Chores", threshold: 1000, stat: "approvedCount" },
   { id: "streak_3", icon: "🔥", label: "3-day streak", threshold: 3, stat: "streakDays" },
   { id: "streak_7", icon: "⚡", label: "7-day streak", threshold: 7, stat: "streakDays" },
   { id: "streak_14", icon: "🌠", label: "14-day streak", threshold: 14, stat: "streakDays" },
@@ -64,17 +67,17 @@ const DEFS: BadgeDef[] = [
   { id: "five_goals", icon: "🏅", label: "5 goals", threshold: 5, stat: "goalsAchieved" },
   { id: "ten_goals", icon: "🏅", label: "10 goals", threshold: 10, stat: "goalsAchieved" },
   { id: "chore_explorer", icon: "🧭", label: "Chore Explorer", threshold: 5, description: "Get 5 distinct chores approved." },
-  { id: "race_winner_3", icon: "🥇", label: "Race Winner", threshold: 3, description: "Win 3 chore races." },
-  { id: "race_winner_10", icon: "🥇", label: "Race Winner: 10 wins", threshold: 10, description: "Win 10 chore races." },
-  { id: "photo_proven_10", icon: "📸", label: "Photo Proven", threshold: 10, description: "Get 10 chores approved with required photo proof." },
-  { id: "photo_proven_50", icon: "📸", label: "Photo Proven: 50 chores", threshold: 50, description: "Get 50 chores approved with required photo proof." },
+  { id: "race_winner_3", icon: "🥇", label: "Race Winner", tileLabel: "Race Winner", threshold: 3, description: "Win 3 chore races." },
+  { id: "race_winner_10", icon: "🥇", label: "Race Winner: 10 wins", tileLabel: "Race Winner", threshold: 10, description: "Win 10 chore races." },
+  { id: "photo_proven_10", icon: "📸", label: "Photo Proven", tileLabel: "Photo Proven", threshold: 10, description: "Get 10 chores approved with required photo proof." },
+  { id: "photo_proven_50", icon: "📸", label: "Photo Proven: 50 chores", tileLabel: "Photo Proven", threshold: 50, description: "Get 50 chores approved with required photo proof." },
   { id: "kudos_collector_3", icon: "⭐", label: "Kudos Collector", threshold: 3, description: "Receive Kudos on 3 separate days." },
   { id: "kudos_collector_10", icon: "⭐", label: "Kudos Collector: 10 days", threshold: 10, description: "Receive Kudos on 10 separate days." },
   { id: "reliable_finisher", icon: "✅", label: "Reliable Finisher", threshold: 10, description: "Get 10 chores approved in full on the first submission without a conversation." },
-  { id: "comeback_kid_3", icon: "🔄", label: "Comeback Kid", threshold: 3, description: "Get 3 returned chores approved after resubmitting." },
-  { id: "comeback_kid_10", icon: "🔄", label: "Comeback Kid: 10 chores", threshold: 10, description: "Get 10 returned chores approved after resubmitting." },
-  { id: "chore_inventor_3", icon: "💡", label: "Chore Inventor", threshold: 3, description: "Suggest 3 new chores that a parent adds." },
-  { id: "chore_inventor_10", icon: "💡", label: "Chore Inventor: 10 ideas", threshold: 10, description: "Suggest 10 new chores that a parent adds." },
+  { id: "comeback_kid_3", icon: "🔄", label: "Comeback Kid", tileLabel: "Comeback Kid", threshold: 3, description: "Get 3 returned chores approved after resubmitting." },
+  { id: "comeback_kid_10", icon: "🔄", label: "Comeback Kid: 10 chores", tileLabel: "Comeback Kid", threshold: 10, description: "Get 10 returned chores approved after resubmitting." },
+  { id: "chore_inventor_3", icon: "💡", label: "Chore Inventor", tileLabel: "Chore Inventor", threshold: 3, description: "Suggest 3 new chores that a parent adds." },
+  { id: "chore_inventor_10", icon: "💡", label: "Chore Inventor: 10 ideas", tileLabel: "Chore Inventor", threshold: 10, description: "Suggest 10 new chores that a parent adds." },
   { id: "early_bird", icon: "🐦", label: "Early Bird", threshold: 5, description: "Submit 5 newly added one-time chores within an hour of assignment and get them approved." },
   { id: "first_spend_5", icon: "🛍️", label: "First Spend: 5 purchases", threshold: 5, description: "Have 5 approved purchases delivered." },
   { id: "first_spend_10", icon: "🛍️", label: "First Spend: 10 purchases", threshold: 10, description: "Have 10 approved purchases delivered." },
@@ -82,6 +85,10 @@ const DEFS: BadgeDef[] = [
   { id: "daily_doer_7", icon: "📅", label: "Daily Doer: 7 days", threshold: 7, description: "Submit an approved chore on 7 consecutive days." },
   { id: "daily_doer_14", icon: "📅", label: "Daily Doer: 14 days", threshold: 14, description: "Submit an approved chore on 14 consecutive days." },
   { id: "daily_doer_30", icon: "📅", label: "Daily Doer: 30 days", threshold: 30, description: "Submit an approved chore on 30 consecutive days." },
+  { id: "rising_chore_streak_3", icon: "📈", label: "Rising Chore Streak: 3 days", threshold: 3, description: "Build a 3-day run. Start with at least one approved chore, then beat the previous day’s count each day." },
+  { id: "rising_chore_streak_7", icon: "📈", label: "Rising Chore Streak: 7 days", threshold: 7, description: "Build a 7-day run. Start with at least one approved chore, then beat the previous day’s count each day." },
+  { id: "rising_chore_streak_14", icon: "📈", label: "Rising Chore Streak: 14 days", threshold: 14, description: "Build a 14-day run. Start with at least one approved chore, then beat the previous day’s count each day." },
+  { id: "rising_chore_streak_30", icon: "📈", label: "Rising Chore Streak: 30 days", threshold: 30, description: "Build a 30-day run. Start with at least one approved chore, then beat the previous day’s count each day." },
   { id: "weekend_warrior", icon: "🛠️", label: "Weekend Warrior", threshold: 4, description: "On both days of 4 weekends, have a chore due and submit a chore that gets approved." },
   { id: "all_clear", icon: "✨", label: "All Clear", threshold: 1, description: "Get every active chore currently due for you approved." },
   { id: "century", icon: "💰", label: "100 in the bank", threshold: 100, stat: "balance" },
@@ -100,6 +107,8 @@ const BONUSES: Record<string, Badge["bonus"]> = {
   first_spend_5: { grit: 25 }, first_spend_10: { grit: 50 },
   daily_doer_3: { minutes: 15 }, daily_doer_7: { minutes: 30 },
   daily_doer_14: { minutes: 60 }, daily_doer_30: { minutes: 120 },
+  rising_chore_streak_3: { grit: 50 }, rising_chore_streak_7: { grit: 250 },
+  rising_chore_streak_14: { grit: 1000 }, rising_chore_streak_30: { grit: 2500 },
   weekend_warrior: { grit: 50, minutes: 60 }, all_clear: { grit: 1000, minutes: 120 },
   century: { minutes: 30 }, half_k: { minutes: 30 },
 };
@@ -117,13 +126,14 @@ export function computeBadges(stats: BadgeStats, history: EarnedBadge[] = []): B
     const requirement = def.description ?? (def.stat ? {
       approvedCount: `Get ${def.threshold} ${def.threshold === 1 ? "chore" : "chores"} approved.`,
       streakDays: `Submit a chore on ${def.threshold} consecutive days and have those chores approved.`,
-      goalsAchieved: `Reach ${def.threshold} savings ${def.threshold === 1 ? "goal" : "goals"}.`,
+      goalsAchieved: `Qualify ${def.threshold} savings ${def.threshold === 1 ? "goal" : "goals"}. Each needs a target of at least 100 Grit, new chore earnings to cover it, and 14 days.`,
       balance: `Build your balance to ${def.threshold}.`,
     }[def.stat] : "");
     return {
       id: def.id,
       icon: def.icon,
       label: def.label,
+      ...(def.tileLabel ? { tileLabel: def.tileLabel, tierCount: def.threshold } : {}),
       earned,
       description: requirement,
       earnedAt: record?.earned_at,

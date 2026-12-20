@@ -4,6 +4,7 @@
 
 ## Shipped index
 
+- [x] 2026-12-19 — Calendar badges shipped
 - [x] 2026-12-19 — Second badge batch backend deployed and historical Grit credits posted
 - [x] 2026-12-19 — Badge expansion first batch deployed and historical unlocks posted
 - [x] 2026-12-19 — First-unlock badge rewards and historical repair deployed; owner accepted streak-payment discrepancies
@@ -251,6 +252,16 @@ Original requested scope:
 
 
 ## Archived entries
+
+### 2026-12-19 — Calendar badges
+
+The owner ran `just ship` at `efbd6ad` for the calendar badges, badge catalog
+scroll restoration, and recognition repair fix. Device validation and the
+combined historical preview are pending.
+
+- **All Clear:** when a parent approves the child's last currently due chore, award 1,000 Grit and 2 hours of bonus time if every active chore assigned to that child that is currently due is complete. Exclude sibling-assigned, archived, and not-yet-due chores. Difficulty: very hard and potentially rare.
+- **Daily Doer:** 3/7/14/30 consecutive calendar days with at least one eligible chore earn 15/30/60/120 bonus minutes, in addition to recurring streak payouts. Difficulty: moderate through very hard. Count the household calendar day of submission after approval. Award each tier once; bank the minutes that fit.
+- **Weekend Warrior:** complete at least one approved chore on both Saturday and Sunday for 4 weekends to earn 50 Grit and 60 bonus minutes. Count only weekends with submission-time evidence that the child had an active chore due on each day. The weekends need not be consecutive. Difficulty: moderate.
 
 ### 2026-12-19 — Second badge batch
 

@@ -126,10 +126,17 @@ Bird, Chore Inventor, and First Spend require the recorded submission timing,
 linked chore, or fulfillment timestamp added in the second batch. Parents can
 mark approved goods requests delivered on web or mobile. A purchased screen
 time request counts when delivery completes. A withdrawal of already banked
-time does not create a purchase. Daily Doer can use dated approved submissions.
+time does not create a purchase. Daily Doer and Rising Chore Streak can use dated approved submissions.
 Weekend Warrior and All Clear require due-chore evidence captured after the
 calendar badges are deployed. Live bonus minutes are capped to available room.
 Historical repair requires room for the full reward.
+
+Goal Saver counts goals with a target of at least 100 Grit and 14 days of age.
+New approved chore earnings fill the oldest eligible goal, one goal per earning.
+Moving down to a lower target restarts the wait. A target increase preserves
+progress. The scheduled check awards the badge once the target is funded, the
+wait is over, and the balance covers the target. Existing badge awards stay
+earned. Older goal balances do not count as new earnings.
 
 Resolve missing dates, ambiguous payments,
 and streak discrepancies separately. Remove the temporary environment

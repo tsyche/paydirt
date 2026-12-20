@@ -14,6 +14,8 @@ onRecordCreate((e) => {
       const user = tx.findRecordById("users", e.record.getString("user"));
       const amount = e.record.getFloat("amount");
       e.record.set("capped_amount", 0);
+      e.record.set("badge_goal_key", "");
+      e.record.set("badge_goal_amount", 0);
       if (amount > 0) {
         const { creditRoom } = require(`${__hooks}/lib/gritBankCap.js`);
         const room = creditRoom(tx, user);
@@ -29,9 +31,10 @@ onRecordCreate((e) => {
       e.next();
       user.set("balance", user.getFloat("balance") + e.record.getFloat("amount"));
       tx.save(user);
+      require(__hooks + "/lib/badgeGoals.js").onCredit(tx, e.record, user);
       if (user.getString("role") === "child" && !e.record.getBool("badge_backfill")) {
         const { recordEarned } = require(`${__hooks}/lib/badges.js`);
-        recordEarned(tx, user.id, "balance", user.getFloat("balance"), 0, "", e.record.getString("created") || undefined);
+        recordEarned(tx, user.id, "balance", tx.findRecordById("users", user.id).getFloat("balance"), 0, "", e.record.getString("created") || undefined);
       }
     } finally { e.app = app; }
   });
