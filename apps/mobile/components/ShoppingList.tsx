@@ -75,7 +75,7 @@ function ShoppingList({ parent, onClose }: { parent: boolean; onClose: () => voi
     <Portal>
       <Dialog visible dismissable={!busy} onDismiss={onClose} style={styles.dialog}>
         <Dialog.Title>{parent ? "Shopping list" : "We’re out of…"}</Dialog.Title>
-        <Dialog.Content>
+        <Dialog.Content style={styles.form}>
           <TextInput label="Item name" maxLength={80} value={name} onChangeText={setName} disabled={busy || !!previewChild}
             returnKeyType="done" onSubmitEditing={() => {
               if (name.trim()) void run(async () => { await client.requestShoppingItem(name); setName(""); });
@@ -84,7 +84,7 @@ function ShoppingList({ parent, onClose }: { parent: boolean; onClose: () => voi
             await client.requestShoppingItem(name);
             setName("");
           })}>Add item</Button>
-          {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
+          {!!error && <Text accessibilityRole="alert">{error}</Text>}
         </Dialog.Content>
         <Dialog.ScrollArea style={styles.list}>
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
@@ -127,11 +127,11 @@ function ShoppingList({ parent, onClose }: { parent: boolean; onClose: () => voi
 const styles = StyleSheet.create({
   largeButton: { minHeight: 56 },
   dialog: { maxHeight: "90%" },
+  form: { gap: 8 },
   list: { maxHeight: 350, flexShrink: 1 },
   content: { gap: 10, paddingVertical: 12 },
   actions: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-end", gap: 6, marginTop: 6 },
   staples: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   historyRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", gap: 12 },
   historyName: { flex: 1 },
-  error: { marginTop: 8 },
 });

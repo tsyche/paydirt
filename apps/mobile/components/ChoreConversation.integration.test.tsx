@@ -310,8 +310,82 @@ describe("Native chore conversations (real PocketBase)", () => {
       await act(async () => view.update(createElement(ConversationProvider, { userId: parentId,
         notificationRoute: { inboxId: inbox.id, type: "chore_completed", nonce: 2 }, children: null })));
       expect(input(view)).toBeUndefined();
+      for (const [index, inboxId] of [undefined, "missingreply000"].entries()) {
+        await act(async () => view.update(createElement(ConversationProvider, { userId: parentId,
+          children: createElement(ConversationButton, { assignmentId: a.id }) })));
+        await act(async () => button(view, "Conversation").props.onPress());
+        expect(input(view)).toBeDefined();
+        await act(async () => view.update(createElement(ConversationProvider, { userId: parentId,
+          notificationRoute: { inboxId, type: "chore_reply", nonce: 3 + index }, children: null })));
+        expect(input(view)).toBeUndefined();
+      }
     } finally {
       await act(async () => view.unmount());
+      await kid.login("child1@test.local", "password123");
+    }
+  });
+
+  it.each([
+    { route: "typed", type: "chore_reply" },
+    { route: "untyped", type: undefined },
+  ])("keeps the conversation closed for a $route resubmission reply alert", async ({ type }) => {
+    const a = await assignment({ name: "Check Mail resubmission" });
+    await kid.markComplete(a.id);
+    await parent.rejectAssignment(a.id, "Check the mailbox again.");
+    const submission = completionFormWithPhoto();
+    submission.append("kid_response", "I checked the mailbox again.");
+    await kid.pb.collection("assignments").update(a.id, submission);
+    const parentId = parent.currentUser!.id;
+    const inbox = (await parent.listInbox(parentId, 100)).find((item) =>
+      item.type === "chore_reply" && item.source === "assignments:" + a.id)!;
+    expect(inbox).toBeDefined();
+    await kid.login("parent1@test.local", "password123");
+    const getInbox = vi.spyOn(kid.pb.collection("inbox"), "getOne");
+    const getAssignment = vi.spyOn(kid.pb.collection("assignments"), "getOne");
+    const settleNotification = async () => {
+      await act(async () => { await Promise.all(getInbox.mock.results.map(({ value }) => value)); });
+      await act(async () => { await Promise.all(getAssignment.mock.results.map(({ value }) => value)); });
+    };
+    let view: ReactTestRenderer | undefined;
+    try {
+      const children = createElement(ConversationButton, { assignmentId: a.id });
+      await act(async () => { view = create(createElement(ConversationProvider, { userId: parentId,
+        notificationRoute: { inboxId: inbox.id, type, nonce: 1 }, children })); });
+      await settleNotification();
+      expect(input(view!)).toBeUndefined();
+      await act(async () => button(view!, "Conversation").props.onPress());
+      expect(input(view!)).toBeDefined();
+      await settle(view!, "Status: completed");
+      await act(async () => view!.update(createElement(ConversationProvider, { userId: parentId,
+        notificationRoute: { inboxId: inbox.id, type, nonce: 2 }, children })));
+      await settleNotification();
+      expect(input(view!)).toBeUndefined();
+    } finally {
+      await act(async () => view?.unmount());
+      getInbox.mockRestore();
+      getAssignment.mockRestore();
+      await kid.login("child1@test.local", "password123");
+    }
+  });
+
+  it("opens a legacy reply alert for a chore that still needs a redo", async () => {
+    const a = await assignment({ name: "Check Mail redo" });
+    await kid.markComplete(a.id);
+    await parent.rejectAssignment(a.id, "Check the mailbox again.");
+    await kid.respondToRejection(a.id, "Which mailbox should I check?");
+    const parentId = parent.currentUser!.id;
+    const inbox = (await parent.listInbox(parentId, 100)).find((item) =>
+      item.type === "chore_reply" && item.source === "assignments:" + a.id)!;
+    expect(inbox).toBeDefined();
+    await kid.login("parent1@test.local", "password123");
+    let view: ReactTestRenderer | undefined;
+    try {
+      await act(async () => { view = create(createElement(ConversationProvider, { userId: parentId,
+        notificationRoute: { inboxId: inbox.id, type: "chore_reply", nonce: 1 }, children: null })); });
+      await settle(view!, "Which mailbox should I check?");
+      expect(text(view!)).toContain("Status: rejected");
+    } finally {
+      await act(async () => view?.unmount());
       await kid.login("child1@test.local", "password123");
     }
   });

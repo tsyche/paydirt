@@ -4,6 +4,9 @@
 
 ## Shipped index
 
+- [x] 2026-12-27 — Kid history wrap (local implementation)
+- [x] 2026-12-27 — Mobile form spacing (local implementation)
+- [x] 2026-12-27 — On-demand chore conversations in parent review (local implementation)
 - [x] 2026-12-19 — Calendar badges shipped
 - [x] 2026-12-19 — Second badge batch backend deployed and historical Grit credits posted
 - [x] 2026-12-19 — Badge expansion first batch deployed and historical unlocks posted
@@ -252,6 +255,18 @@ Original requested scope:
 
 
 ## Archived entries
+
+### 2026-12-27 — Kid history wrap
+
+My History lets long chore names wrap and lets combined Grit and time rewards move to the next line within the card. The PocketBase-backed native component regression covers the standard kid screen and the parent preview with a long name and combined reward.
+
+### 2026-12-27 — Mobile form spacing
+
+The shopping request, add-goal, partial-credit, and Send back forms use an 8 dp gap between controls. The goal target and Add button can wrap. Native component regressions check the gaps, item and goal creation, and photo attachment during review.
+
+### 2026-12-27 — On-demand chore conversations in parent review
+
+Android resubmission alerts for completed chores leave the parent free to approve from Approvals. The parent can still open the thread from the card or a conversation alert. Native component tests cover notification routing. The browser regression approves both an ordinary completion and a photo-backed resubmission from their approval cards.
 
 ### 2026-12-19 — Calendar badges
 

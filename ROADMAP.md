@@ -16,12 +16,6 @@ Development ports remain 3110–3119. Production was not changed during this aud
 
 ## Recommended Next 3
 
-1. **Fix My History row wrapping** — reported in preview mode. Let long chore names wrap and let Grit and time amounts move to another line as needed so all content stays inside the history card on narrow screens. Check both preview and the regular kid view.
-2. **Add spacing between fields and action buttons** — review forms across the app and add a consistent small gap wherever fields touch their associated buttons. Start with the shopping list request modal and the add-goal form.
-3. **Open chore conversations on demand** — the conversation sometimes opens automatically during parent review after a chore is completed. The owner observed this with Check Mail and suspects its configuration may matter. Compare its settings with chores that review normally. Keep the conversation closed until the parent opens it so straightforward completions can be approved directly. Check parent review on web and mobile.
-
-After these fixes, return to the previous feature queue:
-
 1. **Parent alerts for economy thresholds** — alert parents when chore potential or actual earnings cross a configured limit. ~3–5 hrs.
 2. **Kid asks for more time** — let a kid request more time and offer parents a bonus chore as a response. ~4–6 hrs after design.
 3. **Activity heatmap** — show a year of chore activity alongside the monthly activity report.
@@ -62,6 +56,8 @@ and restore/ledger reconciliation were verified November 23 (four users, 126
 transactions). See the [shipped ledger](docs/ledger/ROADMAP_SHIPPED.md).
 Remaining scenario-level evidence is in the
 [acceptance plan](docs/plans/feature-acceptance.md).
+
+- **History, form spacing, and chore review (2026-12-27)** — local fixes and automated evidence are in the [shipped ledger](docs/ledger/ROADMAP_SHIPPED.md#2026-12-27--kid-history-wrap). After rollout, confirm My History on a narrow kid screen and in preview, check the changed form gaps with large text, and confirm tapping a resubmission alert leaves Approvals ready for direct review.
 
 - **Legacy Use now cleanup (deferred)** — incoming submissions are bank-only, but stored legacy `use` awards, labels and retry fixtures remain intentionally supported. Remove them only after the kids’ installed APK versions are confirmed retired; bank-first acceptance does not establish that condition. 🧑 needs-human: confirm installed versions before cleanup.
 
@@ -131,6 +127,10 @@ comparison are in the [shipped ledger](docs/ledger/ROADMAP_SHIPPED.md#parent-par
 - **Rising Chore Streak** (implemented locally) — 3/7/14/30 consecutive days award 50/250/1,000/2,500 Grit. Count approved chores on their household submission day. Every day after the first must exceed the previous day's count. A tie, lower count, or missed day ends the run. Each tier pays once, subject to the Grit cap. Deploy and preview remaining historical unlocks together.
 
 - **AI in PayDirt (discussion)** — start by comparing parent-only chore drafting, suggestions for clearer feedback, and a weekly recap from household totals. A candidate first feature is turning a parent's rough chore note into editable instructions and a checklist. Decide what data can leave the household and whether local processing is required before selecting a model or provider. Keep approvals, rewards, and screen-time control with parents.
+- **Balance-based chore earnings (deferred, 2026-12-27)** — use the same earning curve for Grit and saved screen time. Measure each bank by the percentage of its own cap in use. New chore earnings are higher at low balances and taper as the bank fills. Spending that frees capacity can raise the rate on future chores. For chores that pay both, apply the same curve separately to each bank.
+  - Add one **earning adjustment (%)** setting on parent web and mobile, with a household default and a per-child override. Use 0% to turn it off. A 10% low-balance bonus that tapers to base pay is a starting point to evaluate.
+  - Calculate the payout at approval and record the amount in the appropriate ledger. Keep earned balances and redemption prices stable. Show the adjustment in the payout history.
+  - Before building, settle where the taper starts and ends, how pending spends and reserved minutes count, and how to round small minute rewards so both banks feel consistent.
 - **Configurable compound interest (idea, 2026-11-23)** — let parents configure an interest-earning rate on eligible Grit balances so kids can see interest earn interest. Include settings on parent web/mobile and kid-visible interest history plus a simple growth example. Define the rate period, compounding frequency, eligible balance and rounding before implementation; credits must use the ledger and be retry-safe. 🧑 needs-human: settle those earning rules before implementation.
   - Added 2026-12-10: the rate should be able to track real current market rates (for example a published savings or Treasury rate), so the lesson matches real life. Pick the source, refresh cadence, what shows when the source is unreachable, and whether a parent can override it. Show the rate's source and date to the kid.
 - **PD savings with real-money transfer tracking (idea, 2026-12-10)** — a savings section in PayDirt that parents can turn on or off. A kid moves Grit or dollars into it, with a before-and-after visual. It keeps two totals: red "saved in PayDirt, not yet moved" and green "confirmed in the real savings account". The parent moves the real money outside the app, then marks the amount they approve as moved, which shifts it from red to green. Needs ledger-backed, retry-safe moves, partial approval, kid and parent history, and web/mobile parity. Settle how this relates to savings goals and compound interest (which total earns, and no double counting). 🧑 needs-human: decide units, reversal rules and whether red money is still spendable.

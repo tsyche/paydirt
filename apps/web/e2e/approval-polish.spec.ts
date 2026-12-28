@@ -12,6 +12,45 @@ async function signIn(page: Page) {
   await expect(page.getByRole("tab", { name: /Approvals/ })).toBeVisible();
 }
 
+test("a parent can approve a new submission or a resubmission without opening its conversation", async ({ page }) => {
+  const parent = new PaydirtClient(PB_URL);
+  const kid = new PaydirtClient(PB_URL);
+  await parent.login("parent1@test.local", "password123");
+  await kid.login("child1@test.local", "password123");
+  const chores: string[] = [];
+  const pending: { id: string; name: string }[] = [];
+  try {
+    for (const resubmitted of [false, true]) {
+      const name = `E2E direct review ${resubmitted ? "mail redo" : "standard"} ${Date.now()}`;
+      const chore = await parent.createChore({ household: parent.currentUser!.household, name, reward: 5,
+        type: "oneoff", created_by: parent.currentUser!.id, active: true });
+      chores.push(chore.id);
+      const assignment = await parent.assignChore(chore.id, kid.currentUser!.id);
+      await kid.markComplete(assignment.id);
+      if (resubmitted) {
+        await parent.rejectAssignment(assignment.id, "Check the mailbox again.");
+        const submission = completionFormWithPhoto();
+        submission.append("kid_response", "I checked again.");
+        await kid.pb.collection("assignments").update(assignment.id, submission);
+      }
+      pending.push({ id: assignment.id, name });
+    }
+    await signIn(page);
+    await page.getByRole("tab", { name: /Approvals/ }).click();
+    const thread = page.getByRole("dialog", { name: "Chore conversation" });
+    for (const { id, name } of pending) {
+      const row = page.locator(".card.row").filter({ hasText: name });
+      await expect(row.getByRole("button", { name: "Conversation", exact: true })).toBeVisible();
+      await expect(thread).toBeHidden();
+      await row.getByRole("button", { name: "Approve", exact: true }).click();
+      await expect.poll(async () => (await parent.getConversationAssignment(id)).status).toBe("approved");
+      await expect(thread).toBeHidden();
+    }
+  } finally {
+    await cleanupChores(chores);
+  }
+});
+
 test("a parent reviews a missing-photo submission at no more than half credit", async ({ page }) => {
   const parent = new PaydirtClient(PB_URL);
   const kid = new PaydirtClient(PB_URL);

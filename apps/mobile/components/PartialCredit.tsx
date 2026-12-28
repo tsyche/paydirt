@@ -22,7 +22,7 @@ export function PartialCredit({ chore, currency, maxPercent = 99, onApprove }: {
     </Button>
     <Portal><Dialog visible={open} onDismiss={() => { if (!busy) setOpen(false); }}>
       <Dialog.Title>Partial credit</Dialog.Title>
-      <Dialog.Content>
+      <Dialog.Content style={styles.form}>
         {[25, 50, 75].filter((n) => n <= maxPercent).map((n) => <Button key={n} onPress={() => setPercent(String(n))}>{n}%</Button>)}
         <TextInput label={`Credit percent (1–${maxPercent})`} keyboardType="number-pad" value={percent} onChangeText={setPercent} />
         <Text>{pay.bucks} {currency} + {pay.minutes} min. This closes the chore; the remainder is not owed. Time grants cannot be undone.</Text>
@@ -42,6 +42,7 @@ export function PartialCredit({ chore, currency, maxPercent = 99, onApprove }: {
 }
 
 const styles = {
+  form: { gap: 8 },
   trigger: { borderRadius: 12 },
   triggerContent: { paddingVertical: 4 },
 };

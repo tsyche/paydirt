@@ -28,22 +28,41 @@ export function ConversationProvider({ children, userId, notificationRoute }: {
   children: ReactNode; userId?: string; notificationRoute?: { inboxId?: string | null; type?: string | null; nonce: number } | null;
 }) {
   const [id, setId] = useState<string | null>(null);
+  const threadSelection = useRef(0);
+  const selectThread = useCallback((nextId: string | null) => {
+    threadSelection.current += 1;
+    setId(nextId);
+  }, []);
   useEffect(() => {
     if (!userId || !notificationRoute) return;
-    if (client.isParent && notificationRoute.type !== "chore_reply" && tabForNotificationType(notificationRoute.type) === "approvals") {
+    const parent = client.isParent;
+    if (parent && tabForNotificationType(notificationRoute.type) === "approvals") {
       setId(null);
-      return;
+      if (notificationRoute.type !== "chore_reply") return;
     }
     if (!notificationRoute.inboxId) return;
     let active = true;
-    void client.pb.collection("inbox").getOne(notificationRoute.inboxId).then((item) => {
-      if (item.type !== "chore_message" && item.type !== "chore_reply") return;
+    const selectionAtTap = threadSelection.current;
+    const current = () => active && threadSelection.current === selectionAtTap;
+    void client.pb.collection("inbox").getOne(notificationRoute.inboxId).then(async (item) => {
+      if (!current() || item.user !== userId) return;
       const target = conversationSource(item.source);
-      if (active && item.user === userId && target) setId(target);
+      if (parent && item.type === "chore_reply" && target) {
+        // A reply to a returned chore may arrive with a resubmission.
+        const assignment = await client.getConversationAssignment(target);
+        if (current()) setId(assignment.status === "rejected" ? target : null);
+        return;
+      }
+      // Older notifications can provide only the inbox ID.
+      if (parent && !notificationRoute.type && tabForNotificationType(item.type) === "approvals") {
+        setId(null);
+        return;
+      }
+      if (item.type === "chore_message" && target) setId(target);
     }).catch(() => {});
     return () => { active = false; };
   }, [notificationRoute, userId]);
-  return <Context.Provider value={setId}>{children}{id && userId && <Thread key={`${userId}:${id}`} id={id} userId={userId} close={() => setId(null)} />}</Context.Provider>;
+  return <Context.Provider value={selectThread}>{children}{id && userId && <Thread key={`${userId}:${id}`} id={id} userId={userId} close={() => selectThread(null)} />}</Context.Provider>;
 }
 function Thread({ id, userId, close }: { id: string; userId: string; close: () => void }) {
   const readOnly = !!useKidPreview();

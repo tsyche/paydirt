@@ -26,7 +26,7 @@ vi.mock("react-native-paper", () => {
   return {
     Portal: Container,
     Dialog: Object.assign(({ visible, children }: { visible: boolean; children: ReactNode }) => visible ? createElement("section", null, children) : null,
-      { Title: Container, Content: Container, Actions: Container }),
+      { Title: Container, Content: ({ children, ...props }: { children: ReactNode }) => createElement("section", props, children), Actions: Container }),
     TextInput: Object.assign((props: object) => createElement("input", props), { Icon: () => null, Affix: () => null }),
     Text: ({ children, accessibilityRole }: { children: ReactNode; accessibilityRole?: string }) => createElement("span", { role: accessibilityRole }, children),
     Button: (props: object) => createElement("button", props),
@@ -46,6 +46,7 @@ async function open(assignmentId: string | null = "a1") {
 }
 const button = (label: string) => view.root.findAllByType("button").find((b) => [b.props.children].flat().join("") === label)!;
 const input = () => view.root.findByType("input");
+const inputSection = () => view.root.findAllByType("section").findLast((node) => node.findAllByType("input").includes(input()));
 const press = (label: string) => act(async () => { button(label).props.onPress(); });
 const type = (value: string) => act(async () => { input().props.onChangeText(value); });
 const alerts = () => view.root.findAllByProps({ role: "alert" }).map((node) => node.props.children);
@@ -72,6 +73,7 @@ describe("send-back dialog", () => {
 
   it("uploads attached photos with the reason", async () => {
     await open();
+    expect(inputSection()?.props.style?.gap ?? 0).toBeGreaterThanOrEqual(8);
     await type("Like this");
     await press("Take photo");
     expect(boundary.permission).toHaveBeenCalledOnce();
@@ -99,6 +101,7 @@ describe("send-back dialog", () => {
     const chore = { reward: 10 } as Parameters<typeof PartialCredit>[0]["chore"];
     await act(async () => { view = create(createElement(PartialCredit, { chore, currency: "Grit", onApprove })); });
     await press("Give partial credit");
+    expect(inputSection()?.props.style?.gap ?? 0).toBeGreaterThanOrEqual(8);
     await press("Take photo");
     await press("Approve 50%");
     expect(onApprove).toHaveBeenCalledExactlyOnceWith(50, [{ uri: "file:///a.jpg" }]);

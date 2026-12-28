@@ -4,6 +4,7 @@ import { cpSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createServer } from "node:net";
+import { completionFormWithPhoto } from "../../../packages/shared/src/integration.fixtures";
 import { processFamilyLinkQueue } from "../../../packages/shared/src/familylinkQueue";
 import { PaydirtClient, currencyDisplayName, type User } from "@paydirt/shared";
 import { createElement, type ReactNode } from "react";
@@ -21,7 +22,9 @@ vi.mock("react-native", () => {
   return {
     AppState: { currentState: "active", addEventListener: () => ({ remove() {} }) },
     AccessibilityInfo: { isReduceMotionEnabled: async () => true },
-    Animated: { Value: class { setValue() {} }, View: Container, spring: () => ({ start() {} }) }, PanResponder: { create: () => ({ panHandlers: {} }) }, BackHandler: { addEventListener: () => ({ remove() {} }) }, useWindowDimensions: () => ({ width: 400 }), useColorScheme: () => "light", Platform: { OS: "android" }, Text: Container, Modal: ({ visible, children }: { visible: boolean; children?: ReactNode }) => visible ? createElement("section", null, children) : null, Easing: {}, Alert: { alert: vi.fn() },
+    Animated: { Value: class { setValue() {} }, View: Container, spring: () => ({ start() {} }),
+      timing: () => ({ start: (done: () => void) => done() }) },
+    PanResponder: { create: () => ({ panHandlers: {} }) }, BackHandler: { addEventListener: () => ({ remove() {} }) }, useWindowDimensions: () => ({ width: 400 }), useColorScheme: () => "light", Platform: { OS: "android" }, Text: Container, Modal: ({ visible, children }: { visible: boolean; children?: ReactNode }) => visible ? createElement("section", null, children) : null, Easing: { out: () => undefined }, Alert: { alert: vi.fn() },
     Image: Container, View: Container, ScrollView: Container, RefreshControl: Container,
     Pressable: ({ children, ...props }: { children: ReactNode | ((state: { pressed: boolean }) => ReactNode) }) =>
       createElement("button", props, typeof children === "function" ? children({ pressed: false }) : children),
@@ -323,6 +326,42 @@ describe("Native parent controls (isolated PocketBase)", () => {
         expect(view.root.findByType("nav").props.navigationState.routes[view.root.findByType("nav").props.navigationState.index].key).toBe("approvals");
       }
     } finally { await act(async () => view.unmount()); }
+  });
+
+  it("directly approves a resubmission from its legacy reply alert", async () => {
+    const { ConversationProvider } = await import("./ChoreConversation");
+    const child = new PaydirtClient(url);
+    await child.login("child1@test.local", "password123");
+    const user = kid.currentUser!;
+    const name = "Native Check Mail review";
+    const chore = await parent.createChore({ household: user.household, name, reward: 5, type: "oneoff", active: true });
+    const assignment = await parent.assignChore(chore.id, child.currentUser!.id);
+    await child.markComplete(assignment.id);
+    await parent.rejectAssignment(assignment.id, "Check the mailbox again.");
+    const submission = completionFormWithPhoto();
+    submission.append("kid_response", "I checked again.");
+    await child.pb.collection("assignments").update(assignment.id, submission);
+    const inbox = (await parent.listInbox(user.id, 100)).find((item) =>
+      item.type === "chore_reply" && item.source === "assignments:" + assignment.id)!;
+    expect(inbox).toBeDefined();
+    const notificationRoute = { type: "chore_reply", inboxId: inbox.id, nonce: 1 };
+    let view!: ReactTestRenderer;
+    await act(async () => { view = create(createElement(ConversationProvider, { userId: user.id, notificationRoute,
+      children: createElement(ParentHome, { user, onLogout() {}, notificationRoute }) })); });
+    try {
+      await settle(view, name);
+      expect(button(view, "Close conversation")).toBeUndefined();
+      const title = view.root.findAllByType("section").find((node) => node.props.children === name)!;
+      let row = title.parent;
+      while (row && !row.findAllByType("button").some((node) => node.props.accessibilityLabel === "Approve")) row = row.parent;
+      const approve = row!.findAllByType("button").find((node) => node.props.accessibilityLabel === "Approve")!;
+      await act(async () => approve.props.onPress());
+      await settle(view, "Approved! 🎉");
+      expect((await parent.getConversationAssignment(assignment.id)).status).toBe("approved");
+      expect(button(view, "Close conversation")).toBeUndefined();
+    } finally {
+      await act(async () => view.unmount());
+    }
   });
 
   it("updates the native pending-grant UI from a receipt without waiting for cron", async () => {

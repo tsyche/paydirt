@@ -11,7 +11,7 @@ import { timeBankOccupiedMinutes, timeBankTotals } from "@paydirt/shared";
 
 
 import { createElement, type ReactNode } from "react";
-import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 
 const appStateListeners = vi.hoisted(() => new Set<(state: string) => void>());
 const storage = vi.hoisted(() => new Map<string, string>());
@@ -40,7 +40,11 @@ vi.mock("react-native", () => ({
   useColorScheme: () => "light",
   RefreshControl: () => null,
   Text: ({ children }: { children: ReactNode }) => createElement("span", null, children),
-  Animated: { Value: class { setValue() {} } },
+  Animated: {
+    Value: class { setValue() {} },
+    View: ({ children, ...props }: { children: ReactNode }) => createElement("div", props, children),
+  },
+  PanResponder: { create: () => ({ panHandlers: {} }) },
   AccessibilityInfo: { isReduceMotionEnabled: async () => false },
   BackHandler: { addEventListener: () => ({ remove() {} }) },
   Alert: {
@@ -68,17 +72,26 @@ vi.mock("react-native-paper", () => {
     Badge: Container,
     Snackbar: Container,
     Chip: Container,
-    List: { Accordion: Container, Item: Container, Icon: Container },
+    List: {
+      Accordion: ({ title, expanded, onPress, children }: {
+        title: string; expanded: boolean; onPress: () => void; children: ReactNode;
+      }) => createElement("section", null, createElement("button", { onPress }, title), expanded ? children : null),
+      Item: Container,
+      Icon: Container,
+    },
     SegmentedButtons: (props: object) => createElement("select", props),
     BottomNavigation: { Bar: (props: object) => createElement("nav", props) },
     Menu: Object.assign(({ visible, anchor, children }: { visible: boolean; anchor: ReactNode; children: ReactNode }) => createElement("section", null, anchor, visible ? children : null), { Item: (props: object) => createElement("button", props) }),
     Surface: Container,
     Portal: Container,
     Dialog: Object.assign(({ visible, children, ...props }: { visible: boolean; children: ReactNode }) => visible ? createElement("section", props, children) : null, {
-      Title: Container, Content: Container, ScrollArea: Container, Actions: Container,
+      Title: Container, ScrollArea: Container, Actions: Container,
+      Content: ({ children, ...props }: { children: ReactNode }) => createElement("section", props, children),
     }),
     Card: Object.assign(Container, { Content: Container }),
-    Text: ({ children }: { children: ReactNode }) => createElement("span", null, children),
+    Text: ({ children, style, numberOfLines }: {
+      children: ReactNode; style: unknown; numberOfLines?: number;
+    }) => createElement("span", { style, numberOfLines } as object, children),
     HelperText: Container,
     TextInput: (props: object) => createElement("input", props),
     Button: (props: object) => createElement("button", props),
@@ -328,6 +341,7 @@ describe("Native earned-time controls (real PocketBase)", () => {
       await act(async () => { view = create(<ShoppingListButton simple />); });
       await act(async () => button(view, "We’re out of something").props.onPress());
       await settle(view, "No items to buy.");
+      expect(gapBetween(view.root.findByType("input"), button(view, "Add item"))).toBeGreaterThanOrEqual(8);
       await act(async () => button(view, "Pasta").props.onPress());
       await settle(view, "My requests Pasta");
       expect(text(view)).not.toContain("Bought");
@@ -364,6 +378,15 @@ describe("Native earned-time controls (real PocketBase)", () => {
     return view;
   }
   const button = (view: ReactTestRenderer, label: string) => view.root.findAllByType("button").find((b) => [b.props.children].flat().join("") === label)!;
+
+  function gapBetween(field: ReactTestInstance, action: ReactTestInstance) {
+    for (let node = field.parent; node; node = node.parent) {
+      if (typeof node.type === "string" && node.findAllByType("button").includes(action)) {
+        return node.props.style?.gap ?? 0;
+      }
+    }
+    return 0;
+  }
 
   it.each(["grit", "dollars"])("sends native payments entered in %s and shows incoming history", async (unit) => {
     const { GritTransfers } = await import("./GritTransfers");
@@ -642,6 +665,35 @@ describe("Native earned-time controls (real PocketBase)", () => {
   });
 
 
+  it("separates the kid goal fields from the add action and saves the goal", async () => {
+    const { KidHome } = await import("../screens/KidHome");
+    const user = kid.currentUser!;
+    const name = "Spaced goal form";
+    let view!: ReactTestRenderer;
+    await act(async () => { view = create(<KidHome user={user} onLogout={() => {}} />); });
+    try {
+      await settle(view, "Money value");
+      await act(async () => view.root.findByType("nav").props.onTabPress({ route: { key: "goals" } }));
+      const goalName = view.root.findAllByType("input").find((node) => node.props.placeholder === "New goal (e.g. LEGO set)")!;
+      const target = view.root.findAllByType("input").find((node) => node.props.accessibilityLabel === "Target (Grit)")!;
+      const add = button(view, "Add");
+      expect(gapBetween(goalName, add)).toBeGreaterThanOrEqual(8);
+      expect(gapBetween(target, add)).toBeGreaterThanOrEqual(8);
+
+      await act(async () => {
+        goalName.props.onChangeText(name);
+        target.props.onChangeText("100");
+      });
+      await act(async () => add.props.onPress());
+      await settle(view, name);
+      expect(await kid.listGoals(user.id)).toContainEqual(expect.objectContaining({ name, target: 100 }));
+    } finally {
+      await act(async () => view.unmount());
+      const goal = (await kid.listGoals(user.id)).find((item) => item.name === name);
+      if (goal) await kid.deleteGoal(goal.id);
+    }
+  });
+
   it("lets a kid enter dollar purchase requests and chore suggestions", async () => {
     const { KidHome } = await import("../screens/KidHome");
     const user = kid.currentUser!;
@@ -756,6 +808,54 @@ describe("Native earned-time controls (real PocketBase)", () => {
     await parent.adjustBalance(user.id, -20, "Cash out to savings");
     expect(await earnGrit()).toMatchObject({ amount: 10, capped_amount: 0 });
     expect(await kid.getBalance(user.id)).toBe(990);
+  });
+
+  it("allows a long history name and its combined reward to wrap in kid view and preview", async () => {
+    const { KidHome } = await import("../screens/KidHome");
+    const { KidPreview } = await import("../screens/KidPreview");
+    const name = "Put the clean dishes away and sort all the utensils into the kitchen drawers";
+    const user = await kid.login("child2@test.local", "password123");
+    const chore = await parent.createChore({
+      household: user.household, name, reward: 20, reward_minutes: 30,
+      pay_mode: "both", type: "oneoff", created_by: parent.currentUser!.id, active: true,
+    });
+    const assignment = await parent.assignChore(chore.id, user.id);
+    await kid.markComplete(assignment.id);
+    await parent.approveAssignment(assignment.id, 50);
+
+    try {
+      for (const preview of [false, true]) {
+        if (preview) await kid.login("parent1@test.local", "password123");
+        let view!: ReactTestRenderer;
+        try {
+          await act(async () => {
+            view = create(preview
+              ? <KidPreview kid={{ ...user, simplified_mode: false }} onClose={() => {}} />
+              : <KidHome user={user} onLogout={() => {}} />);
+          });
+          await act(async () => view.root.findByType("nav").props.onTabPress({ route: { key: "family" } }));
+          await settle(view, "My history (");
+          expect(text(view)).not.toContain(name);
+          const history = view.root.findAllByType("button").find((node) =>
+            typeof node.props.children === "string" && node.props.children.startsWith("My history ("),
+          );
+          await act(async () => history!.props.onPress());
+          const title = view.root.findAllByType("span").find((node) => [node.props.children].flat().includes(name));
+          const row = title?.parent?.parent;
+          expect(row?.props.style).toMatchObject({ flexWrap: "wrap" });
+          const [nameText, rewardText] = row!.findAllByType("span");
+          expect([rewardText.props.children].flat().join("")).toBe("+10 Grit + 15 min (50% credit)");
+          for (const text of [nameText, rewardText]) {
+            expect(Object.assign({}, ...[text.props.style].flat())).toMatchObject({ maxWidth: "100%" });
+            expect(text.props.numberOfLines).toBeUndefined();
+          }
+        } finally {
+          await act(async () => view?.unmount());
+        }
+      }
+    } finally {
+      await kid.login("child1@test.local", "password123");
+    }
   });
 
 });

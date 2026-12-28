@@ -4,18 +4,28 @@
 
 **Status:** Building
 
-**Last updated:** 2026-11-24
+**Last updated:** 2026-12-27
 
 **Fold into:** [FEATURES.md](../../FEATURES.md), [DEVICE_TESTING.md](../DEVICE_TESTING.md)
 
 ## Contents
 
+- [Next steps](#next-steps)
 - [Completion rule](#completion-rule)
 - [Current priority fixes](#current-priority-fixes)
 - [Owner acceptance (2026-11-23)](#owner-acceptance-2026-11-23)
 - [Owner acceptance (2026-11-24)](#owner-acceptance-2026-11-24)
 - [Remaining acceptance](#remaining-acceptance)
 - [Returned records](#returned-records)
+
+## Next steps
+
+**As of:** 2026-12-27
+
+| Step | Who | When | Waiting on |
+|---|---|---|---|
+| Check which releases are deployed and cut the remaining checks to one short list | Agent | now | |
+| Run that list on a parent phone and both kid layouts | Tim | | Agent: short list |
 
 ## Completion rule
 

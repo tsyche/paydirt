@@ -619,12 +619,12 @@ export function KidHome({
             {history.map((a) => (
               <ArchiveRow key={a.id} kind="assignment" id={a.id} label={a.expand?.chore?.name ?? "chore"} onChanged={() => void reload()}><Card style={[styles.choreCard, styles.historyCard]}>
                 <Card.Content>
-                  <View style={styles.choreRow}>
-                    <Text variant="bodyLarge">
+                  <View style={styles.historyRow}>
+                    <Text variant="bodyLarge" style={styles.historyText}>
                       {a.expand?.chore?.name ?? "Chore"}
                       {a.reaction ? `  ${a.reaction}` : ""}
                     </Text>
-                    <Text variant="bodyMedium" style={[styles.earned, { color: theme.colors.primary }]}>
+                    <Text variant="bodyMedium" style={[styles.historyText, styles.earned, { color: theme.colors.primary }]}>
                       +{a.expand?.chore ? payLabel(a.expand.chore, currencyName, a.credit_percent) : "?"}
                       {a.credit_percent && a.credit_percent < 100 ? ` (${a.credit_percent}% credit)` : ""}
                     </Text>
@@ -836,7 +836,7 @@ function GoalList({
           </Card>
         );
       })}
-      <View>
+      <View style={styles.goalForm}>
         <TextInput
           dense
           editable={!readOnly}
@@ -845,7 +845,7 @@ function GoalList({
           onChangeText={setName}
           maxLength={GOAL_NAME_MAX}
         />
-        <View style={styles.goalForm}>
+        <View style={styles.goalFormActions}>
           <GoalTargetInput currencyName={currencyName} goodsRate={goodsRate} value={draft} onChange={setDraft} style={styles.goalTargetInput} />
           <Button compact mode="contained-tonal" loading={busy} disabled={readOnly || busy || !name.trim() || !preview} onPress={add}>
             Add
@@ -1200,6 +1200,8 @@ const styles = StyleSheet.create({
   choreCard: { borderRadius: 16, marginBottom: 2 },
   historyCard: { opacity: 0.75 },
   historyAccordion: { marginTop: 8, paddingVertical: 0 },
+  historyRow: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", alignItems: "baseline", columnGap: 8, rowGap: 4 },
+  historyText: { maxWidth: "100%" },
   choreRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   rejected: { marginTop: 4 },
   kidSaid: { marginTop: 2, fontStyle: "italic" },
@@ -1217,7 +1219,8 @@ const styles = StyleSheet.create({
   goalList: { gap: 8 },
   goalRight: { flexDirection: "row", alignItems: "center" },
   goalBar: { marginTop: 6, height: 10, borderRadius: 5 },
-  goalForm: { flexDirection: "row", alignItems: "center", gap: 6 },
+  goalForm: { gap: 8 },
+  goalFormActions: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
   goalTargetInput: { width: 70 },
   dialogInput: { marginBottom: 8 },
   dialogContext: { marginBottom: 8, opacity: 0.7 },

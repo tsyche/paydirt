@@ -45,7 +45,7 @@ export function SendBackDialog({ assignmentId, onCancel, onSent }: {
   return (
     <Dialog visible={assignmentId !== null} dismissable={!sending} onDismiss={onCancel}>
       <Dialog.Title>Send chore back</Dialog.Title>
-      <Dialog.Content>
+      <Dialog.Content style={styles.form}>
         <Text variant="bodyMedium">Tell them what to fix. They will see this message.</Text>
         <TextInput
           mode="outlined"
@@ -55,7 +55,6 @@ export function SendBackDialog({ assignmentId, onCancel, onSent }: {
           multiline
           maxLength={1000}
           autoFocus
-          style={styles.input}
         />
         <DenialPhotoPicker assets={photos} onChange={setPhotos} disabled={sending} />
         {!!error && <Text accessibilityRole="alert">{error}</Text>}
@@ -69,5 +68,5 @@ export function SendBackDialog({ assignmentId, onCancel, onSent }: {
 }
 
 const styles = StyleSheet.create({
-  input: { marginTop: 12 },
+  form: { gap: 8 },
 });
