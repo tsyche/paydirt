@@ -4,7 +4,7 @@ import { Modal, ScrollView, StyleSheet, View } from "react-native";
 import { Appbar, Button, Card, SegmentedButtons, Text, useTheme } from "react-native-paper";
 import type { Chore, Household, User } from "@paydirt/shared";
 import {
-  addSummaries, costStrip, currencyDisplayName, errorMessage, pctChange, periodRange, periodWeeks, screenRate,
+  addSummaries, costStrip, currencyDisplayName, effectiveGoodsRate, errorMessage, pctChange, periodRange, periodWeeks, screenRate,
   householdWeeklyBucks, splitSpend, summarizePeriod, toDollars, weeklyPotential,
 } from "@paydirt/shared";
 import type { PeriodKind, PeriodSummary, SpendSplit } from "@paydirt/shared";
@@ -137,7 +137,7 @@ export function OverviewView({
       <Card>
         <Card.Content style={{ gap: 6 }}>
           {kids.map((k) => {
-            const p = weeklyPotential(chores.filter((c) => heldByChore[c.id]?.has(k.id)), goodsRate, sRate);
+            const p = weeklyPotential(chores.filter((c) => heldByChore[c.id]?.has(k.id)), effectiveGoodsRate(k.goods_rate, goodsRate), sRate);
             return (
               <Text key={k.id} variant="bodyMedium">
                 <Text style={styles.bold}>{k.display_name}</Text>: {roundGrit(p.bucks)} {currency}/wk

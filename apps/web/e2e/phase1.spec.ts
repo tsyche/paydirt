@@ -160,6 +160,7 @@ test("settings info icons show their help text instantly on hover", async ({ pag
   await signIn(page);
   await page.getByRole("button", { name: /Settings/ }).click();
   await page.locator(".settings-panel").getByText("Reward expiry and conversion", { exact: true }).click();
+  await expect(page.getByRole("status", { name: "Reward expiry preview" })).toContainText("Expiry preview —");
   const row = page.locator(".settings-row").filter({ hasText: /per \$1/ });
   await expect(row.getByRole("note")).toHaveCount(0);
   await row.getByRole("button", { name: "More info" }).hover();
@@ -176,7 +177,7 @@ test("settings info icons show their help text instantly on hover", async ({ pag
   await row.getByRole("button", { name: "More info" }).focus();
   await page.keyboard.press("Enter");
   await expect(row.getByRole("note")).toBeVisible();
-  await page.getByRole("heading").first().click();
+  await page.getByText("Editing household settings", { exact: true }).click();
   await expect(row.getByRole("note")).toHaveCount(0);
   await page.mouse.move(0, 0);
   await expect(row.getByRole("note")).toHaveCount(0);

@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { useEffect, useMemo, useState } from "react";
 import type { Assignment, Chore, Household, User } from "@paydirt/shared";
 import {
-  addSummaries, costStrip, currencyDisplayName, errorMessage, pctChange, periodRange, periodWeeks, screenRate,
+  addSummaries, costStrip, currencyDisplayName, effectiveGoodsRate, errorMessage, pctChange, periodRange, periodWeeks, screenRate,
   householdWeeklyBucks, splitSpend, summarizePeriod, toDollars, weeklyPotential,
 } from "@paydirt/shared";
 import type { PeriodKind, PeriodSummary, SpendSplit } from "@paydirt/shared";
@@ -81,7 +81,7 @@ export function OverviewView({
 
   const potential = kids.map((k) => {
     const ids = new Set(activeAssignments.filter((a) => a.child === k.id).map((a) => a.chore));
-    return { kid: k, p: weeklyPotential(chores.filter((c) => ids.has(c.id)), goodsRate, sRate) };
+    return { kid: k, p: weeklyPotential(chores.filter((c) => ids.has(c.id)), effectiveGoodsRate(k.goods_rate, goodsRate), sRate) };
   });
 
   const weeklyBucks = householdWeeklyBucks(

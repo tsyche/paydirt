@@ -1,6 +1,7 @@
 "use client";
 
 import { CurrencyAmountInput } from "./CurrencyAmountInput";
+import { ActivityHeatmap } from "./ActivityHeatmap";
 import { roundGrit } from "@paydirt/shared";
 import { useGrantStatusRefresh } from "../lib/useGrantStatusRefresh";
 
@@ -52,6 +53,8 @@ import { InboxView } from "./InboxView";
 import { StarterChores } from "./StarterChores";
 import { Celebration } from "./Celebration";
 import { ParentBadgeSummary } from "./ParentBadgeSummary";
+import { TimeAsks } from "./TimeAsks";
+import { assignmentPayLabel, type TimeAsk } from "@paydirt/shared";
 
 const ASSIGN_DRAFT_KEY = "paydirt.assignDraft";
 
@@ -111,6 +114,7 @@ export function Dashboard({
   const [choreQuery, setChoreQuery] = useState("");
   const visibleChores = filterChoresByName(chores, choreQuery);
   const [approvals, setApprovals] = useState<Expanded<Assignment>[]>([]);
+  const [timeAsks, setTimeAsks] = useState<TimeAsk[]>([]);
   const [selectedApprovals, setSelectedApprovals] = useState<Set<string>>(new Set());
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [spend, setSpend] = useState<Expanded<SpendRequest>[]>([]);
@@ -156,6 +160,7 @@ export function Dashboard({
   const confirmApprove = (list: Expanded<Assignment>[]) => {
     const msg = approveTimePrompt(
       list.map((x) => ({
+        assignment: x,
         chore: x.expand?.chore as Chore | undefined,
         kidName: (x.expand?.child as User | undefined)?.display_name,
         timeChoice: x.time_choice,
@@ -170,7 +175,7 @@ export function Dashboard({
   const kidRate = (kid: User) => effectiveGoodsRate(kid.goods_rate, goodsRate);
 
   const reload = useMemo(() => createTrackedRefresh(async () => {
-    const [hh, k, c, archived, a, s, p, grants, bonus, active, recent] = await Promise.all([
+    const [hh, k, c, archived, a, s, p, grants, bonus, active, recent, asks] = await Promise.all([
       client.getHousehold(householdId),
       client.listChildren(householdId),
       client.listChores(householdId),
@@ -182,6 +187,7 @@ export function Dashboard({
       client.listBonusGrants(householdId, 0),
       client.listActiveAssignmentsForHousehold(householdId),
       client.listRecentAssignmentsForHousehold(householdId),
+      client.listPendingTimeAsks(householdId),
     ]);
     const goals = await Promise.all(k.map((kid) => client.listGoals(kid.id)));
     setHousehold(hh);
@@ -192,6 +198,7 @@ export function Dashboard({
     setActiveAssignments(active as Expanded<Assignment>[]);
     setRecentAssignments(recent);
     setApprovals(a as Expanded<Assignment>[]);
+    setTimeAsks(asks);
     const approvable = new Set(a.map(({ id }) => id));
     setSelectedApprovals((selected) => new Set([...selected].filter((id) => approvable.has(id))));
     setSpend(s as Expanded<SpendRequest>[]);
@@ -241,7 +248,7 @@ export function Dashboard({
     (activeByKid[a.child] ??= []).push(a);
   }
 
-  const waitingCount = waitingActionCount({ approvals, spend, proposals, screenGrants, bonusGrants });
+  const waitingCount = waitingActionCount({ approvals, spend, proposals, screenGrants, bonusGrants, timeAsks });
 
   return (
     <div className="app-shell">
@@ -394,6 +401,7 @@ export function Dashboard({
         </>)}
 
         {tab === "approvals" && (<>
+        <TimeAsks asks={timeAsks} kids={kids} nudgesEnabled={household?.time_offer_nudges_enabled} onChanged={reload} />
         {/* ── Pending approvals — priority section ── */}
         <div className="section-priority">
           <div className="row" style={{ flexWrap: "wrap", gap: 8 }}>
@@ -407,11 +415,10 @@ export function Dashboard({
                     className="primary sm"
                     onClick={() => {
                       if (!confirmApprove(approvals.filter((a) => selectedApprovals.has(a.id)))) return;
-                      party();
                       act(() =>
                         Promise.all(
                           [...selectedApprovals].map((id) => client.approveAssignment(id))
-                        ).then(() => {})
+                        ).then(party)
                       );
                     }}
                   >
@@ -422,11 +429,8 @@ export function Dashboard({
                   className="primary sm"
                   onClick={() => {
                     if (!confirmApprove(approvals)) return;
-                    party();
                     act(() =>
-                      Promise.all(approvals.map((a) => client.approveAssignment(a.id))).then(
-                        () => {}
-                      )
+                      Promise.all(approvals.map((a) => client.approveAssignment(a.id))).then(party)
                     );
                   }}
                 >
@@ -472,14 +476,14 @@ export function Dashboard({
                   {(a.expand?.chore as Chore | undefined)?.description && (
                     <details><summary>Instructions</summary><p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{(a.expand?.chore as Chore).description}</p></details>
                   )}
-                  {a.expand?.chore && payMode(a.expand.chore as Chore) !== "bucks" && <div className="muted">{a.time_choice === "use" ? "Use now in 15-minute blocks; remainder saved" : "Bank earned minutes"}</div>}
+                  {a.expand?.chore && (!!a.time_offer_bonus_minutes || payMode(a.expand.chore as Chore) !== "bucks") && <div className="muted">{a.time_choice === "use" && !a.time_offer_bonus_minutes ? "Use now in 15-minute blocks; remainder saved" : "Bank earned minutes"}</div>}
                   {a.due_at && <div className="muted">Due {householdDateTime(a.due_at)}</div>}
                   {!!a.timer_minutes && !!a.submission_note && <p>Kid explanation: {a.submission_note}</p>}
                   {!!a.timer_minutes && <div className="muted">⏱ {a.timer_minutes} min · {timerEvidence(a)}</div>}
                   <div className="muted">
                     {(a.expand?.child as User | undefined)?.display_name ?? "child"}
                     {a.expand?.chore && (
-                      <> · <span className="balance" style={{ fontSize: 13 }}>{payLabel(a.expand.chore as Chore, currencyName)}</span></>
+                      <> · <span className="balance" style={{ fontSize: 13 }}>{assignmentPayLabel(a, a.expand.chore as Chore, currencyName)}</span></>
                     )}
                   </div>
                   {a.needs_help && (
@@ -510,13 +514,12 @@ export function Dashboard({
                   className="primary sm"
                   onClick={() => {
                     if (!confirmApprove([a])) return;
-                    party();
-                    act(() => client.approveAssignment(a.id, a.photo_half_credit ? 50 : 100));
+                    act(() => client.approveAssignment(a.id, a.photo_half_credit ? 50 : 100).then(party));
                   }}
                 >
                   {a.photo_half_credit ? "Approve 50%" : "Approve"}
                 </button>
-                {a.expand?.chore && <PartialCredit chore={a.expand.chore as Chore} currency={currencyName} maxPercent={a.photo_half_credit ? 50 : 99} onApprove={(percent, photos) => act(() => client.approveAssignment(a.id, percent, undefined, photos))} />}
+                {a.expand?.chore && <PartialCredit assignment={a} chore={a.expand.chore as Chore} currency={currencyName} maxPercent={a.photo_half_credit ? 50 : 99} onApprove={(percent, photos) => act(() => client.approveAssignment(a.id, percent, undefined, photos))} />}
                 <ConversationButton assignmentId={a.id} />
 
                 <RejectChoreButton assignmentId={a.id} />
@@ -643,7 +646,7 @@ export function Dashboard({
                   <div className="muted">
                     {kid?.display_name ?? "child"} ·{" "}
                     <span className="balance" style={{ fontSize: 13 }}>
-                      +{chore ? payLabel(chore, currencyName, a.credit_percent) : "?"}
+                      +{chore ? assignmentPayLabel(a, chore, currencyName, a.credit_percent) : "?"}
                       {a.credit_percent && a.credit_percent < 100 ? ` (${a.credit_percent}% credit)` : ""}
                     </span>
                   </div>
@@ -670,7 +673,7 @@ export function Dashboard({
               <div className="inline" style={{ marginTop: 10 }}>
                 <ConversationButton assignmentId={a.id} />
                 <ArchiveButton kind="assignment" id={a.id} label={chore?.name ?? "chore"} />
-                {(!chore || payMode(chore) === "bucks") && <button
+                {!a.time_offer_bonus_minutes && (!chore || payMode(chore) === "bucks") && <button
                   className="danger sm"
                   onClick={() => {
                     const prompt = undoApprovalPrompt(chore?.name, chore?.reward, kid?.display_name, currencyName);
@@ -758,7 +761,7 @@ export function Dashboard({
             <LedgerView household={household} initialKidId={ledgerKid} />
           </>
         )}
-        {tab === "alerts" && <InboxView userId={user.id} />}
+        {tab === "alerts" && <InboxView userId={user.id} onOpenTimeAsks={() => setTab("approvals")} />}
       </main>
 
 <Celebration trigger={celebrate} />
@@ -2380,7 +2383,7 @@ function KidEarnings({ kid, currencyName, onMore }: { kid: User; currencyName: s
           <div className="goal-row" key={a.id}>
             <span className="goal-name-static">{chore?.name ?? "Chore"}{a.reaction ? ` ${a.reaction}` : ""}<small className="muted" style={{ display: "block" }}>{householdDateTime(a.approved_at || a.updated)}</small></span>
             <ConversationButton assignmentId={a.id} />
-            <span className="goal-progress muted">+{chore ? payLabel(chore, currencyName) : "?"}</span>
+            <span className="goal-progress muted">+{chore ? assignmentPayLabel(a, chore, currencyName, a.credit_percent) : "?"}</span>
           </div>
         );
       })}
@@ -2407,12 +2410,12 @@ function KidChores({ assignments, currencyName }: { assignments: Expanded<Assign
           return (
             <div className="goal-row" key={a.id}>
               <span className="goal-name-static">
-                {chore?.race ? "🏁 " : ""}
+                {chore?.race && !a.time_offer_bonus_minutes ? "🏁 " : ""}
                 {chore?.name ?? "Chore"}
               </span>
               <ConversationButton assignmentId={a.id} />
               <span className="goal-progress muted">
-                {chore ? payLabel(chore, currencyName) : ""} · {STATUS[a.status] ?? a.status}
+                {chore ? assignmentPayLabel(a, chore, currencyName) : ""} · {STATUS[a.status] ?? a.status}
               </span>
             </div>
           );
@@ -2478,6 +2481,7 @@ function ActivityReport({
       </button>
       {open && (
         <div>
+          <ActivityHeatmap kids={kids} currencyName={currencyName} />
           <div className="inline" style={{ marginBottom: 12 }}>
             <button className="sm" onClick={() => shiftMonth(-1)}>‹</button>
             <span style={{ fontWeight: 600, minWidth: 140, textAlign: "center" }}>{monthLabel}</span>

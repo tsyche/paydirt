@@ -214,6 +214,11 @@ function runTick(app) {
   runRecurring(app, now);
 
   for (const hh of listHouseholds(app)) {
+    try {
+      require(__hooks + "/lib/economyAlerts.js").pushDeferred(app, hh);
+    } catch (err) {
+      app.logger().error("Weekly economy alert delivery failed", "error", String(err));
+    }
     if (hh.getBool("paused")) continue;
     require(`${__hooks}/lib/shopping.js`).notifyShoppingParents(app, hh);
     const wallNow = calendar.wall(hh, now);
@@ -270,7 +275,7 @@ function runTick(app) {
       if (nowHM < reminderTime) continue;
       const open = app.findRecordsByFilter(
         "assignments",
-        "chore = {:c} && status = 'assigned'",
+        "chore = {:c} && status = 'assigned' && time_offer_bonus_minutes = 0",
         "",
         0,
         0,
@@ -299,7 +304,7 @@ function runTick(app) {
     for (const chore of dueChores) {
       const open = app.findRecordsByFilter(
         "assignments",
-        "chore = {:c} && status = 'assigned'",
+        "chore = {:c} && status = 'assigned' && time_offer_bonus_minutes = 0",
         "",
         0,
         0,
@@ -415,7 +420,7 @@ function assignRecurring(app, now) {
         // Build a map of childId → most recent assignment for this chore.
         const history = app.findRecordsByFilter(
           "assignments",
-          "chore = {:c}",
+          "chore = {:c} && time_offer_bonus_minutes = 0",
           "-created",
           0,
           0,
@@ -462,7 +467,7 @@ function assignRecurring(app, now) {
           // Skip if the kid already has an open assignment for this chore.
           const open = app.findRecordsByFilter(
             "assignments",
-            "chore = {:c} && child = {:kid} && status != 'approved' && status != 'closed'" +
+            "chore = {:c} && child = {:kid} && time_offer_bonus_minutes = 0 && status != 'approved' && status != 'closed'" +
               (daily ? " && (status != 'completed' || created >= {:today})" : ""),
             "",
             1,

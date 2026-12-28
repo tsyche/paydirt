@@ -9,7 +9,7 @@ onRecordAfterUpdateSuccess((e) => {
   const becameApproved =
     e.record.getString("status") === "approved" &&
     e.record.original().getString("status") !== "approved";
-  if (!becameApproved) {
+  if (!becameApproved || e.record.getInt("time_offer_bonus_minutes") > 0) {
     e.next();
     return;
   }
@@ -23,7 +23,7 @@ onRecordAfterUpdateSuccess((e) => {
   const winner = e.app.findRecordById("users", e.record.getString("child"));
   const siblings = e.app.findRecordsByFilter(
     "assignments",
-    "chore = {:chore} && id != {:id} && (status = 'assigned' || status = 'completed' || status = 'rejected')",
+    "chore = {:chore} && id != {:id} && time_offer_bonus_minutes = 0 && (status = 'assigned' || status = 'completed' || status = 'rejected')",
     "",
     0,
     0,

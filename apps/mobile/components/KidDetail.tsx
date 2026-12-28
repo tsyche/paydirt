@@ -29,7 +29,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import type { Assignment, Chore, Household, SavingsGoal, User, BonusMode } from "@paydirt/shared";
 import { dollarBankWarningLevel, dollarBankWarningTitle, adjustmentToGrit, currencyAmountPreview, type AdjustmentUnit } from "@paydirt/shared";
 import { GoalEditor } from "./GoalEditor";
-import { goalProgressTarget, goalTargetLabel, KUDOS_REASON_MAX, avatarUrl, currencyDisplayName, featureTip, errorMessage, kidAccent, kudosDefaultBucks, payLabel, householdDateTime, effectiveGoodsRate, formatTime12, validateBalanceAdjustment, validKudosReward, submitAdjustBonus, partialBonusMessage } from "@paydirt/shared";
+import { goalProgressTarget, goalTargetLabel, KUDOS_REASON_MAX, avatarUrl, currencyDisplayName, featureTip, errorMessage, kidAccent, kudosDefaultBucks, assignmentPayLabel, householdDateTime, effectiveGoodsRate, formatTime12, validateBalanceAdjustment, validKudosReward, submitAdjustBonus, partialBonusMessage } from "@paydirt/shared";
 import { client } from "../lib/client";
 import { isNetworkError } from "../lib/reachability";
 import { useReachability } from "../lib/useReachability";
@@ -368,7 +368,7 @@ export function KidDetail({
                 key={a.id}
                 title={`${a.expand?.chore?.name ?? "Chore"}${a.reaction ? `  ${a.reaction}` : ""}`}
                 detail={householdDateTime(a.approved_at || a.updated)}
-                reward={`+${a.expand?.chore ? payLabel(a.expand.chore, "", a.credit_percent) : "?"}${a.credit_percent && a.credit_percent < 100 ? ` (${a.credit_percent}%)` : ""}`}
+                reward={`+${a.expand?.chore ? assignmentPayLabel(a, a.expand.chore, "", a.credit_percent) : "?"}${a.credit_percent && a.credit_percent < 100 ? ` (${a.credit_percent}%)` : ""}`}
               >
                 <ConversationButton assignmentId={a.id} />
               </ChoreSummaryCard>
@@ -397,7 +397,8 @@ export function KidDetail({
             <Card key={a.id} style={styles.card}>
               <Card.Content style={styles.rowBetween}>
                 <Text variant="titleSmall" style={styles.flex}>
-                  {a.expand?.chore?.race ? "🏁 " : ""}{a.expand?.chore?.name ?? "Chore"}
+                  {a.expand?.chore?.race && !a.time_offer_bonus_minutes ? "🏁 " : ""}{a.expand?.chore?.name ?? "Chore"}
+                  {!!a.time_offer_bonus_minutes && a.expand?.chore ? ` · ${assignmentPayLabel(a, a.expand.chore, currencyName)}` : ""}
                 </Text>
                 <ConversationButton assignmentId={a.id} />
                 <Chip compact>{STATUS_LABEL[a.status] ?? a.status}</Chip>

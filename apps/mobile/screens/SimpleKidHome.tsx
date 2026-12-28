@@ -8,6 +8,9 @@ import { createRefreshQueue, kidBankSummary } from "@paydirt/shared";
 import { useGrantStatusRefresh } from "../lib/useGrantStatusRefresh";
 import { ConversationButton } from "../components/ChoreConversation";
 import { EarnedTimeBank } from "../components/EarnedTimeBank";
+import { ActivityHeatmap } from "../components/ActivityHeatmap";
+import { KidTimeAsk } from "../components/TimeAsks";
+import { assignmentPayLabel } from "@paydirt/shared";
 import { chooseTimeReward } from "../lib/chooseTimeReward";
 import { OccurrenceLabel } from "../components/OccurrenceLabel";
 import { HelpRequestButton } from "../components/HelpRequestButton";
@@ -33,7 +36,7 @@ import {
   screenCost,
   bankView,
   screenRate,
-  shouldCelebrate, errorMessage, kidAccent, payLabel, effectiveGoodsRate } from "@paydirt/shared";
+  shouldCelebrate, errorMessage, kidAccent, effectiveGoodsRate } from "@paydirt/shared";
 import { client } from "../lib/client";
 import { choosePhotoProof, completeWithoutPhoto, takePhotoAndComplete } from "../lib/completeWithPhoto";
 import { useRealtimeResume } from "../lib/useRealtimeResume";
@@ -230,7 +233,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
     try {
       const assignment = assignments.find((a) => a.id === id);
       const chore = assignment?.expand?.chore;
-      const proof = assignment?.status === "rejected" ? "photo" : await choosePhotoProof(chore, currencyName);
+      const proof = assignment?.status === "rejected" ? "photo" : await choosePhotoProof(chore, currencyName, assignment);
       if (!proof) return;
       const choice = await chooseTimeReward(chore);
       if (!choice) return;
@@ -288,6 +291,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
           balance,
         }, earnedBadges)} streakDays={me.streak_count ?? 0} kudos={kudos} currency={currencyName} household={badgeHousehold} />}
         <MyBank childId={householdRate === null ? undefined : user.id} expiringGrit={expiringGrit} earnedTime={<EarnedTimeBank childId={user.id} kidControl />} balance={balance} currency={currencyName} goodsRate={goodsRate} screenRate={rate} assignments={assignments} goals={bankGoals} requests={bankRequests} grants={bankGrants} simple />
+        {!readOnly && <KidTimeAsk key={user.id} childId={user.id} simple />}
 
         <Surface style={styles.choreCard} elevation={2}>
           <Text style={styles.choreEmoji}>📱</Text>
@@ -335,7 +339,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
             {!!a.due_at && <Text>Due {householdDateTime(a.due_at)}</Text>}
             {a.expand?.chore ? (
               <Text style={[styles.choreReward, { color: accentColor }]}>
-                +{payLabel(a.expand.chore, user.avatar_emoji || "💰")}
+                +{assignmentPayLabel(a, a.expand.chore, user.avatar_emoji || "💰")}
               </Text>
             ) : null}
             {a.timer_minutes ? <ChoreTimer assignment={a} onStarted={reload} onComplete={async (note) => {
@@ -406,10 +410,12 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
           </Surface>
         ))}
 
+        {badgeHousehold && <ActivityHeatmap childIds={[user.id]} currencyName={currencyName} monthOnly revision={history} />}
         {history.length > 0 && <View style={{ gap: 8 }}>
           <Text variant="titleLarge">Past chores</Text>
           {history.slice(0, historyLimit).map((a) => <Surface key={a.id} style={styles.choreCard}>
             <Text style={styles.choreName}>{a.expand?.chore?.name || "Chore"}</Text>
+            {!!a.time_offer_bonus_minutes && a.expand?.chore && <Text>{assignmentPayLabel(a, a.expand.chore, currencyName, a.credit_percent)}</Text>}
             <ConversationButton assignmentId={a.id} />
           </Surface>)}
           {history.length > historyLimit && <Button onPress={() => setHistoryLimit(historyLimit + 10)}>Show more past chores</Button>}

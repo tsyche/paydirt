@@ -3,7 +3,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Notifications from "expo-notifications";
 import * as ImagePicker from "expo-image-picker";
 import * as FileSystem from "expo-file-system/legacy";
-import { Collections, payLabel, type Chore } from "@paydirt/shared";
+import { assignmentPartialPay, assignmentPayLabel, Collections, payLabel, type Assignment, type Chore } from "@paydirt/shared";
 import { client, pbUrl } from "./client";
 
 async function cancelTimerReminder(assignmentId: string) {
@@ -17,9 +17,11 @@ export async function completeWithoutPhoto(assignmentId: string, timeChoice: "ba
   return assignment;
 }
 
-export function choosePhotoProof(chore: Chore | undefined, currency: string): Promise<"photo" | "half" | null> {
-  const reward = chore?.photo_required && chore.photo_half_credit ? payLabel(chore, currency, 50) : "";
-  if (!reward) return Promise.resolve("photo");
+export function choosePhotoProof(chore: Chore | undefined, currency: string, assignment?: Assignment): Promise<"photo" | "half" | null> {
+  if (!chore?.photo_required || !chore.photo_half_credit) return Promise.resolve("photo");
+  const pay = assignmentPartialPay(assignment, chore, 50);
+  if (!(pay.bucks || pay.minutes || pay.bonusMinutes)) return Promise.resolve("photo");
+  const reward = assignment ? assignmentPayLabel(assignment, chore, currency, 50) : payLabel(chore, currency, 50);
   return new Promise((resolve) => Alert.alert("Photo proof", `Without a photo, a parent can approve up to half credit (${reward}).`, [
     { text: "Cancel", style: "cancel", onPress: () => resolve(null) },
     { text: "Add a photo", onPress: () => resolve("photo") },

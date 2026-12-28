@@ -16,6 +16,7 @@ export const Collections = {
   ChoreTemplates: "chore_templates",
   Inbox: "inbox",
   TimeGrants: "time_grants",
+  TimeAsks: "time_asks",
   TimeLedger: "time_ledger",
   TimeRedemptions: "time_redemptions",
   ShoppingItems: "shopping_items",

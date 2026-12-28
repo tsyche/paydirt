@@ -17,6 +17,12 @@ export interface Household extends BaseRecord {
   currency_name?: string;
   /** Notify a kid when their balance crosses this. 0/unset = off. */
   bank_threshold?: number;
+  /** Warn parents when a kid's weekly potential in dollars exceeds this. 0/unset = off. */
+  weekly_potential_alert_dollars?: number;
+  /** Warn parents when a kid's weekly chore earnings in dollars exceed this. 0/unset = off. */
+  weekly_earned_alert_dollars?: number;
+  /** Warn parents when a kid's weekly bought and earned screen minutes exceed this. 0/unset = off. */
+  weekly_screen_alert_minutes?: number;
   /** Earned rewards lapse after this many days (daily cron). 0/unset = off. */
   expiry_days?: number;
   /** Bucks per $1 for physical-goods conversion display. 0/unset = off. */
@@ -58,6 +64,9 @@ export interface Household extends BaseRecord {
   grant_timezone?: string;
   grant_expiry_days?: number;
   time_bank_cap_minutes?: number;
+  time_offer_daily_cap_minutes?: number;
+  time_offer_nudges_enabled?: boolean;
+  time_offer_nudge_daily_limit?: number;
 }
 
 // ─── Users ───────────────────────────────────────────────────────────────────
@@ -184,6 +193,12 @@ export type AssignmentStatus = "assigned" | "completed" | "approved" | "rejected
  * One chore can have multiple assignments (one per child).
  */
 export interface Assignment extends BaseRecord {
+  time_offer_bonus_minutes?: number;
+  time_offer_pay_mode?: "bucks" | "time" | "both";
+  time_offer_bucks?: number;
+  time_offer_normal_minutes?: number;
+  time_offer_awarded_minutes?: number;
+  time_offer_awarded_at?: string;
   submission_note?: string;
   time_choice?: "bank" | "use";
   /** Duration snapshotted when assigned; server clock owns the start. */
@@ -221,6 +236,30 @@ export interface Assignment extends BaseRecord {
   nudged_at?: string;
   /** Pending swap offer to a sibling; they accept (take over) or decline. */
   swap_to?: string; // -> users.id
+}
+
+export const TIME_ASK_NOTE_MAX = 240;
+export const TIME_ASK_DENIALS = ["Not today", "Try again later", "Screen time is done for today"] as const;
+export type TimeAskDenial = (typeof TIME_ASK_DENIALS)[number];
+
+export interface TimeAsk extends BaseRecord {
+  household: string;
+  child: string;
+  origin: "ask" | "nudge";
+  status: "pending" | "offered" | "denied";
+  note?: string;
+  assignment?: string;
+  bonus_minutes?: number;
+  denial_reason?: TimeAskDenial;
+  resolved_at?: string;
+  resolved_by?: string;
+}
+
+export interface TimeOfferSuggestion {
+  id: string;
+  name: string;
+  minutes: number;
+  last_approved_at: string;
 }
 
 // ─── Savings Goals ───────────────────────────────────────────────────────────

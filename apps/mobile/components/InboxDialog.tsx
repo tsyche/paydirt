@@ -9,7 +9,12 @@ import { client } from "../lib/client";
 import { ArchiveRow, useArchives } from "./ArchiveActions";
 import { ArchiveHistory } from "./ArchiveHistory";
 
-export function InboxDialog({ userId, visible, onDismiss }: { userId: string; visible: boolean; onDismiss: () => void }) {
+export function InboxDialog({ userId, visible, onDismiss, onOpenTimeAsks }: {
+  userId: string;
+  visible: boolean;
+  onDismiss: () => void;
+  onOpenTimeAsks?: () => void;
+}) {
   const readOnly = !!useKidPreview();
   const [items, setItems] = useState<InboxItem[]>([]);
   const [error, setError] = useState("");
@@ -49,6 +54,10 @@ export function InboxDialog({ userId, visible, onDismiss }: { userId: string; vi
             <Text variant="titleSmall">{item.title}</Text>
             {!!item.body && <Text>{item.body}</Text>}
             <ConversationLink source={item.source} onOpen={onDismiss} />
+            {!readOnly && item.type === "time_ask" && onOpenTimeAsks && <Button onPress={() => {
+              onDismiss();
+              onOpenTimeAsks();
+            }}>Open time requests</Button>}
             <Text variant="labelSmall">{householdDateTime(item.created)}</Text>
           </View>
         </ArchiveRow>)}

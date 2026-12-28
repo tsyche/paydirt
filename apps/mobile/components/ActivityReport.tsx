@@ -5,6 +5,7 @@ import { Button, Card, Text } from "react-native-paper";
 import type { MonthActivity, User } from "@paydirt/shared";
 import { summarizeMonthActivity, householdWallDate } from "@paydirt/shared";
 import { client } from "../lib/client";
+import { ActivityHeatmap } from "./ActivityHeatmap";
 
 /** Monthly per-kid activity summary (chores, earned, spent, streak peak). Mirrors the web report. */
 export function ActivityReport({ kids, currencyName }: { kids: User[]; currencyName: string }) {
@@ -49,6 +50,7 @@ export function ActivityReport({ kids, currencyName }: { kids: User[]; currencyN
       </Button>
       {open && (
         <View style={styles.body}>
+          <ActivityHeatmap childIds={kids.map((kid) => kid.id)} currencyName={currencyName} revision={kids} />
           <View style={styles.row}>
             <Button compact onPress={() => shift(-1)} accessibilityLabel="Previous month">◀</Button>
             <Text variant="titleSmall">

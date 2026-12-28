@@ -9,6 +9,7 @@ import { Collections } from "./collections";
 import { resumeRealtime as forceRealtimeResume, type RealtimeLike } from "./realtime";
 import { choreLimit, limitWindowDays, limitWindowStart, type LimitWarning, type RecentAssignmentRow } from "./choreLimit";
 import { localDateInstant, localDateKey, householdMonthRange, setHouseholdTimeZone } from "./dates";
+import { activityQueryRange, bucketByDay, type ActivityRange } from "./activity";
 import { screenCost, screenDescription, type ScreenPreset } from "./screenTime";
 import type { ArchivedItem, ArchiveKind } from "./archives";
 import { visibleHistoryPage, type HistoryPage, type ScreenGrantHistoryRow } from "./history";
@@ -28,6 +29,9 @@ import type {
   KudosAward,
   SavingsGoal,
   SpendRequest,
+  TimeAsk,
+  TimeAskDenial,
+  TimeOfferSuggestion,
   TimeGrant,
   TimeRedemption,
   User,
@@ -183,7 +187,7 @@ export class PaydirtClient {
   private listChoresByActive(householdId: string, active: boolean): Promise<Chore[]> {
     return this.pb.collection(Collections.Chores).getFullList<Chore>({
       filter: this.pb.filter("household = {:hh} && active = {:active}", { hh: householdId, active }),
-      sort: "name",
+      sort: "name,id",
     });
   }
 
@@ -225,7 +229,7 @@ export class PaydirtClient {
     const out: LimitWarning[] = [];
     for (const childId of childIds) {
       const { totalItems } = await this.pb.collection(Collections.Assignments).getList(1, 1, {
-        filter: this.pb.filter("chore = {:c} && child = {:k} && status != 'closed' && created >= {:t}", {
+        filter: this.pb.filter("chore = {:c} && child = {:k} && time_offer_bonus_minutes = 0 && status != 'closed' && created >= {:t}", {
           c: choreId,
           k: childId,
           t: cutoff,
@@ -271,7 +275,7 @@ export class PaydirtClient {
   listRecentAssignmentsForHousehold(householdId: string): Promise<RecentAssignmentRow[]> {
     const since = new Date(Date.now() - 31 * 86400e3);
     return this.pb.collection(Collections.Assignments).getFullList<RecentAssignmentRow>({
-      filter: this.pb.filter("chore.household = {:hh} && status != 'closed' && created >= {:t}", { hh: householdId, t: since }),
+      filter: this.pb.filter("chore.household = {:hh} && time_offer_bonus_minutes = 0 && status != 'closed' && created >= {:t}", { hh: householdId, t: since }),
       fields: "chore,child,created",
     });
   }
@@ -498,7 +502,7 @@ export class PaydirtClient {
   listTransactionsForMonth(userId: string, year: number, month: number): Promise<CurrencyTransaction[]> {
     const { start, end } = householdMonthRange(year, month);
     return this.pb.collection(Collections.CurrencyTransactions).getFullList<CurrencyTransaction>({
-      filter: this.pb.filter("user = {:u} && created >= {:s} && created < {:e}", { u: userId, s: start, e: end }),
+      filter: this.pb.filter("user = {:u} && created >= {:s} && created < {:e}", { u: userId, s: new Date(start), e: new Date(end) }),
       sort: "-created",
     });
   }
@@ -515,7 +519,7 @@ export class PaydirtClient {
     return this.pb.collection(Collections.Assignments).getFullList<Assignment>({
       filter: this.pb.filter(
         "child = {:c} && status = 'approved' && approved_at >= {:s} && approved_at < {:e}",
-        { c: childId, s: start, e: end }
+        { c: childId, s: new Date(start), e: new Date(end) }
       ),
       sort: "-approved_at",
       expand: "chore",
@@ -553,6 +557,33 @@ export class PaydirtClient {
       ),
     );
     return lists.flat();
+  }
+
+  /** Calendar data includes only current approvals and their posted Grit. */
+  async getActivityDays(childIds: readonly string[], range: ActivityRange) {
+    const user = this.currentUser;
+    const ids = user?.role === "child" ? [user.id] : [...new Set(childIds)];
+    const { start, end } = activityQueryRange(range);
+    const results = await Promise.all(ids.map(async (child) => {
+      const parameters = { child, start, end };
+      return Promise.all([
+        this.pb.collection(Collections.Assignments).getFullList<Assignment>({
+          filter: this.pb.filter(
+            "child = {:child} && status = 'approved' && approved_at >= {:start} && approved_at < {:end}",
+            parameters,
+          ),
+          fields: "id,child,approved_at",
+        }),
+        this.pb.collection(Collections.CurrencyTransactions).getFullList<CurrencyTransaction>({
+          filter: this.pb.filter(
+            "user = {:child} && related_assignment.status = 'approved' && related_assignment.approved_at >= {:start} && related_assignment.approved_at < {:end}",
+            parameters,
+          ),
+          fields: "id,user,related_assignment,amount",
+        }),
+      ]);
+    }));
+    return bucketByDay(results.flatMap(([assignments]) => assignments), results.flatMap(([, transactions]) => transactions), range);
   }
 
   /** Approved spend requests resolved in [start, end) for several kids, for the overview's screen-vs-goods split. */
@@ -884,6 +915,56 @@ export class PaydirtClient {
 
   confirmBonusGrant(id: string): Promise<TimeGrant> {
     return this.pb.collection(Collections.TimeGrants).update<TimeGrant>(id, { grant_status: "manual_done" });
+  }
+
+  listTimeAsks(child: string, limit = 1): Promise<TimeAsk[]> {
+    return this.pb.collection(Collections.TimeAsks).getList<TimeAsk>(1, limit, {
+      filter: this.pb.filter("child = {:child}", { child }),
+      sort: "-updated,-id",
+    }).then((page) => page.items);
+  }
+
+  async listCurrentTimeAsks(child: string): Promise<TimeAsk[]> {
+    const [pending, latest] = await Promise.all([
+      this.pb.collection(Collections.TimeAsks).getList<TimeAsk>(1, 1, {
+        filter: this.pb.filter("child = {:child} && status = 'pending'", { child }),
+      }).then((page) => page.items),
+      this.listTimeAsks(child),
+    ]);
+    return [...pending, ...latest.filter((row) => row.id !== pending[0]?.id)];
+  }
+
+  listPendingTimeAsks(household: string): Promise<TimeAsk[]> {
+    return this.pb.collection(Collections.TimeAsks).getFullList<TimeAsk>({
+      filter: this.pb.filter("household = {:household} && status = 'pending'", { household }),
+      sort: "created,id",
+    });
+  }
+
+  subscribeToTimeAsks(child: string, onChange: () => void): Promise<() => Promise<void>> {
+    return this.pb.collection(Collections.TimeAsks).subscribe("*", onChange, {
+      filter: this.pb.filter("child = {:child}", { child }),
+    });
+  }
+
+  askForTime(note?: string): Promise<TimeAsk> {
+    return this.pb.send("/api/paydirt/time-asks", { method: "POST", body: { note } });
+  }
+
+  getTimeOfferSuggestions(child: string): Promise<TimeOfferSuggestion[]> {
+    return this.pb.send(`/api/paydirt/time-asks/suggestions/${encodeURIComponent(child)}`, { method: "GET" });
+  }
+
+  offerTimeChore(id: string, chore: string, minutes: number): Promise<TimeAsk> {
+    return this.pb.send(`/api/paydirt/time-asks/${encodeURIComponent(id)}/offer`, { method: "POST", body: { chore, minutes } });
+  }
+
+  denyTimeAsk(id: string, reason: TimeAskDenial): Promise<TimeAsk> {
+    return this.pb.send(`/api/paydirt/time-asks/${encodeURIComponent(id)}/deny`, { method: "POST", body: { reason } });
+  }
+
+  nudgeTimeChore(child: string, chore: string, minutes: number): Promise<TimeAsk> {
+    return this.pb.send("/api/paydirt/time-asks/nudge", { method: "POST", body: { child, chore, minutes } });
   }
 
   /** Stable requestKey lets a failed network response be retried without paying twice. */
@@ -1289,6 +1370,7 @@ export class PaydirtClient {
       this.pb.collection(Collections.ChoreProposals).subscribe("*", onChange, {
         filter: hhFilter,
       }),
+      this.pb.collection(Collections.TimeAsks).subscribe("*", onChange, { filter: hhFilter }),
       this.pb.collection(Collections.TimeGrants).subscribe("*", onChange, {
         filter: this.pb.filter("child.household = {:hh}", { hh: householdId }),
       }),

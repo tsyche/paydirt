@@ -3,11 +3,14 @@ import { describe, expect, it } from "vitest";
 import { kidTabForNotificationType, parseNotificationType, tabForNotificationType } from "./deepLinks";
 
 it("routes actionable alerts to the place that resolves them", () => {
-  for (const type of ["chore_completed", "chore_proposed", "chore_help", "chore_reply", "spend_requested", "grant_manual"]) {
+  for (const type of ["chore_completed", "chore_proposed", "chore_help", "chore_reply", "spend_requested", "grant_manual", "time_ask"]) {
     expect(tabForNotificationType(type)).toBe("approvals");
   }
   for (const type of ["chore_assigned", "chore_rejected"]) {
     expect(kidTabForNotificationType(type)).toBe("chores");
+  }
+  for (const type of ["time_offer", "time_ask_denied"]) {
+    expect(kidTabForNotificationType(type)).toBe("home");
   }
 });
 

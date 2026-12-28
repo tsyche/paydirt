@@ -27,6 +27,7 @@ const TYPE_TO_TAB: Partial<Record<string, ParentTab>> = {
   chore_reply: "approvals",
   spend_requested: "approvals",
   grant_manual: "approvals",
+  time_ask: "approvals",
 };
 
 // Extracts the `type` query param from a paydirt:// notification deep link.
@@ -65,6 +66,8 @@ const TYPE_TO_KID_TAB: Partial<Record<string, KidTab>> = {
   broadcast: "family",
   chore_assigned: "chores",
   chore_rejected: "chores",
+  time_offer: "home",
+  time_ask_denied: "home",
 };
 
 // Kid-app counterpart of tabForNotificationType: a tapped broadcast opens the Family tab.

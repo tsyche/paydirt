@@ -81,6 +81,10 @@ onRecordCreateRequest((e) => {
   if (e.record.getString("badge_key") || e.record.getBool("badge_backfill")) {
     throw new ForbiddenError("Badge rewards are posted by the server.");
   }
+  if (!e.hasSuperuserAuth() && (e.record.getString("type") !== "manual_adjustment" ||
+      e.record.getString("related_assignment") || e.record.getString("related_spend_request"))) {
+    throw new ForbiddenError("Chore earnings and purchase entries are posted by the server.");
+  }
   const amount = e.record.getFloat("amount");
   if (!Number.isFinite(amount) || amount === 0) throw new BadRequestError("Enter a non-zero amount.");
   const app = e.app;
@@ -141,7 +145,7 @@ onRecordCreate((e) => {
 onRecordAfterUpdateSuccess((e) => {
   if (e.record.getString("status") === "approved" && e.record.original().getString("status") !== "approved") {
     const chore = e.app.findRecordById("chores", e.record.getString("chore"));
-    const pay = require(__hooks + "/lib/chorePay.js").partialPay(chore, e.record.getFloat("credit_percent") || 100);
+    const pay = require(__hooks + "/lib/chorePay.js").assignmentPay(e.record, chore, e.record.getFloat("credit_percent") || 100);
     if (pay.minutes > 0 && pay.bucks <= 0) {
       const child = e.app.findRecordById("users", e.record.getString("child"));
       const household = e.app.findRecordById("households", child.getString("household"));

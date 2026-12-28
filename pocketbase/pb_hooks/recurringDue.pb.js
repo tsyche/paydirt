@@ -1,5 +1,6 @@
 /// <reference path="../pb_data/types.d.ts" />
 onRecordCreate((e) => {
+  if (e.record.getInt("time_offer_bonus_minutes") > 0) { e.next(); return; }
   const chore = e.app.findRecordById("chores", e.record.getString("chore"));
   const { nextDue } = require(__hooks + "/lib/recurringDue.js");
   const calendar = require(__hooks + "/lib/calendar.js");

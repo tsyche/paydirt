@@ -51,12 +51,22 @@ function partialPay(record, percent) {
     minutes: Math.floor(pay.minutes * percent / 100 / 5) * 5,
   };
 }
+
+function assignmentPay(assignment, chore, percent) {
+  const offered = assignment.getInt("time_offer_bonus_minutes");
+  if (!offered) return { ...partialPay(chore, percent), bonusMinutes: 0 };
+  const bonusMinutes = Math.floor(offered * percent / 100 / MINUTES_STEP) * MINUTES_STEP;
+  const regularMinutes = Math.floor(assignment.getInt("time_offer_normal_minutes") * percent / 100 / MINUTES_STEP) * MINUTES_STEP;
+  const bucks = Math.round(assignment.getFloat("time_offer_bucks") * percent) / 100;
+  return { bucks, minutes: regularMinutes + bonusMinutes, bonusMinutes };
+}
+
 function approvalCredit(assignment, chore, requested) {
   if (!Number.isInteger(requested) || requested < 1 || requested > 100) {
     throw new BadRequestError("Credit must be between 1 and 100 percent.");
   }
   const effective = assignment.getBool("photo_half_credit") ? Math.min(50, requested) : requested;
-  const pay = partialPay(chore, effective);
+  const pay = assignmentPay(assignment, chore, effective);
   if (pay.bucks <= 0 && pay.minutes <= 0) {
     throw new BadRequestError("This percentage pays nothing. Choose a higher percentage.");
   }
@@ -65,7 +75,7 @@ function approvalCredit(assignment, chore, requested) {
 function awardGrit(app, assignment) {
   const chore = app.findRecordById("chores", assignment.getString("chore"));
   const percent = assignment.getFloat("credit_percent") || 100;
-  const { bucks } = partialPay(chore, percent);
+  const { bucks } = assignmentPay(assignment, chore, percent);
   if (bucks <= 0) return;
   const credit = new Record(app.findCollectionByNameOrId("currency_transactions"));
   credit.set("user", assignment.getString("child"));
@@ -76,4 +86,4 @@ function awardGrit(app, assignment) {
   app.save(credit);
 }
 
-module.exports = { awardGrit, normalizePay, validatePay, enforce, partialPay, approvalCredit };
+module.exports = { awardGrit, normalizePay, validatePay, enforce, partialPay, approvalCredit, assignmentPay };

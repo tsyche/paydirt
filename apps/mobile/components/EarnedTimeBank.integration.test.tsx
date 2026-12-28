@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createServer } from "node:net";
 import PocketBase from "pocketbase";
-import { PaydirtClient } from "@paydirt/shared";
+import { activityRange, getHouseholdTimeZone, PaydirtClient, setHouseholdTimeZone, type User } from "@paydirt/shared";
 import { timeBankOccupiedMinutes, timeBankTotals } from "@paydirt/shared";
 
 
@@ -857,5 +857,161 @@ describe("Native earned-time controls (real PocketBase)", () => {
       await kid.login("child1@test.local", "password123");
     }
   });
+
+  it.each([false, true])("lets a kid ask for more time without paying (simple=%s)", async (simple) => {
+    const { KidHome } = await import("../screens/KidHome");
+    const { SimpleKidHome } = await import("../screens/SimpleKidHome");
+    const Screen = simple ? SimpleKidHome : KidHome;
+    const email = simple ? "time-ask-simple@test.local" : "time-ask-standard@test.local";
+    const note = "Could I do another chore for time?";
+    await admin.collection("users").create({
+      household: parent.currentUser!.household, role: "child",
+      display_name: simple ? "Simple ask kid" : "Standard ask kid",
+      email, verified: true, password: "password123", passwordConfirm: "password123",
+    });
+    const user = await kid.login(email, "password123");
+    let view!: ReactTestRenderer;
+    try {
+      const before = await kid.getTimeBank(user.id);
+      if (simple) await parent.updateHousehold(user.household, { time_offer_nudges_enabled: true });
+      await act(async () => { view = create(<Screen user={user} onLogout={() => {}} />); });
+      await settle(view, "My Bank");
+      const ask = view.root.findAllByType("button").find((node) =>
+        node.props.accessibilityLabel === "Ask for more time" || node.props.children === "Ask for more time");
+      expect(ask, "Ask for more time").toBeDefined();
+      await act(async () => ask!.props.onPress());
+      const noteInput = view.root.findAllByType("input").find((node) => node.props.label === "Optional note");
+      expect(noteInput, "Optional note").toBeDefined();
+      await act(async () => noteInput!.props.onChangeText(note));
+      await act(async () => button(view, "Send request").props.onPress());
+      await settle(view, "Waiting for a parent");
+      expect(button(view, "Ask for more time").props.disabled).toBe(true);
+
+      const requests = await admin.collection("time_asks").getFullList({
+        filter: admin.filter("child = {:child}", { child: user.id }),
+      });
+      expect(requests).toHaveLength(1);
+      expect(requests[0]).toMatchObject({ child: user.id, household: user.household, note, status: "pending" });
+      expect(await kid.getBalance(user.id)).toBe(0);
+      const after = await kid.getTimeBank(user.id);
+      expect(after.ledger).toEqual(before.ledger);
+      expect(after.grants).toEqual(before.grants);
+
+      const chore = await parent.createChore({
+        household: user.household, name: "Wipe the table", active: true, type: "oneoff", reward: 5,
+      });
+      if (simple) {
+        await act(async () => {
+          await parent.denyTimeAsk(requests[0]!.id, "Not today");
+          appStateListeners.forEach((listener) => listener("active"));
+        });
+        await settle(view, "Not today");
+        await act(async () => { await parent.nudgeTimeChore(user.id, chore.id, 15); });
+      } else {
+        await act(async () => { await parent.offerTimeChore(requests[0]!.id, chore.id, 15); });
+      }
+      await settle(view, "Bonus chore offered · +15 min");
+      if (!simple) {
+        await act(async () => view.root.findByType("nav").props.onTabPress({ route: { key: "chores" } }));
+      }
+      await settle(view, chore.name);
+      expect(text(view)).toContain("15 bonus min");
+    } finally {
+      if (view) await act(async () => view.unmount());
+      await kid.login("child1@test.local", "password123");
+    }
+  });
+
+  it("shows combined parent activity and each kid's own activity in all three layouts", async () => {
+    const { ActivityReport } = await import("./ActivityReport");
+    const { KidHome } = await import("../screens/KidHome");
+    const { SimpleKidHome } = await import("../screens/SimpleKidHome");
+    const household = await admin.collection("households").create({
+      name: "Activity calendar fixture", grant_timezone: "UTC", kids_see_stats: true,
+    });
+    const password = "password123";
+    const member = async (email: string, role: User["role"], displayName: string) => ({
+      ...await admin.collection("users").create<User>({
+        household: household.id, role, email, display_name: displayName, password, passwordConfirm: password, verified: true,
+      }),
+      email,
+    });
+    const calendarParent = await member("calendar-parent@test.local", "parent", "Calendar parent");
+    const calendarKid = await member("calendar-kid@test.local", "child", "Calendar kid");
+    const calendarSibling = await member("calendar-sibling@test.local", "child", "Calendar sibling");
+    const parentSession = new PaydirtClient(url);
+    await parentSession.login(calendarParent.email, password);
+    const oldZone = getHouseholdTimeZone();
+    setHouseholdTimeZone("UTC");
+    const range = activityRange(true);
+    const dateLabel = new Date(`${range.start}T00:00:00Z`).toLocaleDateString(undefined, {
+      weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "UTC",
+    });
+    const ownLabel = `${dateLabel} · 1 chore · 8.25 Grit`;
+    const combinedLabel = `${dateLabel} · 2 chores · 45 Grit`;
+    const db = new DatabaseSync(join(root, "data", "data.db"));
+    let view: ReactTestRenderer | undefined;
+    const cells = (rendered: ReactTestRenderer) => rendered.root.findAllByType("button")
+      .filter((node) => / · \d+ chores? · /.test(node.props.accessibilityLabel ?? ""));
+    const tapCell = async (rendered: ReactTestRenderer, label: string, length: number) => {
+      for (let attempt = 0; attempt < 100 && cells(rendered).length !== length; attempt++) {
+        await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
+      }
+      expect(cells(rendered)).toHaveLength(length);
+      const cell = cells(rendered).find((node) => node.props.accessibilityLabel === label);
+      expect(cell, label).toBeDefined();
+      await act(async () => cell!.props.onPress());
+      expect(cell?.props.accessibilityState.selected).toBe(true);
+      expect(text(rendered)).toContain(label);
+    };
+    try {
+      for (const [person, reward, percent] of [[calendarKid, 16.5, 50], [calendarSibling, 36.75, 100]] as const) {
+        const childSession = new PaydirtClient(url);
+        await childSession.login(person.email, password);
+        const task = await parentSession.createChore({
+          household: household.id, name: `${person.display_name}'s chore`, type: "oneoff", active: true, reward,
+        });
+        const assignment = await parentSession.assignChore(task.id, person.id);
+        await childSession.markComplete(assignment.id);
+        await parentSession.approveAssignment(assignment.id, percent);
+        db.prepare("UPDATE assignments SET approved_at = ? WHERE id = ?")
+          .run(`${range.start} 12:00:00.000Z`, assignment.id);
+      }
+      await parentSession.adjustBalance(calendarKid.id, 100, "Unrelated Grit adjustment");
+      await kid.login(calendarParent.email, password);
+      await act(async () => { view = create(<ActivityReport kids={[calendarKid, calendarSibling]} currencyName="Grit" />); });
+      await act(async () => button(view!, "Show activity report").props.onPress());
+      await settle(view!, "Chore activity · Last 52 weeks");
+      await tapCell(view!, combinedLabel, 364);
+      await act(async () => view!.unmount());
+      view = undefined;
+
+      const user = await kid.login(calendarKid.email, password);
+      const sibling = await kid.listApprovedHistory(calendarSibling.id);
+      expect(sibling.some((assignment) => assignment.status === "approved")).toBe(true);
+      const requestedSibling = await kid.getActivityDays([calendarSibling.id], range);
+      expect(requestedSibling.filter(({ chores }) => chores > 0)).toMatchObject([{ date: range.start, chores: 1, grit: 8.25 }]);
+
+      for (const layout of ["standard", "calm", "simple"]) {
+        const current = layout === "calm" ? { ...user, calm_mode: true } : user;
+        await admin.collection("users").update(user.id, { calm_mode: layout === "calm" });
+        const Screen = layout === "simple" ? SimpleKidHome : KidHome;
+        await act(async () => { view = create(<Screen user={current} onLogout={() => {}} />); });
+        if (layout !== "simple") {
+          await act(async () => view!.root.findByType("nav").props.onTabPress({ route: { key: "family" } }));
+        }
+        await settle(view!, layout === "standard" ? "Chore activity · Last 52 weeks" : "Chore activity · This month");
+        await tapCell(view!, ownLabel, layout === "standard" ? 364 : requestedSibling.length);
+        expect(cells(view!).some((cell) => cell.props.accessibilityLabel === combinedLabel)).toBe(false);
+        await act(async () => view!.unmount());
+        view = undefined;
+      }
+    } finally {
+      if (view) await act(async () => view!.unmount());
+      db.close();
+      setHouseholdTimeZone(oldZone);
+      await kid.login("child1@test.local", password);
+    }
+  }, 20_000);
 
 });

@@ -61,7 +61,7 @@ function creditRoom(app, child) {
 }
 function award(app, assignment) {
   const chore = app.findRecordById("chores", assignment.getString("chore"));
-  const pay = require(__hooks + "/lib/chorePay.js").partialPay(chore, assignment.getFloat("credit_percent") || 100);
+  const pay = require(__hooks + "/lib/chorePay.js").assignmentPay(assignment, chore, assignment.getFloat("credit_percent") || 100);
   if (!pay.minutes) return;
   const child = assignment.getString("child");
   const credited = Math.min(pay.minutes, creditRoom(app, child));
@@ -69,6 +69,8 @@ function award(app, assignment) {
   entry(app, child, "earn", credited, "earn:" + assignment.id, assignment.id, "", pay.minutes - credited);
   // Use now follows the one-hour cap; keep excess and sub-15 remainders saved.
   const now = Math.min(60, Math.floor(credited / 15) * 15);
-  if (assignment.getString("time_choice") === "use" && now) redeem(app, child, now, "assignment_" + assignment.id, true, assignment.id);
+  if (!assignment.getInt("time_offer_bonus_minutes") && assignment.getString("time_choice") === "use" && now) {
+    redeem(app, child, now, "assignment_" + assignment.id, true, assignment.id);
+  }
 }
 module.exports = { available, creditRoom, entry, redeem, award };

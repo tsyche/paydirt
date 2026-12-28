@@ -39,15 +39,25 @@ vi.mock("expo-notifications", () => ({ cancelScheduledNotificationAsync: vi.fn(a
 vi.mock("expo-device", () => ({ deviceType: 1, DeviceType: { TABLET: 2 } }));
 vi.mock("expo-image-picker", () => ({}));
 vi.mock("expo-file-system/legacy", () => ({}));
-vi.mock("react-native-paper", () => {
+vi.mock("react-native-paper", async () => {
+  const { createContext, useContext } = await import("react");
   const Container = ({ children, ...props }: { children?: ReactNode }) => createElement("section", props, children);
   const Button = (props: object) => createElement("button", props);
+  const RadioChange = createContext<(value: string) => void>(() => {});
   return {
     List: { Accordion: Container, Item: Container, Icon: Container, Section: Container }, Portal: Container, Appbar: { Header: Container, BackAction: Button, Content: Container, Action: Button }, BottomNavigation: { Bar: (props: object) => createElement("nav", props) }, Divider: Container, Icon: Container, Badge: Container, HelperText: Container, SegmentedButtons: (props: object) => createElement("select", props), Menu: Object.assign(({ visible, anchor, children }: { visible: boolean; anchor: ReactNode; children?: ReactNode }) => createElement("section", null, anchor, visible ? children : null), { Item: Button }),
     Dialog: Object.assign(({ visible, children }: { visible: boolean; children?: ReactNode }) => visible ? createElement("section", null, children) : null,
       { Title: Container, Content: Container, Actions: Container, ScrollArea: Container }),
     TextInput: Object.assign((props: object) => createElement("input", props), { Icon: () => null, Affix: () => null }),
-    Card: Object.assign(Container, { Content: Container }), Text: Container, Button, IconButton: Button,
+    Card: Object.assign(Container, { Content: Container, Actions: Container }), Text: Container, Button, IconButton: Button,
+    RadioButton: {
+      Group: ({ children, onValueChange }: { children: ReactNode; onValueChange: (value: string) => void }) =>
+        createElement(RadioChange.Provider, { value: onValueChange }, children),
+      Item: ({ label, value, disabled }: { label: string; value: string; disabled?: boolean }) => {
+        const change = useContext(RadioChange);
+        return createElement("button", { disabled, onPress: () => change(value) } as object, label);
+      },
+    },
     Chip: Container, ProgressBar: () => null, Switch: (props: object) => createElement("input", props),
     Surface: Container, Snackbar: Container, Banner: () => null,
     useTheme: () => ({ colors: { primary: "#123456", error: "#aa0000", secondaryContainer: "#eeeeee" } }),
@@ -297,6 +307,86 @@ describe("Native parent controls (isolated PocketBase)", () => {
     } finally {
       await act(async () => view.unmount());
       await parent.updateHousehold(household.id, { time_bank_cap_minutes: household.time_bank_cap_minutes });
+    }
+  });
+
+  it("saves and clears the native weekly economy limits together", async () => {
+    const household = await parent.getHousehold(parent.currentUser!.household);
+    const disabled = {
+      weekly_potential_alert_dollars: 0,
+      weekly_earned_alert_dollars: 0,
+      weekly_screen_alert_minutes: 0,
+    };
+    const saved = vi.fn();
+    const dismiss = vi.fn();
+    let view!: ReactTestRenderer;
+    const mount = async () => {
+      const current = await parent.getHousehold(household.id);
+      await act(async () => {
+        view = create(createElement(HouseholdSettings, { household: current, visible: true, onDismiss: dismiss, onSaved: saved }));
+      });
+    };
+    await mount();
+    try {
+      const openLimits = async () => {
+        const group = button(view, "Weekly economy alerts");
+        expect(group).toBeDefined();
+        expect(group.props.accessibilityState.expanded).toBe(false);
+        await act(async () => group.props.onPress());
+        expect(group.props.accessibilityState.expanded).toBe(true);
+      };
+      const input = (label: string) => {
+        const field = view.root.findAllByType("input").find((node) => node.props.label === label);
+        expect(field, label).toBeDefined();
+        return field!;
+      };
+      const potential = () => input("Weekly potential dollars");
+      const earned = () => input("Weekly earned dollars");
+      const screen = () => input("Weekly screen minutes");
+      await openLimits();
+      expect([potential(), earned(), screen()].map((field) => Number(field.props.value))).toEqual([0, 0, 0]);
+
+      await act(async () => {
+        potential().props.onChangeText("120.25");
+        earned().props.onChangeText("200.50");
+        screen().props.onChangeText("450");
+      });
+      await act(async () => button(view, "Cancel").props.onPress());
+      expect(dismiss).toHaveBeenCalledOnce();
+      expect(saved).not.toHaveBeenCalled();
+      expect(await parent.getHousehold(household.id)).toMatchObject(disabled);
+
+      await act(async () => view.unmount());
+      await mount();
+      await openLimits();
+      expect(Number(potential().props.value)).toBe(0);
+      await act(async () => {
+        potential().props.onChangeText("120.25");
+        earned().props.onChangeText("200.50");
+        screen().props.onChangeText("450");
+      });
+      await act(async () => button(view, "Save").props.onPress());
+      expect(saved).toHaveBeenCalledOnce();
+      expect(await parent.getHousehold(household.id)).toMatchObject({
+        weekly_potential_alert_dollars: 120.25,
+        weekly_earned_alert_dollars: 200.5,
+        weekly_screen_alert_minutes: 450,
+      });
+
+      await act(async () => view.unmount());
+      await mount();
+      await openLimits();
+      await act(async () => {
+        potential().props.onChangeText("");
+        earned().props.onChangeText("");
+        screen().props.onChangeText("");
+      });
+      await act(async () => button(view, "Save").props.onPress());
+      expect(saved).toHaveBeenCalledTimes(2);
+      expect(await parent.getHousehold(household.id)).toMatchObject(disabled);
+    } finally {
+      await act(async () => view.unmount());
+      await parent.updateHousehold(household.id, disabled);
     }
   });
 
@@ -603,6 +693,94 @@ describe("Native parent controls (isolated PocketBase)", () => {
         expect((await parent.pb.collection("kudos").getOne(award.id)).seen_at).toBeFalsy();
       }
     } finally { await act(async () => view.unmount()); }
+  });
+
+  it("lets a native parent offer a chore, decline an ask, and send a proactive offer", async () => {
+    const admin = new PaydirtClient(url).pb;
+    await admin.collection("_superusers").authWithPassword("admin@paydirt.local", "password123");
+    const household = await admin.collection("households").create({
+      name: "Native time asks", screen_rate: 1, time_offer_nudges_enabled: true, time_offer_nudge_daily_limit: 1,
+    });
+    const parentEmail = "native-time-parent@test.local";
+    const childEmail = "native-time-child@test.local";
+    const otherEmail = "native-time-other@test.local";
+    const childName = "Time ask kid";
+    for (const user of [
+      { email: parentEmail, role: "parent", display_name: "Time ask parent" },
+      { email: childEmail, role: "child", display_name: childName },
+      { email: otherEmail, role: "child", display_name: "Another time ask kid" },
+    ]) {
+      await admin.collection("users").create({
+        ...user, household: household.id, password: "password123", passwordConfirm: "password123", verified: true,
+      });
+    }
+    const child = new PaydirtClient(url);
+    const other = new PaydirtClient(url);
+    const childUser = await child.login(childEmail, "password123");
+    await other.login(otherEmail, "password123");
+    const note = "Can I earn more game time?";
+    const ask = await child.askForTime(note);
+    const user = await kid.login(parentEmail, "password123");
+    const chore = await kid.createChore({
+      household: household.id, name: "Set the dinner table", reward: 10, active: true, type: "oneoff",
+    });
+    const extra = await kid.createChore({
+      household: household.id, name: "Sweep the stairs", reward: 10, active: true, type: "oneoff",
+    });
+    let view!: ReactTestRenderer;
+    try {
+      await act(async () => { view = create(createElement(ParentHome, { user, onLogout() {} })); });
+      await act(async () => view.root.findByType("nav").props.onTabPress({ route: { key: "approvals" } }));
+      await settle(view, note);
+      const press = async (label: string) => {
+        const control = button(view, label);
+        expect(control, label).toBeDefined();
+        await act(async () => control.props.onPress());
+      };
+      const fillOffer = async (name: string) => {
+        await settle(view, name);
+        await press(name);
+        const bonus = view.root.findAllByType("input").find((node) => node.props.label === "Bonus minutes");
+        expect(bonus, "Bonus minutes").toBeDefined();
+        await act(async () => bonus!.props.onChangeText("15"));
+      };
+      await press("Offer chore");
+      await settle(view, `Reply to ${childName}`);
+      await fillOffer(chore.name);
+      await press("Send offer");
+      await settle(view, "No time requests waiting.");
+      expect(await child.listTimeAsks(childUser.id)).toMatchObject([{ id: ask.id, status: "offered", bonus_minutes: 15 }]);
+
+      const otherNote = "Is tomorrow an option instead?";
+      let declined!: Awaited<ReturnType<PaydirtClient["askForTime"]>>;
+      await act(async () => { declined = await other.askForTime(otherNote); });
+      await settle(view, otherNote);
+      await press("Decline");
+      await press("Not today");
+      await press("Decline request");
+      await settle(view, "No time requests waiting.");
+      const requests = await other.pb.collection("time_asks").getFullList();
+      expect(requests).toHaveLength(1);
+      expect(requests[0]).toMatchObject({ id: declined.id, status: "denied", denial_reason: "Not today" });
+
+      await press("Send bonus chore nudge");
+      await press(childName);
+      await fillOffer(extra.name);
+      await press("Send nudge");
+      for (let attempt = 0; attempt < 100 && button(view, "Send nudge"); attempt++) {
+        await act(async () => { await new Promise((done) => setTimeout(done, 20)); });
+      }
+      expect(button(view, "Send nudge")).toBeUndefined();
+
+      const nudge = await child.pb.collection("time_asks").getFirstListItem('origin = "nudge"');
+      expect(nudge).toMatchObject({ child: childUser.id, status: "offered", bonus_minutes: 15 });
+      expect(nudge.assignment).toBeTruthy();
+      expect(await child.getBalance(childUser.id)).toBe(0);
+      expect((await child.getTimeBank(childUser.id)).ledger).toHaveLength(0);
+    } finally {
+      if (view) await act(async () => view.unmount());
+      await kid.login("parent1@test.local", "password123");
+    }
   });
 
 });

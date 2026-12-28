@@ -61,6 +61,8 @@ import { LedgerView } from "../components/LedgerView";
 import { ActivityReport } from "../components/ActivityReport";
 import { HeaderMenu } from "../components/HeaderMenu";
 import { useTabHistory } from "../lib/useTabHistory";
+import { ParentTimeAsks } from "../components/TimeAsks";
+import { assignmentPayLabel, type TimeAsk } from "@paydirt/shared";
 
 /** Status colors for the kid-chip icons and their key (always green / yellow). */
 const OK_GREEN = "#2e7d32";
@@ -75,7 +77,7 @@ const PARENT_TABS = [
 ];
 
 type ExpandedAssignment = Assignment & { expand?: { chore?: Chore; child?: User } };
-const approvalItem = (a: ExpandedAssignment) => ({ chore: a.expand?.chore, kidName: a.expand?.child?.display_name, timeChoice: a.time_choice, photoHalfCredit: a.photo_half_credit });
+const approvalItem = (a: ExpandedAssignment) => ({ assignment: a, chore: a.expand?.chore, kidName: a.expand?.child?.display_name, timeChoice: a.time_choice, photoHalfCredit: a.photo_half_credit });
 type ExpandedSpend = SpendRequest & { expand?: { child?: User } };
 type ExpandedGrant = TimeGrant & { expand?: { child?: User } };
 type ExpandedProposal = ChoreProposal & { expand?: { child?: User } };
@@ -120,6 +122,7 @@ export function ParentHome({
   const [hhSettingsOpen, setHhSettingsOpen] = useState(false);
   const [kids, setKids] = useState<User[]>([]);
   const [approvals, setApprovals] = useState<ExpandedAssignment[]>([]);
+  const [timeAsks, setTimeAsks] = useState<TimeAsk[]>([]);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [rejectingAssignmentId, setRejectingAssignmentId] = useState<string | null>(null);
   const [spend, setSpend] = useState<ExpandedSpend[]>([]);
@@ -237,7 +240,7 @@ export function ParentHome({
   const goodsRate = household?.goods_rate ?? 0;
 
   const reload = useMemo(() => createTrackedRefresh(async () => {
-    const [hh, k, a, s, c, archived, p, grants, bonus, active, recent] = await Promise.all([
+    const [hh, k, a, s, c, archived, p, grants, bonus, active, recent, asks] = await Promise.all([
       client.getHousehold(user.household),
       client.listChildren(user.household),
       client.listPendingApprovals(user.household),
@@ -249,10 +252,12 @@ export function ParentHome({
       client.listBonusGrants(user.household, 0),
       client.listActiveAssignmentsForHousehold(user.household),
       client.listRecentAssignmentsForHousehold(user.household),
+      client.listPendingTimeAsks(user.household),
     ]);
     setHousehold(hh);
     setKids(k);
     setApprovals(a as ExpandedAssignment[]);
+    setTimeAsks(asks);
     setSpend(s as ExpandedSpend[]);
     setScreenGrants(grants as ExpandedSpend[]);
     setBonusGrants(bonus as ExpandedGrant[]);
@@ -664,7 +669,7 @@ export function ParentHome({
     }
   }
 
-  const waitingCount = waitingActionCount({ approvals, spend, proposals, screenGrants, bonusGrants });
+  const waitingCount = waitingActionCount({ approvals, spend, proposals, screenGrants, bonusGrants, timeAsks });
 
   if (detailKid) {
     return (
@@ -693,7 +698,9 @@ export function ParentHome({
           subtitle={waitingCount > 0 ? `${waitingCount} item${waitingCount === 1 ? "" : "s"} waiting` : "All clear 🎉"}
         />
         <GritButton rows={kids} currency={currencyName} goodsRate={goodsRate} screenRate={screenRate(household)} total />
-        <HeaderMenu key={headerVisit} userId={user.id} onLogout={onLogout} onSettings={() => setHhSettingsOpen(true)} overviewAction={<OverviewModalButton household={household} kids={kids} chores={chores} heldByChore={heldByChore} />} />
+        <HeaderMenu key={headerVisit} userId={user.id} onLogout={onLogout} onSettings={() => setHhSettingsOpen(true)}
+          onOpenTimeAsks={() => setTab("approvals")}
+          overviewAction={<OverviewModalButton household={household} kids={kids} chores={chores} heldByChore={heldByChore} />} />
       </Appbar.Header>
 
       <OfflineBanner />
@@ -904,6 +911,7 @@ export function ParentHome({
         {/* Approvals tab: proposals + approvals + spend */}
         {tab === "approvals" && (
           <>
+        <ParentTimeAsks asks={timeAsks} kids={kids} nudgesEnabled={household?.time_offer_nudges_enabled} onChanged={reload} />
         {/* Pending approvals */}
         <Text variant="labelLarge" style={[styles.sectionLabel, { color: theme.colors.onSurfaceVariant }]}>
           PENDING APPROVALS {approvals.length > 0 ? `(${approvals.length})` : ""}
@@ -923,9 +931,8 @@ export function ParentHome({
                 onPress={() => {
                   void (async () => {
                     if (!await confirmApprove(approvals.map(approvalItem))) return;
-                    party();
                     await act(
-                      () => Promise.all(approvals.map((a) => client.approveAssignment(a.id))).then(() => {}),
+                      () => Promise.all(approvals.map((a) => client.approveAssignment(a.id))).then(party),
                       `Approved all ${approvals.length}! 🎉`
                     );
                   })();
@@ -946,7 +953,7 @@ export function ParentHome({
                           {chore?.name ?? "Chore"}
                         </Text>
                         <ChoreNotes text={chore?.description} />
-                        {chore && payMode(chore) !== "bucks" && <Text variant="bodySmall">{a.time_choice === "use" ? "Use now in 15-minute blocks; remainder saved" : "Bank earned minutes"}</Text>}
+                        {chore && (!!a.time_offer_bonus_minutes || payMode(chore) !== "bucks") && <Text variant="bodySmall">{a.time_choice === "use" && !a.time_offer_bonus_minutes ? "Use now in 15-minute blocks; remainder saved" : "Bank earned minutes"}</Text>}
                         {!!a.timer_minutes && !!a.submission_note && <Text>Kid explanation: {a.submission_note}</Text>}
                         {!!a.timer_minutes && <Text variant="bodySmall">⏱ {a.timer_minutes} min · {timerEvidence(a)}</Text>}
                         {!!a.due_at && <Text variant="bodySmall">Due {householdDateTime(a.due_at)}</Text>}
@@ -958,7 +965,7 @@ export function ParentHome({
                           )}
                           {chore && (
                             <Chip compact style={[styles.rewardChip, { backgroundColor: theme.colors.primaryContainer }]}>
-                              +{payLabel(chore, currencyName)}
+                              +{assignmentPayLabel(a, chore, currencyName)}
                             </Chip>
                           )}
                         </View>
@@ -996,8 +1003,7 @@ export function ParentHome({
                           onPress={() => {
                             void (async () => {
                               if (!await confirmApprove([approvalItem(a)])) return;
-                              party();
-                              await act(() => client.approveAssignment(a.id, a.photo_half_credit ? 50 : 100), "Approved! 🎉");
+                              await act(() => client.approveAssignment(a.id, a.photo_half_credit ? 50 : 100).then(party), "Approved! 🎉");
                             })();
                           }}
                           style={styles.approveBtn}
@@ -1014,7 +1020,7 @@ export function ParentHome({
                         </Button>
                       </View>
                       <ConversationButton assignmentId={a.id} />
-                      {chore && <PartialCredit chore={chore} currency={currencyName} maxPercent={a.photo_half_credit ? 50 : 99} onApprove={async (percent, photos) => {
+                      {chore && <PartialCredit assignment={a} chore={chore} currency={currencyName} maxPercent={a.photo_half_credit ? 50 : 99} onApprove={async (percent, photos) => {
                         if (!await confirmApprove([{ ...approvalItem(a), creditPercent: percent }])) return;
                         await approveWithPhotos(a.id, percent, "", photos);
                         await reload();

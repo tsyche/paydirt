@@ -9,6 +9,9 @@ import { useGrantStatusRefresh } from "../lib/useGrantStatusRefresh";
 import { createRefreshQueue, kidBankSummary } from "@paydirt/shared";
 import { ConversationButton } from "../components/ChoreConversation";
 import { EarnedTimeBank } from "../components/EarnedTimeBank";
+import { ActivityHeatmap } from "../components/ActivityHeatmap";
+import { KidTimeAsk } from "../components/TimeAsks";
+import { assignmentPayLabel } from "@paydirt/shared";
 import { emptyGoalTarget, GoalTargetInput } from "../components/GoalTargetInput";
 import { GoalEditor } from "../components/GoalEditor";
 import { chooseTimeReward } from "../lib/chooseTimeReward";
@@ -311,7 +314,7 @@ export function KidHome({
     try {
       const assignment = assignments.find((a) => a.id === id);
       const chore = assignment?.expand?.chore;
-      const proof = resubmit ? "photo" : await choosePhotoProof(chore, currencyName);
+      const proof = resubmit ? "photo" : await choosePhotoProof(chore, currencyName, assignment);
       if (!proof) return;
       const choice = await chooseTimeReward(chore);
       if (!choice) return;
@@ -384,6 +387,7 @@ export function KidHome({
             <KudosHistory awards={kudos} currencyName={currencyName} />
             <GritTransfers user={me} goodsRate={goodsRate} available={kidBankSummary(me.balance, [], bankRequests).available} currency={currencyName} onSent={reload} />
             <MyBank childId={household ? user.id : undefined} expiringGrit={expiringGrit} earnedTime={<EarnedTimeBank childId={user.id} kidControl />} balance={me.balance} currency={currencyName} goodsRate={goodsRate} screenRate={screenRate(household)} assignments={assignments} goals={goals} requests={bankRequests} grants={bankGrants} />
+            {!readOnly && <KidTimeAsk key={user.id} childId={user.id} onOpenChores={() => setTab("chores")} />}
 
         {swapsIn.length > 0 && (
           <>
@@ -427,14 +431,14 @@ export function KidHome({
         {assignments.length === 0 && <Text>No chores right now. 🎉</Text>}
         {assignments.map((a) => {
           const chore = a.expand?.chore;
-          const due = dueInfo(a.due_at ? { ...chore, due_at: a.due_at } as Chore : chore);
+          const due = a.time_offer_bonus_minutes ? null : dueInfo(a.due_at ? { ...chore, due_at: a.due_at } as Chore : chore);
           const offered = !!a.swap_to;
           return (
             <ChoreSummaryCard
               key={a.id}
-              title={`${chore?.race ? "🏁 " : ""}${chore?.name ?? "Chore"}`}
+              title={`${chore?.race && !a.time_offer_bonus_minutes ? "🏁 " : ""}${chore?.name ?? "Chore"}`}
               detail={STATUS_LABEL[a.status] ?? a.status}
-              reward={chore ? payLabel(chore, currencyName) : undefined}
+              reward={chore ? assignmentPayLabel(a, chore, currencyName) : undefined}
             >
               <OccurrenceLabel assignment={a} />
               <ConversationButton assignmentId={a.id} />
@@ -492,7 +496,7 @@ export function KidHome({
                   <View style={styles.utilityRow}>
                     <HelpRequestButton requested={!!a.needs_help} onChange={(requested) => requestHelp(a.id, requested)} />
                     <IconButton disabled={readOnly} icon="alarm" size={18} onPress={() => setRemindFor(a)} />
-                    {siblings.length > 0 && !offered ? (
+                    {siblings.length > 0 && !offered && !a.time_offer_bonus_minutes ? (
                       <IconButton disabled={readOnly} icon="swap-horizontal" size={18} onPress={() => setSwapFor(a)} />
                     ) : null}
                     {offered ? <Text variant="bodySmall" style={styles.offeredNote}>Swap offered…</Text> : null}
@@ -609,6 +613,7 @@ export function KidHome({
           </List.Accordion>
         )}
 
+        {household && <ActivityHeatmap childIds={[user.id]} currencyName={currencyName} monthOnly={calm} revision={history} />}
         {history.length > 0 && (
           <List.Accordion
             title={`My history (${history.length}${history.length === 50 ? "+" : ""})`}
@@ -625,7 +630,7 @@ export function KidHome({
                       {a.reaction ? `  ${a.reaction}` : ""}
                     </Text>
                     <Text variant="bodyMedium" style={[styles.historyText, styles.earned, { color: theme.colors.primary }]}>
-                      +{a.expand?.chore ? payLabel(a.expand.chore, currencyName, a.credit_percent) : "?"}
+                      +{a.expand?.chore ? assignmentPayLabel(a, a.expand.chore, currencyName, a.credit_percent) : "?"}
                       {a.credit_percent && a.credit_percent < 100 ? ` (${a.credit_percent}% credit)` : ""}
                     </Text>
                   </View>

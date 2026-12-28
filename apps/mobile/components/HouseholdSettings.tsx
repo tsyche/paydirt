@@ -14,6 +14,7 @@ import {
 import { TextInput } from "./TextInput";
 import { sortSchedule, type Household, type User } from "@paydirt/shared";
 import { CURRENCY_PRESETS, DEFAULT_CURRENCY_NAME, currencyDisplayName, screenRate, errorMessage, featureTip, kudosDefaultBucks, timeBankCapMinutes } from "@paydirt/shared";
+import { parseWeeklyEconomyAlertInputs, weeklyEconomyAlertInputs, WEEKLY_ECONOMY_ALERT_FIELDS, WEEKLY_ECONOMY_ALERT_HELP } from "@paydirt/shared";
 import { client } from "../lib/client";
 
 function SettingsGroup({ title, children }: { title: string; children: ReactNode }) {
@@ -75,9 +76,13 @@ export function HouseholdSettings({
     grant_timezone: household.grant_timezone || "America/Los_Angeles",
     grant_expiry_days: String(household.grant_expiry_days ?? 0),
     time_bank_cap_minutes: String(timeBankCapMinutes(household.time_bank_cap_minutes)),
+    time_offer_daily_cap_minutes: String(household.time_offer_daily_cap_minutes ?? 0),
+    time_offer_nudges_enabled: household.time_offer_nudges_enabled ?? false,
+    time_offer_nudge_daily_limit: String(household.time_offer_nudge_daily_limit || 1),
     expiry_days: String(household.expiry_days ?? 0),
     goods_rate: String(household.goods_rate ?? 0),
     screen_rate: String(screenRate(household)),
+    ...weeklyEconomyAlertInputs(household),
     nudge_hours: String(household.nudge_hours ?? 0),
     paused: household.paused ?? false,
     kids_see_balances: household.kids_see_balances ?? false,
@@ -128,8 +133,16 @@ export function HouseholdSettings({
       setError("Check the reward amounts before saving.");
       return;
     }
+    const bonusCap = Number(form.time_offer_daily_cap_minutes);
+    const nudgeLimit = Number(form.time_offer_nudge_daily_limit);
+    if (!Number.isSafeInteger(bonusCap) || bonusCap < 0 || !Number.isSafeInteger(nudgeLimit) || nudgeLimit < 1) {
+      setError("Enter a whole bonus-minute cap of zero or more and at least one nudge per day.");
+      return;
+    }
     const bankLimit = Number(form.time_bank_cap_minutes);
     if (!Number.isSafeInteger(bankLimit) || bankLimit < 15) { setError("Enter a whole number of at least 15 minutes for the time bank limit."); return; }
+    const thresholds = parseWeeklyEconomyAlertInputs(form);
+    if (!thresholds) { setError("Enter non-negative dollar limits and whole screen minutes."); return; }
     if (needsPreview && previewedDays !== expiryDays) { setError("Wait for the expiry preview before saving."); return; }
     setBusy(true);
     setError("");
@@ -146,9 +159,13 @@ export function HouseholdSettings({
         grant_timezone: form.grant_timezone.trim(),
         grant_expiry_days: num(form.grant_expiry_days),
         time_bank_cap_minutes: bankLimit,
+        time_offer_daily_cap_minutes: bonusCap,
+        time_offer_nudges_enabled: form.time_offer_nudges_enabled,
+        time_offer_nudge_daily_limit: nudgeLimit,
         expiry_days: num(form.expiry_days),
         goods_rate: num(form.goods_rate),
         screen_rate: num(form.screen_rate),
+        ...thresholds,
         nudge_hours: num(form.nudge_hours),
         paused: form.paused,
         kids_see_balances: form.kids_see_balances,
@@ -264,6 +281,24 @@ export function HouseholdSettings({
               placeholder="07:00"
               style={{ marginBottom: 8 }}
             />
+            </SettingsGroup>
+            <SettingsGroup title="Weekly economy alerts">
+              <Text variant="bodySmall">{WEEKLY_ECONOMY_ALERT_HELP}</Text>
+              {WEEKLY_ECONOMY_ALERT_FIELDS.map(({ key, label, whole }) => (
+                <TextInput key={key} label={label} accessibilityLabel={label} placeholder="Off"
+                  keyboardType={whole ? "number-pad" : "decimal-pad"} value={form[key]}
+                  onChangeText={(value) => setForm((current) => ({ ...current, [key]: value }))}
+                  style={{ marginBottom: 8 }} />
+              ))}
+            </SettingsGroup>
+            <SettingsGroup title="Time asks and bonus chores">
+              <TextInput label="Daily bonus-minute cap per kid (0 = off)" inputMode="numeric" value={form.time_offer_daily_cap_minutes}
+                onChangeText={(value) => setForm((current) => ({ ...current, time_offer_daily_cap_minutes: value }))} />
+              <SettingLabel label="Enable parent-sent bonus chore nudges" />
+              <Switch accessibilityLabel="Enable parent-sent bonus chore nudges" value={form.time_offer_nudges_enabled}
+                onValueChange={(value) => setForm((current) => ({ ...current, time_offer_nudges_enabled: value }))} />
+              <TextInput label="Daily nudges per kid" inputMode="numeric" value={form.time_offer_nudge_daily_limit}
+                onChangeText={(value) => setForm((current) => ({ ...current, time_offer_nudge_daily_limit: value }))} />
             </SettingsGroup>
             <SettingsGroup title="Household preferences">
             <Text style={{ marginBottom: 12 }}>The household timezone applies to chore resets, schedules, reminders, reports, and dates.</Text>

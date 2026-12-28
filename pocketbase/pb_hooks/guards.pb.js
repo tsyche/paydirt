@@ -19,6 +19,14 @@ onRecordUpdate((e) => {
     e.app = tx;
     try {
       const approving = before !== "approved" && e.record.getString("status") === "approved";
+      let chore;
+      if (approving || e.record.getString("child") !== current.getString("child")) {
+        chore = tx.findRecordById("chores", e.record.getString("chore"));
+        const child = tx.findRecordById("users", e.record.getString("child"));
+        if (child.getString("role") !== "child" || child.getString("household") !== chore.getString("household")) {
+          throw new ForbiddenError("Assign this chore to a kid in its household.");
+        }
+      }
       for (const field of ["badge_race_win", "badge_required_photo", "badge_early_bird"]) {
         e.record.set(field, current.getBool(field));
       }
@@ -33,8 +41,11 @@ onRecordUpdate((e) => {
         calendarBadges.snapshotSubmission(tx, e.record);
       }
       if (approving) {
-        const chore = tx.findRecordById("chores", e.record.getString("chore"));
-        e.record.set("badge_race_win", chore.getBool("race"));
+        if (current.getInt("time_offer_bonus_minutes") > 0) {
+          if (before !== "completed") throw new BadRequestError("The kid must submit this bonus chore before you approve it.");
+          require(__hooks + "/lib/timeAsks.js").recordAward(tx, e.record, chore);
+        }
+        e.record.set("badge_race_win", chore.getBool("race") && current.getInt("time_offer_bonus_minutes") === 0);
         e.record.set("badge_all_clear", calendarBadges.clearsDueChores(tx, e.record, Date.now()));
         e.record.set("badge_required_photo", chore.getBool("photo_required") && !!e.record.getString("photo"));
       }
@@ -59,6 +70,11 @@ onRecordUpdate((e) => {
 }, "assignments");
 
 onRecordCreate((e) => {
+  const chore = e.app.findRecordById("chores", e.record.getString("chore"));
+  const child = e.app.findRecordById("users", e.record.getString("child"));
+  if (child.getString("role") !== "child" || child.getString("household") !== chore.getString("household")) {
+    throw new ForbiddenError("Assign this chore to a kid in its household.");
+  }
   e.record.set("badge_race_win", false);
   e.record.set("badge_required_photo", false);
   e.record.set("badge_early_bird", false);
@@ -91,6 +107,11 @@ onRecordUpdateRequest((e) => {
   if (e.record.getString("chore") !== e.record.original().getString("chore")) {
     throw new ForbiddenError("Assign the other chore separately.");
   }
+  if (e.record.original().getInt("time_offer_bonus_minutes") > 0 &&
+      (e.record.getString("child") !== e.record.original().getString("child") || e.record.getString("swap_to"))) {
+    throw new ForbiddenError("A bonus chore offer stays with the kid who received it.");
+  }
+  if (e.record.original().getInt("time_offer_bonus_minutes") > 0) e.record.set("time_choice", "bank");
   if (prev === "completed" && !isParent) {
     if (status !== prev || e.record.getUnsavedFiles("photo").length ||
         e.record.getString("photo") !== e.record.original().getString("photo")) {
@@ -162,6 +183,9 @@ onRecordCreateRequest((e) => {
 onRecordUpdateRequest((e) => {
   if (e.hasSuperuserAuth()) { e.next(); return; }
   const isParent = e.auth && e.auth.getString("role") === "parent";
+  if (isParent && ["household", "role"].some((field) => e.record.getString(field) !== e.record.original().getString(field))) {
+    throw new ForbiddenError("Household membership and roles are managed by the server.");
+  }
   if (isParent && e.record.getFloat("balance") !== e.record.original().getFloat("balance")) {
     throw new ForbiddenError("Balances change through the ledger only.");
   }
@@ -227,7 +251,7 @@ onRecordUpdate((e) => {
         if (!halfCredit || !chore.getBool("photo_half_credit")) {
           throw new ApiError(400, "This chore requires a photo — snap one first.");
         }
-        const pay = require(__hooks + "/lib/chorePay.js").partialPay(chore, 50);
+        const pay = require(__hooks + "/lib/chorePay.js").assignmentPay(e.record, chore, 50);
         if (pay.bucks <= 0 && pay.minutes <= 0) throw new BadRequestError("Half credit pays nothing. Add a photo for this chore.");
       }
     }
@@ -248,6 +272,9 @@ for (const collection of ["chores", "chore_templates"]) {
     e.next();
   }, collection);
   onRecordUpdateRequest((e) => {
+    if (!e.hasSuperuserAuth() && e.record.getString("household") !== e.record.original().getString("household")) {
+      throw new ForbiddenError("A chore stays in its household.");
+    }
     if (e.record.getString("description").length > 1000) {
       throw new BadRequestError("Chore notes must be 1000 characters or fewer.");
     }
@@ -290,6 +317,9 @@ routerUse((e) => {
       .replace(/%([0-9a-f]{2})/gi, char)
       .replace(/\\+u([0-9a-f]{4})/gi, char);
     const asked = [info.query.filter, info.query.sort, subscriptions].join(" ");
+    if (/\btime_offer_[a-z_]+\b|\btime_asks(?:[.:]|_via_)/i.test(asked)) {
+      throw new ForbiddenError("Bonus offers are private.");
+    }
     const wanted = [["balance", "kids_see_balances"], ["streak_count", "kids_see_stats"]]
       .filter((pair) => asked.indexOf(pair[0]) !== -1);
     if (wanted.length) {

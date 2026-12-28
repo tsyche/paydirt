@@ -2,6 +2,7 @@
 // minutes ("time"), or both. pb_hooks/lib/chorePay.js mirrors normalizePay and
 // validatePay server-side (hooks can't import TS), so keep them in sync.
 // No runtime imports on purpose: scripts load this file's siblings directly.
+import type { Assignment } from "./types";
 
 export const PAY_MODES = ["bucks", "time", "both"] as const;
 export type PayModeValue = (typeof PAY_MODES)[number];
@@ -60,4 +61,39 @@ export function payLabel(chore: ChorePayFields, currencyName: string, creditPerc
   if (bucks > 0) parts.push(currencyName ? `${bucks} ${currencyName}` : `${bucks}`);
   if (minutes > 0) parts.push(`${minutes} min`);
   return parts.join(" + ");
+}
+
+/** Regular pay and offer bonus round separately, as they do at approval. */
+export function assignmentPartialPay(
+  assignment: Assignment | undefined,
+  chore: ChorePayFields,
+  percent: number,
+) {
+  const bonus = assignment?.time_offer_bonus_minutes ?? 0;
+  if (!bonus) return { ...partialPay(chore, percent), bonusMinutes: 0 };
+  const normal = partialPay({
+    pay_mode: assignment?.time_offer_pay_mode,
+    reward: assignment?.time_offer_bucks,
+    reward_minutes: assignment?.time_offer_normal_minutes,
+  }, percent);
+  return { ...normal, bonusMinutes: Math.floor(bonus * percent / 100 / MINUTES_STEP) * MINUTES_STEP };
+}
+
+export function assignmentPayLabel(
+  assignment: Assignment,
+  chore: ChorePayFields,
+  currencyName: string,
+  creditPercent = 100,
+): string {
+  const bonus = assignment.time_offer_bonus_minutes ?? 0;
+  if (!bonus) return payLabel(chore, currencyName, creditPercent);
+  const { bucks, minutes: normalMinutes, bonusMinutes } = assignmentPartialPay(assignment, chore, creditPercent);
+  const minutes = assignment.status === "approved"
+    ? assignment.time_offer_awarded_minutes ?? 0
+    : bonusMinutes;
+  const base = [
+    bucks > 0 && [bucks, currencyName].filter(Boolean).join(" "),
+    normalMinutes > 0 && `${normalMinutes} regular min${assignment.status === "approved" ? " before bank cap" : ""}`,
+  ];
+  return [...base, `${minutes} bonus min`].filter(Boolean).join(" + ");
 }

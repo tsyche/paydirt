@@ -1,4 +1,5 @@
-import { partialPay, type ChorePayFields } from "./chorePay";
+import { assignmentPartialPay, type ChorePayFields } from "./chorePay";
+import type { Assignment } from "./types";
 
 /** Emoji a parent can send on an approved chore. */
 export const REACTIONS = ["🎉", "👏", "💪", "🌟"];
@@ -24,6 +25,7 @@ export interface ApprovalItem {
   timeChoice?: "bank" | "use";
   photoHalfCredit?: boolean;
   creditPercent?: number;
+  assignment?: Assignment;
 }
 
 /**
@@ -36,12 +38,14 @@ export function approveTimePrompt(items: ApprovalItem[]): string | null {
   let total = 0;
   const missingPhoto = items.filter((item) => item.photoHalfCredit).length;
   for (const it of items) {
-    const minutes = it.chore ? partialPay(it.chore, it.creditPercent ?? (it.photoHalfCredit ? 50 : 100)).minutes : 0;
+    const pay = assignmentPartialPay(it.assignment, it.chore ?? {}, it.creditPercent ?? (it.photoHalfCredit ? 50 : 100));
+    const minutes = pay.minutes + pay.bonusMinutes;
     if (minutes <= 0) continue;
     total += minutes;
-    lines.push(`• ${it.kidName ?? "kid"}: ${minutes} min (${it.chore?.name ?? "chore"}) — ${it.timeChoice === "use" ? "Use now in 15-minute blocks; remainder saved" : "Bank"}`);
+    const action = it.timeChoice === "use" && !it.assignment?.time_offer_bonus_minutes ? "Use now in 15-minute blocks; remainder saved" : "Bank";
+    lines.push(`• ${it.kidName ?? "kid"}: ${minutes} min (${it.chore?.name ?? "chore"}) — ${action}`);
   }
   const half = missingPhoto ? `${missingPhoto} ${missingPhoto === 1 ? "submission has" : "submissions have"} no photo and can earn at most 50%.` : "";
-  const time = lines.length ? `Approving awards ${total} min of earned screen time and can't be undone:\n${lines.join("\n")}` : "";
+  const time = lines.length ? `Approving can award up to ${total} min of earned screen time. Time earnings can't be undone.\n${lines.join("\n")}` : "";
   return [half, time].filter(Boolean).join("\n\n") || null;
 }

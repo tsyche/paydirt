@@ -10,7 +10,7 @@ function householdFor(db, child) {
 }
 
 function activeDueChores(db, child) {
-  const rows = db.findRecordsByFilter("assignments", "child = {:child} && status != 'closed' && chore.active = true && (due_at != '' || (chore.type = 'oneoff' && chore.due_at != ''))", "", 0, 0, { child });
+  const rows = db.findRecordsByFilter("assignments", "child = {:child} && time_offer_bonus_minutes = 0 && status != 'closed' && chore.active = true && (due_at != '' || (chore.type = 'oneoff' && chore.due_at != ''))", "", 0, 0, { child });
   const due = [];
   for (const row of rows) {
     const deadline = timestamp(row.getString("due_at"));

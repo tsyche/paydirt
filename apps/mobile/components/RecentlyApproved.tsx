@@ -4,7 +4,7 @@ import { useCallback } from "react";
 import { Alert, StyleSheet, View } from "react-native";
 import { Button, Card, Text, useTheme } from "react-native-paper";
 import type { Assignment, Chore, User } from "@paydirt/shared";
-import { REACTIONS, householdDateTime, errorMessage, payLabel, payMode, undoApprovalPrompt } from "@paydirt/shared";
+import { REACTIONS, householdDateTime, errorMessage, assignmentPayLabel, payMode, undoApprovalPrompt } from "@paydirt/shared";
 import { client } from "../lib/client";
 import { useHistoryFeed } from "../lib/useHistoryFeed";
 
@@ -70,7 +70,7 @@ export function RecentlyApproved({
               <View style={styles.info}>
                 <Text variant="titleSmall">{a.expand?.chore?.name ?? "Chore"}</Text>
                 <Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>
-                  {a.expand?.child?.display_name ?? "child"} · +{a.expand?.chore ? payLabel(a.expand.chore, currencyName, a.credit_percent) : "?"}
+                  {a.expand?.child?.display_name ?? "child"} · +{a.expand?.chore ? assignmentPayLabel(a, a.expand.chore, currencyName, a.credit_percent) : "?"}
                   {a.credit_percent && a.credit_percent < 100 ? ` (${a.credit_percent}% credit)` : ""}
                 </Text>
                 <Text variant="bodySmall">{householdDateTime(a.approved_at || a.updated)}</Text>
@@ -98,7 +98,7 @@ export function RecentlyApproved({
             </View>
             <View style={styles.actions}>
               <ConversationButton assignmentId={a.id} />
-              {(!a.expand?.chore || payMode(a.expand.chore) === "bucks") && (
+              {!a.time_offer_bonus_minutes && (!a.expand?.chore || payMode(a.expand.chore) === "bucks") && (
                 <Button compact textColor={theme.colors.error} onPress={() => confirmUndo(a)}>
                   Undo approval
                 </Button>

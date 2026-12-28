@@ -23,6 +23,7 @@ export * from "./goalTarget";
 export * from "./activity";
 export * from "./pendingCounts";
 export * from "./overview";
+export * from "./economyAlerts";
 export * from "./kudos";
 // updates.ts is NOT exported here — it uses node:crypto/Buffer and is only
 // consumed by scripts/publish-update.mjs (via --experimental-strip-types) and

@@ -4,18 +4,20 @@ import { Button, Dialog, Portal, Text } from "react-native-paper";
 import type { ImagePickerAsset } from "expo-image-picker";
 import { DenialPhotoPicker } from "./DenialPhotos";
 import { TextInput } from "./TextInput";
-import { errorMessage, partialPay, type Chore } from "@paydirt/shared";
+import { assignmentPartialPay, errorMessage, type Assignment, type Chore } from "@paydirt/shared";
 
-export function PartialCredit({ chore, currency, maxPercent = 99, onApprove }: {
-  chore: Chore; currency: string; maxPercent?: number; onApprove: (percent: number, photos: ImagePickerAsset[]) => Promise<unknown>;
+export function PartialCredit({ assignment, chore, currency, maxPercent = 99, onApprove }: {
+  assignment?: Assignment; chore: Chore; currency: string; maxPercent?: number; onApprove: (percent: number, photos: ImagePickerAsset[]) => Promise<unknown>;
 }) {
   const [open, setOpen] = useState(false);
   const [percent, setPercent] = useState("50");
   const [photos, setPhotos] = useState<ImagePickerAsset[]>([]);
   const [busy, setBusy] = useState(false);
   const value = Number(percent);
-  const pay = partialPay(chore, value);
-  const valid = Number.isInteger(value) && value > 0 && value <= maxPercent && (pay.bucks > 0 || pay.minutes > 0);
+  const pay = assignmentPartialPay(assignment, chore, value);
+  const minutes = pay.minutes + pay.bonusMinutes;
+  const amount = `${pay.bucks} ${currency} + ${minutes} min${pay.bonusMinutes ? ` (${pay.bonusMinutes} bonus)` : ""}`;
+  const valid = Number.isInteger(value) && value > 0 && value <= maxPercent && (pay.bucks > 0 || minutes > 0);
   return <>
     <Button mode="outlined" icon="percent" onPress={() => { setPhotos([]); setOpen(true); }} style={styles.trigger} contentStyle={styles.triggerContent}>
       Give partial credit
@@ -25,7 +27,7 @@ export function PartialCredit({ chore, currency, maxPercent = 99, onApprove }: {
       <Dialog.Content style={styles.form}>
         {[25, 50, 75].filter((n) => n <= maxPercent).map((n) => <Button key={n} onPress={() => setPercent(String(n))}>{n}%</Button>)}
         <TextInput label={`Credit percent (1–${maxPercent})`} keyboardType="number-pad" value={percent} onChangeText={setPercent} />
-        <Text>{pay.bucks} {currency} + {pay.minutes} min. This closes the chore; the remainder is not owed. Time grants cannot be undone.</Text>
+        <Text>{amount}. This closes the chore; the remainder is not owed. Time grants cannot be undone.</Text>
         <DenialPhotoPicker assets={photos} onChange={setPhotos} disabled={busy} />
       </Dialog.Content>
       <Dialog.Actions>

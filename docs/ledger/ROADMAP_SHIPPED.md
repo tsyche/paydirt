@@ -4,6 +4,9 @@
 
 ## Shipped index
 
+- [x] 2026-12-28 — Kid asks for more time (local implementation)
+- [x] 2026-12-28 — Activity heatmap (local implementation)
+- [x] 2026-12-27 — Parent alerts for economy thresholds (local implementation)
 - [x] 2026-12-27 — Kid history wrap (local implementation)
 - [x] 2026-12-27 — Mobile form spacing (local implementation)
 - [x] 2026-12-27 — On-demand chore conversations in parent review (local implementation)
@@ -255,6 +258,32 @@ Original requested scope:
 
 
 ## Archived entries
+
+### 2026-12-28 — Kid asks for more time
+
+- Both kid layouts send and show one private request with an optional 240-character note and a one-hour cooldown. Parents on web and mobile can decline with a preset or offer an eligible chore. Suggestions rank by the least recent household approval. Parents can change the bonus in five-minute steps.
+- Offers create a private one-off assignment with fixed normal pay and bonus terms. Proactive nudges are off by default and limited per kid per household day when enabled. Standalone parent bonus time stays available.
+- Approval credits the held bank. The optional daily cap counts only bonus minutes credited on the household approval day, after normal minutes take priority within the bank limit. Work over the cap stays ready for review. Explicit redemption starts delivery.
+- Ten disposable PocketBase tests cover concurrent replies and approvals, transactional alerts, request and assignment privacy, cooldown, nudges, recurring and race isolation, snapshots, clipping, and redemption. Native components cover both kid layouts and the parent reply actions. Headless web covers the offer, denial, nudge, and cap-blocked approval followed by a retry with the original pay.
+
+### 2026-12-28 — Activity heatmap
+
+- Parent web and mobile Activity reports include one household grid of 364 days. Kids see only their own approvals. Calm and Simple modes show a current-month strip.
+- Days use the household timezone and a fixed count scale of 0, 1, 2, 3, and 4 or more approvals. Select a day for its date, approved chore count, and net posted Grit linked to those assignments. The feature uses existing records.
+- Shared tests cover date boundaries, including a skipped local midnight, empty days, posted Grit, and intensity. Disposable native tests cover tapping the parent and kid calendars, layout ranges, and kid privacy with sibling stats enabled. Headless Chromium at 320 px covers aggregate rewards, household dates, tap, arrow keys, and Home/End.
+- A per-kid filter on the parent grid remains an optional follow-up.
+
+### 2026-12-27 — Parent alerts for economy thresholds
+
+Parent web and mobile Household settings expose three optional weekly ceilings. A household setting applies to each child separately. Blank or zero turns it off.
+
+- **Potential dollars** use the Overview's perfect-compliance estimate for assigned recurring chores and the child's effective goods rate. Assigning or repricing relevant chores checks the limit.
+- **Earned dollars** use positive posted chore earnings and the child's effective goods rate. The Overview's household aggregate uses the household rate.
+- **Screen minutes** use posted time-bank earnings and paid purchases. The purchase's ledger debit sets its week. A later redemption adds no further earned minutes.
+- Strict ceilings use the household's Monday-to-Sunday week. Parents get one informational inbox alert per child, metric, and week. Vacation suppresses alerts. The notification worker queues delivery where configured. Otherwise the periodic job sends the push after the assignment or approval returns.
+- Assignment and ledger write guards keep assignments within one household and keep ordinary parent adjustments distinct from system earnings and spending.
+
+Seven disposable PocketBase integration cases cover weekly boundaries, threshold equality, concurrent deduplication, vacation, purchase timestamps, authorization, and deferred delivery. Native and narrow headless browser regressions cover the settings controls and persistence. The browser also verifies that a real assignment produces the parent alert. Device push acceptance remains open.
 
 ### 2026-12-27 — Kid history wrap
 

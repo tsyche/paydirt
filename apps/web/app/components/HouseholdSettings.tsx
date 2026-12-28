@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Household, User } from "@paydirt/shared";
 import { CURRENCY_PRESETS, DEFAULT_CURRENCY_NAME, currencyDisplayName, featureTip, kudosDefaultBucks, screenRate, sortSchedule, timeBankCapMinutes } from "@paydirt/shared";
+import { parseWeeklyEconomyAlertInputs, weeklyEconomyAlertInputs, WEEKLY_ECONOMY_ALERT_FIELDS, WEEKLY_ECONOMY_ALERT_HELP } from "@paydirt/shared";
 import { client } from "../lib/client";
 
 function Tip({ k }: { k: string }) {
@@ -89,9 +90,13 @@ export function HouseholdSettings({
     grant_timezone: household.grant_timezone || "America/Los_Angeles",
     grant_expiry_days: household.grant_expiry_days ?? 0,
     time_bank_cap_minutes: timeBankCapMinutes(household.time_bank_cap_minutes),
+    time_offer_daily_cap_minutes: household.time_offer_daily_cap_minutes ?? 0,
+    time_offer_nudges_enabled: household.time_offer_nudges_enabled ?? false,
+    time_offer_nudge_daily_limit: household.time_offer_nudge_daily_limit || 1,
     expiry_days: household.expiry_days ?? 0,
     goods_rate: household.goods_rate ?? 0,
     screen_rate: screenRate(household),
+    ...weeklyEconomyAlertInputs(household),
     nudge_hours: household.nudge_hours ?? 0,
     paused: household.paused ?? false,
     kids_see_balances: household.kids_see_balances ?? false,
@@ -144,12 +149,23 @@ export function HouseholdSettings({
       setError("Enter a whole number of at least 15 minutes for the time bank limit.");
       return;
     }
+    if (!Number.isSafeInteger(form.time_offer_daily_cap_minutes) || form.time_offer_daily_cap_minutes < 0 ||
+        !Number.isSafeInteger(form.time_offer_nudge_daily_limit) || form.time_offer_nudge_daily_limit < 1) {
+      setError("Enter a whole bonus-minute cap of zero or more and at least one nudge per day.");
+      return;
+    }
+    const thresholds = parseWeeklyEconomyAlertInputs(form);
+    if (!thresholds) {
+      setError("Enter non-negative dollar limits and whole screen minutes.");
+      return;
+    }
     if (needsPreview && previewedDays !== form.expiry_days) { setError("Wait for the expiry preview before saving."); return; }
     setBusy(true);
     setError("");
     try {
       await client.updateHousehold(household.id, {
         ...sortSchedule(form),
+        ...thresholds,
         kudos_default_bucks: Math.max(1, form.kudos_default_bucks),
         currency_name: form.currency_name.trim(),
       });
@@ -303,6 +319,31 @@ export function HouseholdSettings({
             style={{ width: 110 }}
           />
         </div>
+        </details>
+        <details className="settings-group"><summary>Time asks and bonus chores</summary>
+          <div className="settings-row"><label>Daily bonus-minute cap per kid <span className="muted">(0 = off)</span>
+            <input type="number" min={0} step={1} value={form.time_offer_daily_cap_minutes}
+              onChange={(e) => setForm({ ...form, time_offer_daily_cap_minutes: Number(e.target.value) })} />
+          </label></div>
+          <div className="settings-row"><label>
+            <input type="checkbox" checked={form.time_offer_nudges_enabled}
+              onChange={(e) => setForm({ ...form, time_offer_nudges_enabled: e.target.checked })} /> Enable parent-sent bonus chore nudges
+          </label></div>
+          <div className="settings-row"><label>Daily nudges per kid
+            <input type="number" min={1} step={1} value={form.time_offer_nudge_daily_limit}
+              onChange={(e) => setForm({ ...form, time_offer_nudge_daily_limit: Number(e.target.value) })} />
+          </label></div>
+        </details>
+        <details className="settings-group"><summary>Weekly economy alerts</summary>
+          <p className="muted">{WEEKLY_ECONOMY_ALERT_HELP}</p>
+          {WEEKLY_ECONOMY_ALERT_FIELDS.map(({ key, label, whole }) => (
+            <div className="settings-row" key={key}>
+              <label htmlFor={key}>{label}</label>
+              <input id={key} type="number" min={0} step={whole ? 1 : "any"} placeholder="Off"
+                value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+                style={{ width: 90 }} />
+            </div>
+          ))}
         </details>
         <details className="settings-group"><summary>Household preferences</summary>
         <div className="settings-row">

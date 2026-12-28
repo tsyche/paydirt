@@ -6,7 +6,7 @@ import { client } from "../lib/client";
 import { ArchiveButton, useArchives } from "./ArchiveActions";
 import { ArchiveHistory } from "./ArchiveHistory";
 
-export function InboxView({ userId }: { userId: string }) {
+export function InboxView({ userId, onOpenTimeAsks }: { userId: string; onOpenTimeAsks: () => void }) {
   const [items, setItems] = useState<InboxItem[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(true);
@@ -33,6 +33,7 @@ export function InboxView({ userId }: { userId: string }) {
       {items.map((item) => <div className="card row" key={item.id}>
         <div><strong>{item.title}</strong>{item.body && <div>{item.body}</div>}<div className="muted">{householdDateTime(item.created)}</div></div>
         <ConversationLink source={item.source} />
+        {item.type === "time_ask" && <button onClick={onOpenTimeAsks}>Open time requests</button>}
         <ArchiveButton kind="inbox" id={item.id} label={item.title} />
       </div>)}
     </>}

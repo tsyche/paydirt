@@ -82,18 +82,22 @@ function isQuietHours(app, householdId) {
   }
 }
 
+function createInboxItem(app, userId, title, message, type, source) {
+  const item = new Record(app.findCollectionByNameOrId("inbox"));
+  item.set("user", userId);
+  item.set("title", title);
+  item.set("body", message || "");
+  item.set("type", type || "");
+  item.set("source", source || "");
+  app.save(item);
+  return item.id;
+}
+
 // Keeps a per-user history of everything we push (also during quiet hours, when
 // the push itself is skipped). Never lets a logging failure block the push.
 function logToInbox(app, userId, title, message, type, source) {
   try {
-    const item = new Record(app.findCollectionByNameOrId("inbox"));
-    item.set("user", userId);
-    item.set("title", title);
-    item.set("body", message || "");
-    item.set("type", type || "");
-    item.set("source", source || "");
-    app.save(item);
-    return item.id;
+    return createInboxItem(app, userId, title, message, type, source);
   } catch (err) {
     app.logger().error("inbox log failed", "user", userId, "error", String(err));
   }
@@ -149,18 +153,21 @@ function clearSource(app, source, userId) {
     { source, user: userId || "" });
   for (const row of rows) {
     app.delete(row);
-    // Do not deliver a queued alert after its in-app source was cleared.
-    const dir = $os.getenv("NTFY_QUEUE_DIR");
-    if (dir) {
-      try {
-        for (const file of $os.readDir(dir + "/pending")) {
-          if (file.name().startsWith(row.id)) {
-            try { $os.remove(dir + "/pending/" + file.name()); } catch (_) { /* Already claimed. */ }
-          }
-        }
-      } catch (_) { /* No queued pushes. */ }
-    }
+    cancelQueuedPush(row.id);
   }
 }
 
-module.exports = { clearSource, logToInbox, sendNtfy, sendViaEndpoint, notifyUser, notifyParents, notifyChildren, notifyUserRecord, pushUserRecord };
+function cancelQueuedPush(inboxId) {
+  // An in-app alert that has already been cleared should not be pushed later.
+  const dir = $os.getenv("NTFY_QUEUE_DIR");
+  if (!dir) return;
+  try {
+    for (const file of $os.readDir(dir + "/pending")) {
+      if (file.name().startsWith(inboxId)) {
+        try { $os.remove(dir + "/pending/" + file.name()); } catch (_) { /* Already claimed. */ }
+      }
+    }
+  } catch (_) { /* No queued pushes. */ }
+}
+
+module.exports = { cancelQueuedPush, clearSource, createInboxItem, isQuietHours, logToInbox, sendNtfy, sendViaEndpoint, notifyUser, notifyParents, notifyChildren, notifyUserRecord, pushUserRecord };

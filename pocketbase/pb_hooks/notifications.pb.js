@@ -10,7 +10,7 @@
 // The recurring auto-assignment cron flags its records so the kid's daily chore
 // summary (scheduler.js runTick) is the only push for them.
 onRecordAfterCreateSuccess((e) => {
-  if (e.record.getBool("auto_created")) {
+  if (e.record.getBool("auto_created") || e.record.getInt("time_offer_bonus_minutes") > 0) {
     e.next();
     return;
   }

@@ -80,7 +80,7 @@ function Thread({ id, userId, startRejecting, close }: { id: string; userId: str
   async function decide(kind: "approve" | "reject") {
     if (!assignment || working.current) return;
     if (kind === "approve") {
-      const prompt = approveTimePrompt([{ chore: assignment.expand?.chore, timeChoice: assignment.time_choice, photoHalfCredit: assignment.photo_half_credit }]);
+      const prompt = approveTimePrompt([{ assignment, chore: assignment.expand?.chore, timeChoice: assignment.time_choice, photoHalfCredit: assignment.photo_half_credit }]);
       if (prompt && !window.confirm(prompt)) return;
     }
     working.current = true; setBusy(true); setError("");

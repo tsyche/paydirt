@@ -21,6 +21,10 @@ declare them in their own creation migration. Omitting them previously caused
 | name | text | required |
 | currency_name | text | display name for the currency; empty = "Grit" (see [packages/shared/src/currency.ts](../packages/shared/src/currency.ts)) |
 | bank_threshold | number | notify kid when balance crosses it; 0 = off |
+| weekly_potential_alert_dollars / weekly_earned_alert_dollars | number | per-child potential and earned ceilings in dollars at each child's effective rate; 0 = off |
+| weekly_screen_alert_minutes | integer | per-child ceiling on posted time-bank earnings plus paid purchases; 0 = off |
+| time_offer_daily_cap_minutes | integer | maximum credited offer bonus per kid per household approval day. 0 disables the cap. |
+| time_offer_nudges_enabled / time_offer_nudge_daily_limit | bool / integer | proactive offers are off by default. When enabled, an unset limit allows one per kid per household day. |
 | expiry_days | number | earn entries lapse after N days (daily cron); 0 = off |
 | goods_rate | number | bucks per $1 for conversion display; 0 = off |
 | nudge_hours | number | nudge parents when a completion waits N hours; 0 = off |
@@ -35,6 +39,10 @@ declare them in their own creation migration. Omitting them previously caused
 | grant_weekday_window / grant_weekend_window | text | comma-separated HH:MM-HH:MM ranges in delivery timezone; blank or `all` = all day, `none` = no delivery; overnight allowed; checked before publishing |
 | grant_timezone / grant_expiry_days | text / number | household IANA timezone for dates, daily limits, schedules, reminders, streaks, and reports (blank = `America/Los_Angeles`); queued expiry after N elapsed days (0 = never), routed to manual review |
 | grant_day_windows | text | sparse JSON day overrides (`0` Sunday through `6` Saturday): `all`, `none`, or comma-separated `HH:MM-HH:MM` ranges; missing days use weekday/weekend defaults |
+
+### `economy_alert_markers`
+
+Server-only rows deduplicate parent alerts by child, metric, and household-local Monday. The marker and parent inbox rows commit together. `push_pending` tracks direct delivery by the periodic job when the notification worker has no queue configured.
 
 ### `users` (extends PocketBase auth)
 | Field | Type | Notes |
@@ -93,6 +101,8 @@ One per assigned chore occurrence and child; recurring chores can have multiple 
 | auto_created | bool | scheduler-owned recurring assignment; suppresses individual assignment push |
 | completed_at | date | set when child marks done; timed submissions use immutable server time |
 | time_choice | select(`bank`,`use`) | new submissions are forced to Bank, including old-APK requests; stored legacy Use now rows remain honored and frozen while awaiting approval |
+| time_offer_bonus_minutes / time_offer_pay_mode / time_offer_bucks / time_offer_normal_minutes | integer / select / number / integer | server-owned offer snapshot of the bonus and base pay. An offer is a private one-off assignment. |
+| time_offer_awarded_minutes / time_offer_awarded_at | integer / date | credited bonus after normal minutes take priority under the bank cap, with the server approval timestamp for daily cap accounting. |
 | due_at | date | server-computed recurring deadline, fixed at assignment creation; new rule applies to future assignments |
 | approved_at | date | set on parent approval |
 | photo_half_credit | bool | Accepted on a qualifying submission without proof. Caps approval at 50% until the chore is sent back and resubmitted with a fresh photo |
@@ -111,6 +121,21 @@ One per assigned chore occurrence and child; recurring chores can have multiple 
 | nudged_at | date | approval-nudge dedupe marker (cron) |
 | swap_to | relation → users | pending swap offer to a sibling |
 | needs_help | bool | kid's "I need help" flag; pings parents, cleared on mark-done/approve |
+
+### `time_asks`
+
+Private to the kid and household parents, including when sibling stats are on.
+
+| Field | Type | Notes |
+|-------|------|-------|
+| household / child | relations | identifies the request audience |
+| origin | select(`ask`,`nudge`) | kid request or parent-initiated offer |
+| status | select(`pending`,`offered`,`denied`) | one pending request per kid. Kid requests have a one-hour cooldown. |
+| note / denial_reason | text | optional kid note up to 240 characters or a preset parent decline reason |
+| assignment / bonus_minutes | relation / integer | private assignment and promised bonus, in steps of five |
+| resolved_by / resolved_at | relation / date | replying parent and response timestamp |
+
+The offer and assignment commit together. The reply removes parent action alerts and writes the kid's inbox entry in the same transaction. Approval uses the assignment snapshot, credits held minutes, and leaves delivery to explicit redemption. If the actual bonus would exceed the daily limit, approval leaves the assignment awaiting review.
 
 ### `chore_messages`
 

@@ -103,7 +103,7 @@ function Thread({ id, userId, close }: { id: string; userId: string; close: () =
         const chore = assignment.expand?.chore;
         const needsPhoto = chore?.photo_required || assignment.status === "rejected";
         const proof = assignment.status !== "rejected" && chore?.photo_required && chore.photo_half_credit
-          ? await choosePhotoProof(chore, currencyDisplayName(await client.getHousehold(chore.household)))
+          ? await choosePhotoProof(chore, currencyDisplayName(await client.getHousehold(chore.household)), assignment)
           : needsPhoto ? "photo" : "none";
         if (!proof) return;
         const choice = await chooseTimeReward(chore);
@@ -124,7 +124,7 @@ function Thread({ id, userId, close }: { id: string; userId: string; close: () =
     if (readOnly) return;
     if (!assignment || working.current) return;
     if (kind === "approve") {
-      const prompt = approveTimePrompt([{ chore: assignment.expand?.chore, timeChoice: assignment.time_choice, photoHalfCredit: assignment.photo_half_credit }]);
+      const prompt = approveTimePrompt([{ assignment, chore: assignment.expand?.chore, timeChoice: assignment.time_choice, photoHalfCredit: assignment.photo_half_credit }]);
       if (prompt && !await new Promise<boolean>((resolve) => Alert.alert("Approve chore", prompt, [{ text: "Cancel", onPress: () => resolve(false) }, { text: "Approve", onPress: () => resolve(true) }], { cancelable: false }))) return;
     }
     working.current = true; setBusy(true); setError("");

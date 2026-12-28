@@ -1,12 +1,20 @@
 # Bonus minutes and kid time asks
 
-**TL;DR:** Per-chore time rewards and held earned-time banking are implemented. The kid time-ask button, suggested offers, nudges, and daily caps remain deferred proposals. New chore minutes stay saved until explicitly redeemed; the original `bonus_minutes` sketch below is historical, not the current schema.
-**Status:** Building
+**TL;DR:** Kids can ask for more time. A parent can offer a chore, decline with a preset, or send a proactive offer when enabled. Approved offers pay into the held bank and require explicit redemption.
 
-**Current scope:** Per-chore pay mode shipped; earned-time banking is implemented with rollout checks in the roadmap. The ask button, suggestions, nudges and caps stay deferred.
-**Last updated:** 2026-11-10
+**Status:** Decided. Implemented locally. Device and rollout checks are in the roadmap.
+
+**Last updated:** 2026-12-28
+
 **Fold into:** [DATA_MODEL.md](../DATA_MODEL.md), [FEATURES.md](../../FEATURES.md), [DEPLOYMENT.md](../DEPLOYMENT.md#family-link-grants)
 
+## Current ask and offer decisions
+
+- Each kid can have one pending private request, with an optional note of up to 240 characters and one hour between requests. Both kid layouts show the response.
+- Parents on web and mobile can decline with a preset or offer an eligible chore. Suggestions start with the least recently approved household chore. Parents can adjust bonus minutes in steps of five.
+- A proactive offer uses the same one-off assignment and reward snapshot. Nudges are off by default and limited per kid per household day when enabled. The standalone parent bonus action remains available.
+- Approval uses the normal and bonus rewards recorded on the offer. The optional daily cap counts the bonus minutes actually credited after the bank capacity limit, on the household approval date. If the credit would exceed the daily cap, the assignment stays in review.
+- The existing earned-time bank owns redemption. Approval never starts delivery.
 
 ## Built: per-chore pay mode (2026-10-31)
 
@@ -17,9 +25,9 @@
 - Time-only approvals still count toward streaks. Web + mobile forms, badges and grant lists; tests in [chorePay.test.ts](../../packages/shared/src/chorePay.test.ts), [hooks.integration.test.ts](../../packages/shared/src/hooks.integration.test.ts), `familylinkQueue*.test.ts` and the web e2e.
 - **Rollout:** the owner confirmed production Family Link purchases and chore grants on 2026-11-02. Later held-bank and redemption UX changes have separate deployment/device checks in [ROADMAP.md](../../ROADMAP.md#release-checks-for-implemented-work).
 
-## Historical draft decisions (ask/offer parts still deferred)
+## Historical draft decisions
 
-The `bonus_minutes` fields and always-bucks-plus-time model below were superseded by `pay_mode` and `reward_minutes`. They are preserved as original design rationale, not implementation instructions. Re-scope the remaining ask/offer flow against the current bank before building it.
+The `bonus_minutes` fields and always-bucks-plus-time model below were superseded by `pay_mode` and `reward_minutes`. The current ask and offer decisions supersede this draft.
 
 - **Ask is free and not a currency event.** The kid taps 'Ask for more time' (optional note). Parents get a push and an inbox item.
 - **Reply is one tap:** offer a chore with bonus minutes, deny with a preset reason, or give a small amount directly.
@@ -35,7 +43,7 @@ The `bonus_minutes` fields and always-bucks-plus-time model below were supersede
 - **Automatic nudges.** Kids learn to wait for offers and stop doing chores at normal prices.
 - **LLM suggestions.** 'Smart' means a ranked query, below.
 
-## Queue integration
+## Historical queue integration sketch
 
 The existing [`lib/familylink.js`](../../pocketbase/pb_hooks/lib/familylink.js)
 already reconciles `spend_requests` and `time_grants`. A future ask/offer should
@@ -61,14 +69,14 @@ Ship v1 and watch whether asking drops before building v2/v3. Estimates are unve
 - **Guards, all server-side:** one open ask per kid, a cooldown between asks, bonus minutes in multiples of 5, no grant when the cap would be exceeded (convert to a plain no-bonus approval).
 - **Kid UI:** the 6-year-old can read, but a denied ask still needs an icon-and-color state, not just a reason string.
 
-## Deferred ask/offer test outline
+## Original ask/offer test outline
 
 - **Unit:** minutes rounding and cap math (shared package), suggestion ranking (v2).
 - **Integration (live PB):** snapshot immutability, approval creates exactly one `time_grants` row, cap enforcement, ask guards, undo blocked, `verify-ledger` unaffected.
 - **E2E:** ask → offer → complete → approve → grant row visible, on the Playwright dashboard.
 - **Queue:** `reconcile` handles both collections without double-publishing a job (receipt keyed by id).
 
-## Open questions
+## Original open questions
 
 - Does purchased screen time already have a daily cap? (Not checked. Time chores are uncapped except the advisory `max_per_period`.)
 - Does the existing parent 'grant bonus' button stay as the direct give-a-few-minutes path, or fold into the reply sheet?

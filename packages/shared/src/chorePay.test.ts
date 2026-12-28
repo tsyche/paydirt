@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { normalizePay, payLabel, payMode, validatePay } from "./chorePay";
+import { assignmentPartialPay, assignmentPayLabel, normalizePay, payLabel, payMode, validatePay } from "./chorePay";
+import type { Assignment } from "./types";
 
 describe("chore pay mode", () => {
   it("treats empty or unknown pay_mode as bucks", () => {
@@ -32,5 +33,16 @@ describe("chore pay mode", () => {
     expect(payLabel({ pay_mode: "time", reward_minutes: 10 }, "Grit")).toBe("10 min");
     expect(payLabel({ pay_mode: "both", reward: 15, reward_minutes: 10 }, "Grit")).toBe("15 Grit + 10 min");
     expect(payLabel({ pay_mode: "both", reward: 15, reward_minutes: 10 }, "")).toBe("15 + 10 min");
+  });
+
+  it("uses the offer snapshot and rounds regular and bonus minutes separately", () => {
+    const edited = { pay_mode: "time", reward_minutes: 60 };
+    const assignment: Assignment = {
+      id: "offer", chore: "chore", child: "kid", created: "", updated: "", status: "completed",
+      time_offer_pay_mode: "both", time_offer_bucks: 20, time_offer_normal_minutes: 15, time_offer_bonus_minutes: 15,
+    };
+    expect(assignmentPartialPay(assignment, edited, 50)).toMatchObject({ bucks: 10, minutes: 5, bonusMinutes: 5 });
+    expect(assignmentPayLabel(assignment, edited, "Grit", 50)).toBe("10 Grit + 5 regular min + 5 bonus min");
+    expect(assignmentPayLabel({ ...assignment, status: "approved", time_offer_awarded_minutes: 3 }, edited, "Grit", 50)).toContain("3 bonus min");
   });
 });
