@@ -980,9 +980,15 @@ describe("Native earned-time controls (real PocketBase)", () => {
       await parentSession.adjustBalance(calendarKid.id, 100, "Unrelated Grit adjustment");
       await kid.login(calendarParent.email, password);
       await act(async () => { view = create(<ActivityReport kids={[calendarKid, calendarSibling]} currencyName="Grit" />); });
-      await act(async () => button(view!, "Show activity report").props.onPress());
+      const details = () => button(view!, "Monthly activity details");
+      expect(details().props.accessibilityState.expanded).toBe(false);
       await settle(view!, "Chore activity · Last 52 weeks");
       await tapCell(view!, combinedLabel, 364);
+      await act(async () => details().props.onPress());
+      expect(details().props.accessibilityState.expanded).toBe(true);
+      await act(async () => details().props.onPress());
+      expect(details().props.accessibilityState.expanded).toBe(false);
+      expect(cells(view!).find((cell) => cell.props.accessibilityLabel === combinedLabel)?.props.accessibilityState.selected).toBe(true);
       await act(async () => view!.unmount());
       view = undefined;
 

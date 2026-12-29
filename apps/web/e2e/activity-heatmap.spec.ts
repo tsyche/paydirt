@@ -54,7 +54,9 @@ test("household activity combines kids and supports keyboard and touch on a narr
     await page.getByRole("button", { name: "Sign in", exact: true }).press("Enter");
     await page.getByRole("tab", { name: /Chores/ }).click();
     const originalWidth = await page.evaluate(() => document.documentElement.scrollWidth);
-    await page.getByRole("button", { name: /Show activity report/ }).tap();
+    const details = page.getByRole("button", { name: /Monthly activity details/ });
+    await expect(details).toHaveAttribute("aria-expanded", "false");
+    await expect(page.getByText(/✅ Chores:/)).toHaveCount(0);
     const heatmap = page.getByRole("region", { name: "Household chore activity" });
     const cells = heatmap.getByRole("button");
     await expect(cells).toHaveCount(364);
@@ -70,7 +72,11 @@ test("household activity combines kids and supports keyboard and touch on a narr
     await expect(cells.last()).toBeFocused();
     expect(await heatmap.evaluate((node) => node.getBoundingClientRect().right)).toBeLessThanOrEqual(320);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(originalWidth);
+    await details.tap();
     await expect(page.getByText(/✅ Chores:/).first()).toBeVisible();
+    await details.tap();
+    await expect(page.getByText(/✅ Chores:/)).toHaveCount(0);
+    await expect(cells.last()).toHaveAttribute("aria-pressed", "true");
   } finally {
     await cleanupChores(choreIds);
     await cleanupUsers(userIds);

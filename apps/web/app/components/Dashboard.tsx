@@ -2475,13 +2475,13 @@ function ActivityReport({
       <button
         className="sm outlined"
         onClick={() => setOpen((v) => !v)}
-        style={{ marginBottom: open ? 12 : 0 }}
+        aria-expanded={open}
+        style={{ marginBottom: 12 }}
       >
-        📊 {open ? "Hide" : "Show"} activity report
+        {open ? "▾" : "▸"} Monthly activity details
       </button>
       {open && (
         <div>
-          <ActivityHeatmap kids={kids} currencyName={currencyName} />
           <div className="inline" style={{ marginBottom: 12 }}>
             <button className="sm" onClick={() => shiftMonth(-1)}>‹</button>
             <span style={{ fontWeight: 600, minWidth: 140, textAlign: "center" }}>{monthLabel}</span>
@@ -2509,6 +2509,7 @@ function ActivityReport({
           )}
         </div>
       )}
+      <ActivityHeatmap kids={kids} currencyName={currencyName} />
     </div>
   );
 }

@@ -45,12 +45,16 @@ export function ActivityReport({ kids, currencyName }: { kids: User[]; currencyN
 
   return (
     <View style={styles.wrap}>
-      <Button mode="outlined" icon="chart-box-outline" onPress={() => setOpen((v) => !v)}>
-        {open ? "Hide" : "Show"} activity report
+      <Button
+        mode="outlined"
+        icon={open ? "chevron-down" : "chevron-right"}
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((v) => !v)}
+      >
+        Monthly activity details
       </Button>
       {open && (
         <View style={styles.body}>
-          <ActivityHeatmap childIds={kids.map((kid) => kid.id)} currencyName={currencyName} revision={kids} />
           <View style={styles.row}>
             <Button compact onPress={() => shift(-1)} accessibilityLabel="Previous month">◀</Button>
             <Text variant="titleSmall">
@@ -72,6 +76,7 @@ export function ActivityReport({ kids, currencyName }: { kids: User[]; currencyN
           ))}
         </View>
       )}
+      <ActivityHeatmap childIds={kids.map((kid) => kid.id)} currencyName={currencyName} revision={kids} />
     </View>
   );
 }

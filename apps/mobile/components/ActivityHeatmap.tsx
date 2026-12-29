@@ -85,6 +85,6 @@ export function ActivityHeatmap({ childIds, currencyName, monthOnly = false, rev
 
 const styles = StyleSheet.create({
   wrap: { gap: 4, marginVertical: 8 },
-  touchTarget: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  tile: { width: 38, height: 38, borderRadius: 5, overflow: "hidden", alignItems: "center", justifyContent: "center" },
+  touchTarget: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
+  tile: { width: 26, height: 26, borderRadius: 5, overflow: "hidden", alignItems: "center", justifyContent: "center" },
 });
