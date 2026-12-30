@@ -9,7 +9,7 @@ import { useGrantStatusRefresh } from "../lib/useGrantStatusRefresh";
 import { createRefreshQueue, kidBankSummary } from "@paydirt/shared";
 import { ConversationButton } from "../components/ChoreConversation";
 import { EarnedTimeBank } from "../components/EarnedTimeBank";
-import { ActivityHeatmap } from "../components/ActivityHeatmap";
+import { KidActivity } from "../components/KidActivity";
 import { KidTimeAsk } from "../components/TimeAsks";
 import { assignmentPayLabel } from "@paydirt/shared";
 import { emptyGoalTarget, GoalTargetInput } from "../components/GoalTargetInput";
@@ -383,6 +383,7 @@ export function KidHome({
               animated={!calm}
             />
             <StreakHistory child={user.id} days={streak} />
+            {household && <KidActivity user={user} household={household} currencyName={currencyName} monthOnly={calm} revision={history} />}
             {!calm && <BadgeShelf childId={user.id} badges={badges} streakDays={streak} kudos={kudos} currency={currencyName} household={household} />}
             <KudosHistory awards={kudos} currencyName={currencyName} />
             <GritTransfers user={me} goodsRate={goodsRate} available={kidBankSummary(me.balance, [], bankRequests).available} currency={currencyName} onSent={reload} />
@@ -613,7 +614,6 @@ export function KidHome({
           </List.Accordion>
         )}
 
-        {household && <ActivityHeatmap childIds={[user.id]} currencyName={currencyName} monthOnly={calm} revision={history} />}
         {history.length > 0 && (
           <List.Accordion
             title={`My history (${history.length}${history.length === 50 ? "+" : ""})`}

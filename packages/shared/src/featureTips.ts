@@ -26,6 +26,8 @@ export const FEATURE_TIPS: Record<string, string> = {
     "Let kids see their siblings' parentBucks balances. Off = each kid sees only their own (enforced by the server).",
   kids_see_stats:
     "Let kids see their siblings' streaks and recently approved chores (the sibling leaderboard). Off = each kid sees only their own (enforced by the server).",
+  kids_see_heatmaps:
+    "Let kids see each sibling’s daily approved chores and Grit earned from them. Off by default.",
   streak_bonus_3: "Bonus parentBucks awarded at a 3-day chore streak. 0 = use the default (5).",
   streak_bonus_7: "Bonus parentBucks awarded at a 7-day chore streak. 0 = use the default (15).",
   streak_bonus_14: "Bonus parentBucks awarded at a 14-day chore streak. 0 = use the default (40).",

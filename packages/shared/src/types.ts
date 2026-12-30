@@ -50,6 +50,8 @@ export interface Household extends BaseRecord {
   kids_see_balances?: boolean;
   /** Kids may see siblings' streaks and chores. Unset/false = private (enforced server-side). */
   kids_see_stats?: boolean;
+  /** Kids may see siblings’ daily chore counts and earnings. Unset/false = private. */
+  kids_see_heatmaps?: boolean;
   direct_time_bonus_excluded?: string[];
   /** parentBucks per minute of screen time. 0/unset = DEFAULT_SCREEN_RATE. */
   screen_rate?: number;

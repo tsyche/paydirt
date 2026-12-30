@@ -9,7 +9,7 @@ import { Collections } from "./collections";
 import { resumeRealtime as forceRealtimeResume, type RealtimeLike } from "./realtime";
 import { choreLimit, limitWindowDays, limitWindowStart, type LimitWarning, type RecentAssignmentRow } from "./choreLimit";
 import { localDateInstant, localDateKey, householdMonthRange, setHouseholdTimeZone } from "./dates";
-import { activityQueryRange, bucketByDay, type ActivityRange } from "./activity";
+import { activityQueryRange, bucketByDay, type ActivityDay, type ActivityRange } from "./activity";
 import { screenCost, screenDescription, type ScreenPreset } from "./screenTime";
 import type { ArchivedItem, ArchiveKind } from "./archives";
 import { visibleHistoryPage, type HistoryPage, type ScreenGrantHistoryRow } from "./history";
@@ -584,6 +584,13 @@ export class PaydirtClient {
       ]);
     }));
     return bucketByDay(results.flatMap(([assignments]) => assignments), results.flatMap(([, transactions]) => transactions), range);
+  }
+
+  async getSiblingActivityDays(childId: string, range: ActivityRange) {
+    return this.pb.send<ActivityDay[]>(`/api/paydirt/sibling-activity/${encodeURIComponent(childId)}`, {
+      query: range,
+      requestKey: null,
+    });
   }
 
   /** Approved spend requests resolved in [start, end) for several kids, for the overview's screen-vs-goods split. */

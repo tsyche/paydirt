@@ -87,6 +87,7 @@ export function HouseholdSettings({
     paused: household.paused ?? false,
     kids_see_balances: household.kids_see_balances ?? false,
     kids_see_stats: household.kids_see_stats ?? false,
+    kids_see_heatmaps: household.kids_see_heatmaps ?? false,
     direct_time_bonus_excluded: household.direct_time_bonus_excluded ?? [],
     quiet_start: household.quiet_start ?? "",
     quiet_end: household.quiet_end ?? "",
@@ -170,6 +171,7 @@ export function HouseholdSettings({
         paused: form.paused,
         kids_see_balances: form.kids_see_balances,
         kids_see_stats: form.kids_see_stats,
+        kids_see_heatmaps: form.kids_see_heatmaps,
         direct_time_bonus_excluded: form.direct_time_bonus_excluded,
         quiet_start: form.quiet_start,
         quiet_end: form.quiet_end,
@@ -313,6 +315,13 @@ export function HouseholdSettings({
             <Switch
               value={form.kids_see_stats}
               onValueChange={(v) => setForm((current) => ({ ...current, kids_see_stats: v }))}
+              style={{ marginBottom: 8 }}
+            />
+            <SettingLabel label="Kids see each other's heatmaps" tip="kids_see_heatmaps" />
+            <Switch
+              accessibilityLabel="Kids see each other's heatmaps"
+              value={form.kids_see_heatmaps}
+              onValueChange={(v) => setForm((current) => ({ ...current, kids_see_heatmaps: v }))}
               style={{ marginBottom: 8 }}
             />
             <SettingLabel label="Kids see each other's balance" tip="kids_see_balances" />

@@ -922,12 +922,13 @@ describe("Native earned-time controls (real PocketBase)", () => {
     }
   });
 
-  it("shows combined parent activity and each kid's own activity in all three layouts", async () => {
+  it("shows own activity in all kid layouts and gates sibling activity on the parent setting", async () => {
     const { ActivityReport } = await import("./ActivityReport");
     const { KidHome } = await import("../screens/KidHome");
     const { SimpleKidHome } = await import("../screens/SimpleKidHome");
+    const timeZone = "Pacific/Honolulu";
     const household = await admin.collection("households").create({
-      name: "Activity calendar fixture", grant_timezone: "UTC", kids_see_stats: true,
+      name: "Activity calendar fixture", grant_timezone: timeZone, kids_see_stats: true,
     });
     const password = "password123";
     const member = async (email: string, role: User["role"], displayName: string) => ({
@@ -942,11 +943,13 @@ describe("Native earned-time controls (real PocketBase)", () => {
     const parentSession = new PaydirtClient(url);
     await parentSession.login(calendarParent.email, password);
     const oldZone = getHouseholdTimeZone();
-    setHouseholdTimeZone("UTC");
+    setHouseholdTimeZone(timeZone);
     const range = activityRange(true);
     const dateLabel = new Date(`${range.start}T00:00:00Z`).toLocaleDateString(undefined, {
       weekday: "short", month: "short", day: "numeric", year: "numeric", timeZone: "UTC",
     });
+    // The same approval falls on the next date in UTC.
+    const approvedAt = new Date(Date.parse(`${range.start}T02:00:00Z`) + 86_400_000).toISOString().replace("T", " ");
     const ownLabel = `${dateLabel} · 1 chore · 8.25 Grit`;
     const combinedLabel = `${dateLabel} · 2 chores · 45 Grit`;
     const db = new DatabaseSync(join(root, "data", "data.db"));
@@ -975,7 +978,7 @@ describe("Native earned-time controls (real PocketBase)", () => {
         await childSession.markComplete(assignment.id);
         await parentSession.approveAssignment(assignment.id, percent);
         db.prepare("UPDATE assignments SET approved_at = ? WHERE id = ?")
-          .run(`${range.start} 12:00:00.000Z`, assignment.id);
+          .run(approvedAt, assignment.id);
       }
       await parentSession.adjustBalance(calendarKid.id, 100, "Unrelated Grit adjustment");
       await kid.login(calendarParent.email, password);
@@ -995,6 +998,8 @@ describe("Native earned-time controls (real PocketBase)", () => {
       const user = await kid.login(calendarKid.email, password);
       const sibling = await kid.listApprovedHistory(calendarSibling.id);
       expect(sibling.some((assignment) => assignment.status === "approved")).toBe(true);
+      await expect(kid.getSiblingActivityDays(calendarSibling.id, range)).rejects.toMatchObject({ status: 403 });
+      await expect(kid.updateHousehold(household.id, { kids_see_heatmaps: true })).rejects.toMatchObject({ status: 404 });
       const requestedSibling = await kid.getActivityDays([calendarSibling.id], range);
       expect(requestedSibling.filter(({ chores }) => chores > 0)).toMatchObject([{ date: range.start, chores: 1, grit: 8.25 }]);
 
@@ -1003,15 +1008,31 @@ describe("Native earned-time controls (real PocketBase)", () => {
         await admin.collection("users").update(user.id, { calm_mode: layout === "calm" });
         const Screen = layout === "simple" ? SimpleKidHome : KidHome;
         await act(async () => { view = create(<Screen user={current} onLogout={() => {}} />); });
-        if (layout !== "simple") {
-          await act(async () => view!.root.findByType("nav").props.onTabPress({ route: { key: "family" } }));
-        }
-        await settle(view!, layout === "standard" ? "Chore activity · Last 52 weeks" : "Chore activity · This month");
+        await settle(view!, layout === "standard" ? "My chore activity · Last 52 weeks" : "My chore activity · This month");
         await tapCell(view!, ownLabel, layout === "standard" ? 364 : requestedSibling.length);
-        expect(cells(view!).some((cell) => cell.props.accessibilityLabel === combinedLabel)).toBe(false);
+        expect(text(view!)).not.toContain("Sibling chore activity");
         await act(async () => view!.unmount());
         view = undefined;
       }
+      await parentSession.updateHousehold(household.id, { kids_see_heatmaps: true, kids_see_stats: false });
+      // The endpoint exposes daily totals even when sibling stats are off.
+      const days = await kid.getSiblingActivityDays(calendarSibling.id, range);
+      expect(days.filter(({ chores }) => chores > 0)).toEqual([{ date: range.start, chores: 1, grit: 36.75, intensity: 1 }]);
+      const outsider = await admin.collection("users").getFirstListItem<User>('email = "child1@test.local"');
+      await expect(kid.getSiblingActivityDays(outsider.id, range)).rejects.toMatchObject({ status: 404 });
+      await expect(kid.getSiblingActivityDays(calendarSibling.id, { ...range, start: "2026-02-30" })).rejects.toMatchObject({ status: 400 });
+      await act(async () => { view = create(<SimpleKidHome user={user} onLogout={() => {}} />); });
+      await settle(view!, "Sibling chore activity");
+      await act(async () => button(view!, calendarSibling.display_name).props.onPress());
+      await tapCell(view!, `${dateLabel} · 1 chore · 36.75 Grit`, days.length * 2);
+      await parentSession.updateHousehold(household.id, { kids_see_heatmaps: false });
+      await expect(kid.getSiblingActivityDays(calendarSibling.id, range)).rejects.toMatchObject({ status: 403 });
+      const scroll = view!.root.findAllByType("div").find((node) => node.props.refreshControl);
+      await act(async () => { await scroll!.props.refreshControl.props.onRefresh(); });
+      expect(text(view!)).not.toContain("Sibling chore activity");
+      expect(text(view!)).toContain("My chore activity · This month");
+      expect((await kid.getActivityDays([calendarKid.id], range)).filter(({ chores }) => chores > 0))
+        .toMatchObject([{ date: range.start, chores: 1, grit: 8.25 }]);
     } finally {
       if (view) await act(async () => view!.unmount());
       db.close();

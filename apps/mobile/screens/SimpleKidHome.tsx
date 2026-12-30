@@ -8,7 +8,7 @@ import { createRefreshQueue, kidBankSummary } from "@paydirt/shared";
 import { useGrantStatusRefresh } from "../lib/useGrantStatusRefresh";
 import { ConversationButton } from "../components/ChoreConversation";
 import { EarnedTimeBank } from "../components/EarnedTimeBank";
-import { ActivityHeatmap } from "../components/ActivityHeatmap";
+import { KidActivity } from "../components/KidActivity";
 import { KidTimeAsk } from "../components/TimeAsks";
 import { assignmentPayLabel } from "@paydirt/shared";
 import { chooseTimeReward } from "../lib/chooseTimeReward";
@@ -284,6 +284,7 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
         <KudosHistory awards={kudos} currencyName={currencyName} simple />
         <GritTransfers user={me} goodsRate={goodsRate} available={kidBankSummary(balance, [], bankRequests).available} currency={currencyName} onSent={reload} />
         <StreakHistory child={user.id} days={me.streak_count ?? 0} />
+        {badgeHousehold && <KidActivity user={user} household={badgeHousehold} currencyName={currencyName} monthOnly revision={history} />}
         {!calm && <BadgeShelf childId={user.id} badges={computeBadges({
           approvedCount: approvedTotal ?? history.length,
           streakDays: me.streak_count ?? 0,
@@ -410,7 +411,6 @@ export function SimpleKidHome({ user, onLogout }: { user: User; onLogout: () => 
           </Surface>
         ))}
 
-        {badgeHousehold && <ActivityHeatmap childIds={[user.id]} currencyName={currencyName} monthOnly revision={history} />}
         {history.length > 0 && <View style={{ gap: 8 }}>
           <Text variant="titleLarge">Past chores</Text>
           {history.slice(0, historyLimit).map((a) => <Surface key={a.id} style={styles.choreCard}>

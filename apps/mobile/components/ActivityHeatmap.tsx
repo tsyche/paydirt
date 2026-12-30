@@ -6,17 +6,19 @@ import { client } from "../lib/client";
 
 const LEVEL_OPACITY = [0, 0.28, 0.48, 0.72, 1];
 
-export function ActivityHeatmap({ childIds, currencyName, monthOnly = false, revision }: {
+export function ActivityHeatmap({ childIds, currencyName, monthOnly = false, revision, title = "Chore activity", siblingId }: {
   childIds: readonly string[];
   currencyName: string;
   monthOnly?: boolean;
   revision?: unknown;
+  title?: string;
+  siblingId?: string;
 }) {
   const { colors } = useTheme();
   const { start, end } = activityRange(monthOnly);
   const zone = getHouseholdTimeZone();
   const childKey = childIds.join(",");
-  const scope = `${childKey}:${start}:${end}:${zone}`;
+  const scope = `${siblingId ?? childKey}:${start}:${end}:${zone}`;
   const [result, setResult] = useState<{ scope: string; days: ActivityDay[] }>();
   const [failed, setFailed] = useState("");
   const [selected, setSelected] = useState("");
@@ -25,13 +27,16 @@ export function ActivityHeatmap({ childIds, currencyName, monthOnly = false, rev
 
   useEffect(() => {
     let current = true;
-    void client.getActivityDays(childKey ? childKey.split(",") : [], { start, end }).then((days) => {
+    const request = siblingId
+      ? client.getSiblingActivityDays(siblingId, { start, end })
+      : client.getActivityDays(childKey ? childKey.split(",") : [], { start, end });
+    void request.then((days) => {
       if (!current) return;
       setResult({ scope, days });
       setFailed("");
     }, () => { if (current) setFailed(scope); });
     return () => { current = false; };
-  }, [childKey, start, end, scope, revision]);
+  }, [childKey, start, end, scope, revision, siblingId]);
 
   const days = result?.scope === scope && failed !== scope ? result.days : [];
   const active = days.find((day) => day.date === selected) ?? days.at(-1);
@@ -40,7 +45,7 @@ export function ActivityHeatmap({ childIds, currencyName, monthOnly = false, rev
   return (
     <View style={styles.wrap}>
       <Text variant="titleSmall" accessibilityRole="header">
-        Chore activity · {monthOnly ? "This month" : "Last 52 weeks"}
+        {title} · {monthOnly ? "This month" : "Last 52 weeks"}
       </Text>
       {failed === scope && <Text accessibilityRole="alert">Could not load chore activity.</Text>}
       {failed !== scope && !active && <Text>Loading chore activity…</Text>}
