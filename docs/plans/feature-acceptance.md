@@ -4,7 +4,7 @@
 
 **Status:** Building
 
-**Last updated:** 2026-12-27
+**Last updated:** 2026-12-31
 
 **Fold into:** [FEATURES.md](../../FEATURES.md), [DEVICE_TESTING.md](../DEVICE_TESTING.md)
 
@@ -216,7 +216,11 @@ Implementation is verified in source and commit history: Kudos (`5fa1b8d`, 2026-
 
 ### Chore-list assign checkbox state after approval — original entry
 
-- **Chore-list assign checkbox state after approval** — fixed 2026-11-04: when a kid's assignment is approved while they're at the chore limit, the assign checkbox now shows the informative hint (`✓ done · at limit (N per window)`) instead of falling back to a bare warning, so the row reads as completed rather than vanishing.
+- **Chore-list assign checkbox state after approval** — at-limit hint fixed 2026-11-04; ticks and wording fixed 2026-12-31 on web and mobile:
+  - A kid who holds an active recurring chore stays ticked between occurrences. The query is `listAssignmentOwnersForHousehold`, which matches who the daily scheduler assigns next. Bonus occurrences from time offers do not count.
+  - A finished one-off or an archived chore does not stay ticked.
+  - An open occurrence still locks the box. Picking a ticked kid again says "adding another", because the box itself does not change.
+  - The `✓ done · at limit` hint stays for kids at the chore's limit.
 
 ### Approval panel reflow on partial-credit expand — original entry
 

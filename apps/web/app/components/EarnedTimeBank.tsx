@@ -121,7 +121,7 @@ export function EarnedTimeBank({ childId }: { childId: string }) {
           {traceId === grant.id && <ul>{grantTraceLines(trace).map((line, index) => <li key={index}>{line}</li>)}</ul>}
         </div>;
       })}
-      {bank.grants.length > deliveryLimit && <button style={{ marginTop: 6 }} onClick={() => setDeliveryLimit(deliveryLimit + 10)}>Show more time deliveries</button>}
+      {bank.grants.length > deliveryLimit && <button style={{ margin: "6px 0" }} onClick={() => setDeliveryLimit(deliveryLimit + 10)}>Show more time deliveries</button>}
     </div>}
     {error && <p role="alert">{error}</p>}
     {bank && <div><strong>Earned-time history</strong>

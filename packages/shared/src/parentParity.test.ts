@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 // parent feature gets shared logic. A one-sided helper needs a reason in ROADMAP.md instead.
 const root = join(__dirname, "../../..");
 const web = ["apps/web/app/components/Dashboard.tsx", "apps/web/app/components/ParentBadgeSummary.tsx"];
-const mobile = ["apps/mobile/components/KidDetail.tsx", "apps/mobile/components/ParentBadgeSummary.tsx", "apps/mobile/components/GoalTargetInput.tsx"];
+const mobile = ["apps/mobile/components/KidDetail.tsx", "apps/mobile/components/ParentBadgeSummary.tsx", "apps/mobile/components/GoalTargetInput.tsx", "apps/mobile/components/AssignKids.tsx"];
 
 const shared = [
   "goalProgressTarget",
@@ -16,6 +16,7 @@ const shared = [
   "goalBadgeMinimumWarning",
   "computeBadges",
   "countEarnedBadges",
+  "assignState",
 ];
 
 const read = (files: string[]) => files.map((f) => readFileSync(join(root, f), "utf8")).join("\n");

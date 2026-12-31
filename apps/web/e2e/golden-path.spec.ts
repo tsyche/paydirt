@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { PaydirtClient } from "@paydirt/shared";
+import { cleanupChores } from "../../../packages/shared/src/integration.cleanup";
 
 // Parent dashboard golden path against a running, seeded PocketBase.
 // The PaydirtClient plays the kid's part (completing the chore) and cleans up.
@@ -250,7 +251,8 @@ test("assigning past a chore's repeat limit asks first, and can be overridden", 
     active: true,
   });
   const first = await api.assignChore(chore.id, kid1.id); // limit now reached
-  // Approve it so Kid 1 is not "currently holding" the chore (that locks the checkbox); approved still counts toward the limit.
+  // Approve it: the box stays ticked (standing assignment) but is free again —
+  // click selects Kid 1 for an override assign; approved still counts toward the limit.
   await api.pb.collection("assignments").update(first.id, { status: "approved" });
   const count = async () =>
     (await api.pb.collection("assignments").getList(1, 1, { filter: api.pb.filter("chore = {:c}", { c: chore.id }) })).totalItems;
@@ -261,12 +263,16 @@ test("assigning past a chore's repeat limit asks first, and can be overridden", 
       .locator(".card.row")
       .filter({ hasText: choreName })
       .filter({ has: page.getByRole("button", { name: "Assign" }) });
-    await row.getByRole("checkbox", { name: /Kid 1/ }).check();
+    // Standing keeps the box checked after approval; click adds Kid 1 to the pick list.
+    await expect(row.getByRole("checkbox", { name: /Kid 1/ })).toBeChecked();
+    await expect(row.locator("label").filter({ hasText: "Kid 1" })).toContainText("done · at limit (1 per day)");
+    await row.getByRole("checkbox", { name: /Kid 1/ }).click();
+    await expect(row.locator("label").filter({ hasText: "Kid 1" })).toContainText("adding another");
 
     // Cancel: warned, nothing created.
     let message = "";
     page.once("dialog", (d) => { message = d.message(); void d.dismiss(); });
-    await row.getByRole("button", { name: "Assign" }).click();
+    await row.getByRole("button", { name: "Assign (1)" }).click();
     await expect.poll(() => message).toContain("Assign anyway?");
     expect(message).toContain("1 per day");
     expect(message).toContain("Kid 1 (1 already)");
@@ -274,7 +280,7 @@ test("assigning past a chore's repeat limit asks first, and can be overridden", 
 
     // Confirm: the parent override goes through.
     page.once("dialog", (d) => void d.accept());
-    await row.getByRole("button", { name: "Assign" }).click();
+    await row.getByRole("button", { name: "Assign (1)" }).click();
     await expect.poll(count).toBe(2);
   } finally {
     for (const a of await api.pb.collection("assignments").getFullList({ filter: api.pb.filter("chore = {:c}", { c: chore.id }) })) {
@@ -282,6 +288,44 @@ test("assigning past a chore's repeat limit asks first, and can be overridden", 
     }
     await api.deactivateChore(chore.id);
     void first;
+  }
+});
+
+test("a finished recurring chore keeps its kid ticked, a finished one-off does not", async ({ page }) => {
+  const api = new PaydirtClient(PB_URL);
+  await api.login("parent1@test.local", PW);
+  const household = api.currentUser!.household;
+  const kid1 = (await api.listChildren(household)).find((k) => k.display_name === "Kid 1")!;
+  const stamp = Date.now();
+  const chores = [
+    await api.createChore({ household, name: `E2E standing ${stamp}`, reward: 1, type: "recurring", cadence: "daily", created_by: api.currentUser!.id, active: true }),
+    await api.createChore({ household, name: `E2E one-off ${stamp}`, reward: 1, type: "oneoff", created_by: api.currentUser!.id, active: true }),
+  ];
+  try {
+    for (const chore of chores) {
+      const assignment = await api.assignChore(chore.id, kid1.id);
+      await api.pb.collection("assignments").update(assignment.id, { status: "approved" });
+    }
+    await signIn(page);
+    await goTab(page, /Chores/);
+    const kidLabel = (name: string) =>
+      page.locator(".card.row").filter({ hasText: name }).locator("label").filter({ hasText: "Kid 1" });
+    const standing = kidLabel(chores[0]!.name);
+    const oneoff = kidLabel(chores[1]!.name);
+
+    await expect(standing.getByRole("checkbox")).toBeChecked();
+    await expect(standing).toContainText("✓ assigned");
+    await expect(oneoff.getByRole("checkbox")).not.toBeChecked();
+    await expect(oneoff).not.toContainText("assigned");
+
+    // The box stays ticked, so the words have to say what a click did.
+    await standing.getByRole("checkbox").click();
+    await expect(standing.getByRole("checkbox")).toBeChecked();
+    await expect(standing).toContainText("adding another");
+    await standing.getByRole("checkbox").click();
+    await expect(standing).toContainText("✓ assigned");
+  } finally {
+    await cleanupChores(chores.map((chore) => chore.id));
   }
 });
 

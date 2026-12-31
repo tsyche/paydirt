@@ -33,7 +33,7 @@ import type {
   SpendRequest,
   User,
 } from "@paydirt/shared";
-import { kidsAtLimit, knownChoreNames, GOAL_NAME_MAX, GOAL_DETAILS_MAX, parseAssignDraft, serializeAssignDraft, AVATAR_COLORS, REACTIONS, undoApprovalPrompt, avatarUrl, currencyDisplayName, effectiveGoodsRate, kidAccent, kudosDefaultBucks, KUDOS_REASON_MAX, bankedTimeLabel, errorMessage, limitLabel, limitUnit, payLabel, approveTimePrompt, summarizeMonthActivity, waitingActionCount, payMode, validatePay, MINUTES_STEP, MAX_REWARD_MINUTES, validateBalanceAdjustment, validKudosReward, featureTip, submitAdjustBonus, partialBonusMessage, filterChoresByName } from "@paydirt/shared";
+import { kidsAtLimit, knownChoreNames, GOAL_NAME_MAX, GOAL_DETAILS_MAX, parseAssignDraft, serializeAssignDraft, assignState, type AssignState, AVATAR_COLORS, REACTIONS, undoApprovalPrompt, avatarUrl, currencyDisplayName, effectiveGoodsRate, kidAccent, kudosDefaultBucks, KUDOS_REASON_MAX, bankedTimeLabel, errorMessage, limitLabel, limitUnit, payLabel, approveTimePrompt, summarizeMonthActivity, waitingActionCount, payMode, validatePay, MINUTES_STEP, MAX_REWARD_MINUTES, validateBalanceAdjustment, validKudosReward, featureTip, submitAdjustBonus, partialBonusMessage, filterChoresByName } from "@paydirt/shared";
 import { dollarBankWarningLevel, dollarBankWarningTitle, adjustmentToGrit, currencyAmountPreview, goalBadgeMinimumWarning, goalBadgeStatus, goalProgressTarget, goalTargetLabel, previewGoalTarget, type AdjustmentUnit, type BonusMode } from "@paydirt/shared";
 import { client } from "../lib/client";
 import { HouseholdSettings } from "./HouseholdSettings";
@@ -108,6 +108,7 @@ export function Dashboard({
   const [kids, setKids] = useState<User[]>([]);
   const [recentAssignments, setRecentAssignments] = useState<RecentAssignmentRow[]>([]);
   const [activeAssignments, setActiveAssignments] = useState<Expanded<Assignment>[]>([]);
+  const [assignmentOwners, setAssignmentOwners] = useState<Pick<Assignment, "chore" | "child">[]>([]);
   const [goalsByKid, setGoalsByKid] = useState<Record<string, SavingsGoal[]>>({});
   const [chores, setChores] = useState<Chore[]>([]);
   const [archivedChores, setArchivedChores] = useState<Chore[]>([]);
@@ -175,7 +176,7 @@ export function Dashboard({
   const kidRate = (kid: User) => effectiveGoodsRate(kid.goods_rate, goodsRate);
 
   const reload = useMemo(() => createTrackedRefresh(async () => {
-    const [hh, k, c, archived, a, s, p, grants, bonus, active, recent, asks] = await Promise.all([
+    const [hh, k, c, archived, a, s, p, grants, bonus, active, recent, asks, owners] = await Promise.all([
       client.getHousehold(householdId),
       client.listChildren(householdId),
       client.listChores(householdId),
@@ -188,6 +189,7 @@ export function Dashboard({
       client.listActiveAssignmentsForHousehold(householdId),
       client.listRecentAssignmentsForHousehold(householdId),
       client.listPendingTimeAsks(householdId),
+      client.listAssignmentOwnersForHousehold(householdId),
     ]);
     const goals = await Promise.all(k.map((kid) => client.listGoals(kid.id)));
     setHousehold(hh);
@@ -197,6 +199,7 @@ export function Dashboard({
     setArchivedChores(archived);
     setActiveAssignments(active as Expanded<Assignment>[]);
     setRecentAssignments(recent);
+    setAssignmentOwners(owners);
     setApprovals(a as Expanded<Assignment>[]);
     setTimeAsks(asks);
     const approvable = new Set(a.map(({ id }) => id));
@@ -240,11 +243,16 @@ export function Dashboard({
     }
   };
 
-  // Who already holds each chore (so Assign shows it) and what each kid is working on.
-  const assignedByChore: Record<string, Set<string>> = {};
+  // Holding a recurring chore keeps its Assign box ticked between occurrences.
+  // Open rows lock the box (and drive activeByKid / overview).
+  const standingByChore: Record<string, Set<string>> = {};
+  for (const o of assignmentOwners) {
+    (standingByChore[o.chore] ??= new Set()).add(o.child);
+  }
+  const openByChore: Record<string, Set<string>> = {};
   const activeByKid: Record<string, Expanded<Assignment>[]> = {};
   for (const a of activeAssignments) {
-    (assignedByChore[a.chore] ??= new Set()).add(a.child);
+    (openByChore[a.chore] ??= new Set()).add(a.child);
     (activeByKid[a.child] ??= []).push(a);
   }
 
@@ -744,7 +752,8 @@ export function Dashboard({
             chore={c}
             goodsRate={goodsRate}
             kids={kids}
-            assignedKidIds={assignedByChore[c.id]}
+            assignedKidIds={standingByChore[c.id]}
+            openKidIds={openByChore[c.id]}
             atLimit={kidsAtLimit(c, recentAssignments)}
             currencyName={currencyName}
             onChanged={reload}
@@ -1531,6 +1540,7 @@ function ChoreRow({
   chore,
   kids,
   assignedKidIds,
+  openKidIds,
   goodsRate,
   atLimit,
   currencyName,
@@ -1539,6 +1549,7 @@ function ChoreRow({
   chore: Chore;
   kids: User[];
   assignedKidIds?: Set<string>;
+  openKidIds?: Set<string>;
   goodsRate: number;
   atLimit?: Map<string, number>;
   currencyName: string;
@@ -1656,7 +1667,7 @@ function ChoreRow({
           {limitLabel(chore) ? ` · max ${limitLabel(chore)}` : ""}
           </div>
         </div>
-        <AssignControl chore={chore} kids={kids} assignedKidIds={assignedKidIds} atLimit={atLimit} onAssigned={onChanged} />
+        <AssignControl chore={chore} kids={kids} assignedKidIds={assignedKidIds} openKidIds={openKidIds} atLimit={atLimit} onAssigned={onChanged} />
         <button className="sm chore-edit" onClick={() => setEditing(true)} title="Edit chore" aria-label="Edit chore">✏️</button>
       </div>
     );
@@ -2238,41 +2249,46 @@ function EditHeader({
   );
 }
 
-/**
- * Hint beside a kid's assign checkbox. `held` = an active (unapproved) assignment.
- * At-limit without held means every counted row in the window is approved, so the
- * kid is done for this window — the box stays open (assigning again overrides,
- * with the usual confirm) but no longer looks like the assignment vanished.
- */
-export function assignHint(
-  held: boolean,
-  atLimit: boolean,
-  limit: string,
-): { text: string; ok: boolean } | null {
-  if (held) return { text: " assigned", ok: true };
-  if (atLimit && limit) return { text: ` done · at limit (${limit})`, ok: true };
-  return null;
+/** Hint beside a kid's assign checkbox. `limit` is the chore's limit label, e.g. "1 per day". */
+export function assignHint(state: AssignState, limit: string): { icon: string; text: string; title?: string } | null {
+  switch (state) {
+    case "open":
+      return { icon: "✓", text: " assigned" };
+    case "adding":
+      return { icon: "＋", text: " adding another", title: "Press Assign to add another occurrence, or click the box to cancel" };
+    case "at-limit":
+      return { icon: "✓", text: ` done · at limit (${limit})`, title: `Already at the limit (${limit}). Assigning again will ask to override.` };
+    case "standing":
+      return { icon: "✓", text: " assigned", title: "Click the box to assign another occurrence" };
+    default:
+      return null;
+  }
 }
 
 function AssignControl({
   chore,
   kids,
   assignedKidIds,
+  openKidIds,
   atLimit,
   onAssigned,
 }: {
   chore: Chore;
   kids: User[];
+  /** Holds this recurring chore, even with no occurrence open right now. */
   assignedKidIds?: Set<string>;
+  /** Open occurrence — locks the checkbox (already holding this round). */
+  openKidIds?: Set<string>;
   atLimit?: Map<string, number>;
   onAssigned: () => void;
 }) {
   // Picks persist immediately (localStorage) so a reload doesn't lose them before Assign is pressed.
-  // Kids who already hold this chore show as checked + locked; only the open boxes are drafts.
+  // Kids with an open occurrence are checked + locked. Clicking a kid who only holds
+  // the chore keeps the box checked and says "adding another".
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
-  const held = (id: string) => assignedKidIds?.has(id) ?? false;
+  const held = (id: string) => openKidIds?.has(id) ?? false;
 
   useEffect(() => {
     try {
@@ -2329,33 +2345,22 @@ function AssignControl({
 
   return (
     <div className="chore-assignments">
-      {kids.map((k) => (
-        <label
-          key={k.id}
-          title={held(k.id) ? "Already assigned" : undefined}
-          style={{ display: "flex", alignItems: "center", gap: 4, cursor: held(k.id) ? "default" : "pointer", fontSize: 13 }}
-        >
-          <input
-            type="checkbox"
-            checked={held(k.id) || selected.has(k.id)}
-            onChange={() => toggle(k.id)}
-            disabled={busy || held(k.id)}
-          />
-          {k.avatar_emoji ? `${k.avatar_emoji} ` : ""}{k.display_name}
-          {(() => {
-            const hint = assignHint(held(k.id), atLimit?.has(k.id) ?? false, limitLabel(chore));
-            if (!hint) return null;
-            return (
-              <span
-                className="muted"
-                title={held(k.id) ? undefined : `Done and approved — already at the limit (${limitLabel(chore)}). Assigning again will ask to override.`}
-              >
-                {" "}<span className="ico-ok">✓</span>{hint.text}
-              </span>
-            );
-          })()}
-        </label>
-      ))}
+      {kids.map((k) => {
+        const { state, ticked } = assignState(k.id, { open: openKidIds, standing: assignedKidIds, atLimit, picked: selected });
+        const open = state === "open";
+        const hint = assignHint(state, limitLabel(chore));
+        return (
+          <label
+            key={k.id}
+            title={open ? "Already assigned" : hint?.title}
+            style={{ display: "flex", alignItems: "center", gap: 4, cursor: open ? "default" : "pointer", fontSize: 13 }}
+          >
+            <input type="checkbox" checked={ticked} onChange={() => toggle(k.id)} disabled={busy || open} />
+            {k.avatar_emoji ? `${k.avatar_emoji} ` : ""}{k.display_name}
+            {hint && <span className="muted">{" "}<span className="ico-ok">{hint.icon}</span>{hint.text}</span>}
+          </label>
+        );
+      })}
       <button className="tonal sm" onClick={assign} disabled={busy || picks.length === 0}>
         {picks.length > 0 ? `Assign (${picks.length})` : "Assign"}
       </button>

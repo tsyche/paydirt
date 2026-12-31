@@ -1,8 +1,37 @@
 import { test, expect, type Page } from "@playwright/test";
+import { PaydirtClient } from "@paydirt/shared";
+import { adminPb } from "../../../packages/shared/src/integration.cleanup";
 
 // Layout guard: form controls, their label text and buttons must never touch.
 // Measures every visible control / label-text pair on each dashboard tab with all disclosures open.
 const MIN_GAP = 6;
+
+// Grants and the heatmap load after the page does; wait, or they go unmeasured.
+// Six grants for one kid also bring up "Show more time deliveries" on the Kids tab.
+const grantName = `Spacing check ${Date.now()}`;
+const grantIds: string[] = [];
+test.beforeAll(async () => {
+  const parent = new PaydirtClient(process.env.PB_URL ?? "http://127.0.0.1:3111");
+  await parent.login("parent1@test.local", "password123");
+  const [kid] = await parent.listChildren(parent.currentUser!.household);
+  for (let i = 0; i < 6; i++) {
+    const grant = await parent.pb.collection("time_grants").create({
+      child: kid!.id, minutes: 15, description: grantName, request_key: `spacing_${Date.now()}_${i}`,
+    });
+    grantIds.push(grant.id);
+    await parent.confirmBonusGrant(grant.id);
+  }
+});
+test.afterAll(async () => {
+  const admin = await adminPb();
+  for (const id of grantIds) await admin.collection("time_grants").delete(id);
+});
+const pastGrantsLoaded = (page: Page) =>
+  expect(page.getByRole("region", { name: "Past screen-time grants" }).locator(".card").filter({ hasText: grantName }).first()).toBeAttached();
+const deliveriesLoaded = (page: Page) =>
+  expect(page.locator("button", { hasText: "Show more time deliveries" }).first()).toBeAttached();
+const heatmapLoaded = (page: Page) =>
+  expect(page.getByRole("region", { name: "Household chore activity" }).getByRole("button").first()).toBeAttached();
 
 async function signIn(page: Page) {
   await page.goto("/");
@@ -90,6 +119,9 @@ for (const tab of [/Approvals/, /Kids/, /Chores/, /Ledger/, /Alerts/, /Shopping/
     await page.setViewportSize(viewport);
     await signIn(page);
     await page.getByRole("tab", { name: tab }).click();
+    if (tab.source === "Approvals") await pastGrantsLoaded(page);
+    if (tab.source === "Kids") await deliveriesLoaded(page);
+    if (tab.source === "Chores") await heatmapLoaded(page);
     await openEverything(page);
     const problems = await touching(page, MIN_GAP);
     expect(problems, problems.join("\n")).toEqual([]);
@@ -100,6 +132,7 @@ for (const tab of [/Approvals/, /Kids/, /Chores/, /Ledger/, /Alerts/, /Shopping/
 test(`household settings keep ${MIN_GAP}px between controls, labels and buttons`, async ({ page }) => {
   await signIn(page);
   await page.getByRole("button", { name: /Settings/ }).click();
+  await pastGrantsLoaded(page);
   await page.evaluate(() => document.querySelectorAll("details").forEach((d) => { d.open = true; }));
   const problems = await touching(page, MIN_GAP);
   expect(problems, problems.join("\n")).toEqual([]);
@@ -108,6 +141,7 @@ test(`household settings keep ${MIN_GAP}px between controls, labels and buttons`
 test(`kid settings editors keep ${MIN_GAP}px between controls, labels and buttons`, async ({ page }) => {
   await signIn(page);
   await page.getByRole("tab", { name: /Kids/ }).click();
+  await deliveriesLoaded(page);
   await page.getByRole("button", { name: /Edit avatar & settings/ }).first().click();
   // One editor is open at a time, so check each in turn.
   const names = await page.getByRole("button", { name: /^Edit / }).evaluateAll((els) =>

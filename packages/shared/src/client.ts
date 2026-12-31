@@ -271,6 +271,20 @@ export class PaydirtClient {
     });
   }
 
+  /**
+   * Who holds each active recurring chore: every (chore, child) pair with a
+   * non-bonus occurrence in any status, which is also how the daily scheduler
+   * picks who gets the next one. Finished one-offs are left out on purpose.
+   */
+  listAssignmentOwnersForHousehold(householdId: string): Promise<Pick<Assignment, "chore" | "child">[]> {
+    return this.pb.collection(Collections.Assignments).getFullList<Pick<Assignment, "chore" | "child">>({
+      filter: this.pb.filter("chore.household = {:hh} && chore.active = true && chore.type = 'recurring' && time_offer_bonus_minutes = 0", {
+        hh: householdId,
+      }),
+      fields: "chore,child",
+    });
+  }
+
   /** Non-closed assignments from the last 31 days (the longest limit window), for at-limit hints. */
   listRecentAssignmentsForHousehold(householdId: string): Promise<RecentAssignmentRow[]> {
     const since = new Date(Date.now() - 31 * 86400e3);

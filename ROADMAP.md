@@ -20,6 +20,7 @@ Development ports remain 3110–3119. Production was not changed during this aud
 
 ## Known Issues
 
+- **Web tab bar is wider than a phone screen (2026-12-31)** — at 390px the six dashboard tabs need about 644px, so the page scrolls sideways or a phone browser zooms out. `.tabs` in [globals.css](apps/web/app/globals.css) has no wrap or scroll of its own. Make the bar scroll inside itself or wrap, and add a width check to `ui-spacing.spec.ts`. ~1 hr.
 - **Two browser tests unreliable on the Mac (2026-12-02)** — `server-free-spike.spec.ts` timed out waiting for its WebRTC peer connection in every run (also alone). `parent-parity.spec.ts` "pending delivery disappears" timed out once in three full runs and passed on rerun, and failed once more then passed on rerun (seen again 2026-12-10). Neither was root-caused. ~1-2 hrs.
 - **`KidDollarAdjustments.integration` flake (2026-12-10)** — the mobile "Native fresh receipt" case failed once, then passed on rerun. Not root-caused. ~1 hr.
 - **Toolchain peer-range warnings (2026-11-20)** — Expo's optional DOM-webview peer resolves 56.0.5 while the SDK 57 log box requests 57.x; Expo's ESLint plugins still advertise support only through ESLint 9 while this repo uses 10. Security audit, lint, typecheck, and Android export pass. Align these through supported upstream updates; do not treat peer warnings as security findings.
@@ -122,6 +123,7 @@ comparison are in the [shipped ledger](docs/ledger/ROADMAP_SHIPPED.md#parent-par
 
 ## Backlog (unscheduled)
 
+- **Take a kid off a recurring chore (2026-12-31)** — neither app has a way to do it. Once a kid has had a recurring chore, the daily scheduler keeps assigning it to them, and the assign box stays ticked. The only way to stop it is to archive the chore, which stops it for every kid. Add an unassign action on web and mobile, and make the scheduler and `listAssignmentOwnersForHousehold` both respect it.
 - **Badge rollout follow-ups** — see the [shipped badge batches](docs/ledger/ROADMAP_SHIPPED.md#2026-12-19--calendar-badges).
   - **Goal Saver eligibility** (implemented locally): goals below 100 Grit still save but do not count. Require 14 days and enough new approved chore earnings to cover the target. Apply each earning to a single eligible goal. Raising the target preserves progress; lowering it restarts the wait.
   - **Badge audit:** compare the final live preview and earned catalog against the shipped tiers. Older photos and race assignments are candidates for manual review where approval-time evidence is missing.

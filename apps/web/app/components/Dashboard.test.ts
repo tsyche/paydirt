@@ -21,20 +21,17 @@ function makeTxn(overrides: Partial<CurrencyTransaction> = {}): CurrencyTransact
 }
 
 describe("assignHint", () => {
-  it("shows the held hint when the kid has an active assignment", () => {
-    expect(assignHint(true, false, "1 per day")).toEqual({ text: " assigned", ok: true });
+  it.each([
+    ["open", " assigned"],
+    ["adding", " adding another"],
+    ["at-limit", " done · at limit (1 per day)"],
+    ["standing", " assigned"],
+  ] as const)("labels %s", (state, text) => {
+    expect(assignHint(state, "1 per day")?.text).toBe(text);
   });
 
-  it("shows the done-and-at-limit hint when at limit without an active assignment", () => {
-    expect(assignHint(false, true, "1 per day")).toEqual({ text: " done · at limit (1 per day)", ok: true });
-  });
-
-  it("is null when the kid is not held and not at limit", () => {
-    expect(assignHint(false, false, "1 per day")).toBeNull();
-  });
-
-  it("is null at limit when the chore has no label", () => {
-    expect(assignHint(false, true, "")).toBeNull();
+  it("says nothing for an unassigned kid", () => {
+    expect(assignHint("none", "1 per day")).toBeNull();
   });
 });
 

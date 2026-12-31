@@ -15,7 +15,7 @@ export function PastScreenGrants({ householdId, reloadKey }: { householdId: stri
     {history.items.map((grant) => <div className="card" key={`${grant.bonus ? "bonus" : "purchase"}:${grant.id}`}>
       <strong>{grant.expand?.child?.display_name ?? "Child"} — {grant.description}</strong>
       <div>{bankedTimeLabel(grant)}</div>
-      <div className="muted">{householdDateTime(grant.updated)}</div>
+      <div className="muted" style={{ marginBottom: 8 }}>{householdDateTime(grant.updated)}</div>
       <ArchiveButton kind={grant.bonus ? "time_grant" : "spend_request"} id={grant.id} label={grant.description || "time grant"} />
     </div>)}
     {history.error && <p className="error" role="alert">{history.error}</p>}

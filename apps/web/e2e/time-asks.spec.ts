@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import { PaydirtClient } from "@paydirt/shared";
 import { adminPb, cleanupChores, cleanupUsers } from "../../../packages/shared/src/integration.cleanup";
 
@@ -7,6 +7,12 @@ const PB_URL = process.env.PB_URL ?? "http://127.0.0.1:3111";
 const PASSWORD = "password123";
 
 test.use({ viewport: { width: 390, height: 844 } });
+
+/** press() does not wait for a button to be enabled, and a keypress on a disabled one is lost. */
+async function pressEnter(target: Locator) {
+  await expect(target).toBeEnabled();
+  await target.press("Enter");
+}
 
 test("a parent offers a suggested chore and approves the promised Grit and saved minutes", async ({ page }) => {
   const admin = await adminPb();
@@ -49,11 +55,11 @@ test("a parent offers a suggested chore and approves the promised Grit and saved
     await page.goto("/");
     await page.getByPlaceholder("Email").fill(parentEmail);
     await page.getByPlaceholder("Password").fill(PASSWORD);
-    await page.getByRole("button", { name: "Sign in", exact: true }).press("Enter");
-    await page.getByRole("tab", { name: /Approvals/ }).press("Enter");
+    await pressEnter(page.getByRole("button", { name: "Sign in", exact: true }));
+    await pressEnter(page.getByRole("tab", { name: /Approvals/ }));
     await expect(page.getByText("Time asks", { exact: true })).toBeVisible();
     await expect(page.getByText(note, { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Offer chore", exact: true }).press("Enter");
+    await pressEnter(page.getByRole("button", { name: "Offer chore", exact: true }));
 
     const timeAsks = page.getByRole("region", { name: "Time asks" });
     const suggestions = timeAsks.getByRole("combobox");
@@ -62,7 +68,7 @@ test("a parent offers a suggested chore and approves the promised Grit and saved
     await expect(timeAsks.getByRole("button", { name: "Offer chore", exact: true })).toBeDisabled();
     await suggestions.selectOption(source.id);
     await bonus.fill("15");
-    await page.getByRole("button", { name: "Send offer", exact: true }).press("Enter");
+    await pressEnter(page.getByRole("button", { name: "Send offer", exact: true }));
 
     const getAsk = () => kid.pb.collection("time_asks").getOne(ask.id);
     await expect.poll(getAsk).toMatchObject({ status: "offered", bonus_minutes: 15 });
@@ -80,13 +86,13 @@ test("a parent offers a suggested chore and approves the promised Grit and saved
       has: page.getByRole("button", { name: "Approve", exact: true }),
     });
     const approve = approval.getByRole("button", { name: "Approve", exact: true });
-    await approve.press("Enter");
+    await pressEnter(approve);
     await expect(page.getByText(/daily .*?(cap|limit)/i)).toBeVisible();
     expect((await kid.getConversationAssignment(offer.assignment)).status).toBe("completed");
     expect((await kid.getTimeBank(child.id)).ledger).toHaveLength(0);
 
     await parent.updateHousehold(household.id, { time_offer_daily_cap_minutes: 15 });
-    await approve.press("Enter");
+    await pressEnter(approve);
     await expect.poll(async () => (await kid.getConversationAssignment(offer.assignment)).status).toBe("approved");
 
     const earnings = await admin.collection("currency_transactions").getFullList({
@@ -102,19 +108,19 @@ test("a parent offers a suggested chore and approves the promised Grit and saved
 
     const otherAsk = await sibling.askForTime("Could I earn some time too?");
     await expect(timeAsks.getByText(otherAsk.note!)).toBeVisible();
-    await timeAsks.getByRole("button", { name: "Decline", exact: true }).press("Enter");
+    await pressEnter(timeAsks.getByRole("button", { name: "Decline", exact: true }));
     await timeAsks.getByRole("combobox").selectOption({ label: "Not today" });
-    await timeAsks.getByRole("button", { name: "Decline request", exact: true }).press("Enter");
+    await pressEnter(timeAsks.getByRole("button", { name: "Decline request", exact: true }));
     await expect.poll(() => sibling.listTimeAsks(otherChild.id)).toMatchObject([
       { id: otherAsk.id, status: "denied", denial_reason: "Not today" },
     ]);
     await expect(timeAsks.getByText("No time requests waiting.")).toBeVisible();
 
-    await timeAsks.getByRole("button", { name: "Send bonus chore nudge", exact: true }).press("Enter");
+    await pressEnter(timeAsks.getByRole("button", { name: "Send bonus chore nudge", exact: true }));
     await timeAsks.getByRole("combobox", { name: /^Kid/ }).selectOption(otherChild.id);
     await timeAsks.getByRole("combobox", { name: /^Chore/ }).selectOption(source.id);
     await bonus.fill("10");
-    await timeAsks.getByRole("button", { name: "Send nudge", exact: true }).press("Enter");
+    await pressEnter(timeAsks.getByRole("button", { name: "Send nudge", exact: true }));
     await expect.poll(() => sibling.listTimeAsks(otherChild.id)).toMatchObject([
       { origin: "nudge", status: "offered", bonus_minutes: 10 },
     ]);

@@ -37,6 +37,7 @@ import { kidsAtLimit, knownChoreNames, parseAssignDraft, serializeAssignDraft, c
 import { client } from "../lib/client";
 import { useRealtimeResume } from "../lib/useRealtimeResume";
 import { tabForNotificationType } from "../lib/deepLinks";
+import { AssignKids, OK_GREEN, WARN_YELLOW } from "../components/AssignKids";
 import { Avatar } from "../components/Avatar";
 import { ChoreNotes } from "../components/ChoreNotes";
 import { RecurringDueFields } from "../components/RecurringDueFields";
@@ -63,10 +64,6 @@ import { HeaderMenu } from "../components/HeaderMenu";
 import { useTabHistory } from "../lib/useTabHistory";
 import { ParentTimeAsks } from "../components/TimeAsks";
 import { assignmentPayLabel, type TimeAsk } from "@paydirt/shared";
-
-/** Status colors for the kid-chip icons and their key (always green / yellow). */
-const OK_GREEN = "#2e7d32";
-const WARN_YELLOW = "#f9a825";
 
 const PARENT_TABS = [
   { key: "approvals", title: "Approvals", focusedIcon: "inbox", unfocusedIcon: "inbox-outline" },
@@ -204,7 +201,10 @@ export function ParentHome({
   const [savingEdit, setSavingEdit] = useState(false);
 
   // Assignment state: choreId → Set of selected kidIds
+  // held = open occurrence (locks the chip); standing = holds a recurring chore,
+  // which keeps the chip selected between occurrences.
   const [heldByChore, setHeldByChore] = useState<Record<string, Set<string>>>({});
+  const [standingByChore, setStandingByChore] = useState<Record<string, Set<string>>>({});
   const [recentRows, setRecentRows] = useState<RecentAssignmentRow[]>([]);
   const [assignSelections, setAssignSelections] = useState<Record<string, Set<string>>>({});
   const [assigning, setAssigning] = useState<Record<string, boolean>>({});
@@ -240,7 +240,7 @@ export function ParentHome({
   const goodsRate = household?.goods_rate ?? 0;
 
   const reload = useMemo(() => createTrackedRefresh(async () => {
-    const [hh, k, a, s, c, archived, p, grants, bonus, active, recent, asks] = await Promise.all([
+    const [hh, k, a, s, c, archived, p, grants, bonus, active, recent, asks, owners] = await Promise.all([
       client.getHousehold(user.household),
       client.listChildren(user.household),
       client.listPendingApprovals(user.household),
@@ -253,6 +253,7 @@ export function ParentHome({
       client.listActiveAssignmentsForHousehold(user.household),
       client.listRecentAssignmentsForHousehold(user.household),
       client.listPendingTimeAsks(user.household),
+      client.listAssignmentOwnersForHousehold(user.household),
     ]);
     setHousehold(hh);
     setKids(k);
@@ -264,6 +265,7 @@ export function ParentHome({
     setChores(c);
     setArchivedChores(archived);
     setHeldByChore(active.reduce<Record<string, Set<string>>>((m, x) => { (m[x.chore] ??= new Set()).add(x.child); return m; }, {}));
+    setStandingByChore(owners.reduce<Record<string, Set<string>>>((m, x) => { (m[x.chore] ??= new Set()).add(x.child); return m; }, {}));
     setRecentRows(recent);
     setProposals(p as ExpandedProposal[]);
     setApprovedKey((k) => k + 1);
@@ -1409,8 +1411,8 @@ export function ParentHome({
         {visibleChores.map((chore) => {
           const sel = assignSelections[chore.id] ?? new Set<string>();
           const held = heldByChore[chore.id] ?? new Set<string>();
+          const standing = standingByChore[chore.id] ?? new Set<string>();
           const atLimit = kidsAtLimit(chore, recentRows);
-          const picks = [...sel].filter((id) => !held.has(id)).length;
           const busy = assigning[chore.id] ?? false;
           const isEditing = editingChoreId === chore.id;
           return (
@@ -1510,36 +1512,16 @@ export function ParentHome({
                     </View>
                     <View style={styles.assignRow}>
                       {kids.length > 0 && (
-                      <>
-                        {kids.map((kid) => (
-                          <Chip
-                            key={kid.id}
-                            selected={held.has(kid.id) || sel.has(kid.id)}
-                            disabled={held.has(kid.id)}
-                            onPress={() => toggleKidForChore(chore.id, kid.id)}
-                            compact
-                            icon={
-                              held.has(kid.id)
-                                ? ({ size }: { size: number }) => <Icon source="check-circle" size={size} color={OK_GREEN} />
-                                : atLimit.has(kid.id)
-                                  ? ({ size }: { size: number }) => <Icon source="alert-circle" size={size} color={WARN_YELLOW} />
-                                  : undefined
-                            }
-                            style={styles.kidAssignChip}
-                          >
-                            {kid.display_name}
-                          </Chip>
-                        ))}
-                        <Button
-                          mode="contained-tonal"
-                          onPress={() => void assignChore(chore.id)}
-                          disabled={busy || picks === 0}
-                          compact
-                          style={styles.assignBtn}
-                        >
-                          Assign
-                        </Button>
-                      </>
+                        <AssignKids
+                          kids={kids}
+                          open={held}
+                          standing={standing}
+                          atLimit={atLimit}
+                          picked={sel}
+                          busy={busy}
+                          onToggle={(kidId) => toggleKidForChore(chore.id, kidId)}
+                          onAssign={() => void assignChore(chore.id)}
+                        />
                       )}
                       <Button mode="text" compact accessibilityLabel={`Archive ${chore.name}`} onPress={() => confirmDeactivate(chore.id, chore.name)} icon="archive-outline" textColor={theme.colors.error} style={{ minWidth: 0, marginLeft: "auto" }}>{""}</Button>
                     </View>
@@ -1696,6 +1678,4 @@ const styles = StyleSheet.create({
   choreRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 2 },
   keyRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   assignRow: { flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 4, alignItems: "center" },
-  kidAssignChip: {},
-  assignBtn: { borderRadius: 12 },
 });
