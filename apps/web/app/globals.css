@@ -913,6 +913,14 @@ label:has(> input:not([type="checkbox"]):not([type="radio"]), > select, > textar
   text-align: center;
 }
 
+/* Six tabs need about 644px. Below that, two rows keep every tab in view, and the
+   badge sits on the tab's corner because "Approvals" has no room beside it. */
+@media (max-width: 700px) {
+  .tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-radius: var(--md-shape-lg); }
+  .tab { position: relative; padding: 9px 2px; }
+  .tab-badge { position: absolute; top: -3px; right: 2px; margin: 0; }
+}
+
 .tab:hover:not(:disabled) { background: var(--md-surface-container-high); box-shadow: none; }
 
 .tab-active,
@@ -1090,6 +1098,8 @@ button.danger-filled:disabled { box-shadow: none; }
 .chore-schedule { margin-top: 5px; line-height: 1.5; }
 .chore-assignments { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
 .chore-assignments label { flex-wrap: wrap; }
+.chore-assignment { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.chore-assignment .more-link { margin: 0; }
 .chore-form { display: flex; flex-direction: column; gap: 16px; }
 .chore-form h3 { margin: 0; }
 .chore-form-toggle { align-self: flex-start; background: none; border: 0; padding: 0; font: inherit; font-size: 18px; font-weight: 600; color: inherit; cursor: pointer; }

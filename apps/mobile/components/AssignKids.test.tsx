@@ -15,12 +15,14 @@ import { AssignKids } from "./AssignKids";
 const none = new Set<string>();
 const kid = new Set(["k1"]);
 
+const takeOff = vi.fn();
+
 function Harness({ open = none, standing = none, atLimit = new Map<string, number>() }: {
   open?: Set<string>; standing?: Set<string>; atLimit?: Map<string, number>;
 }) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   return createElement(AssignKids, {
-    kids: [{ id: "k1", display_name: "Kid 1" }], open, standing, atLimit, picked, busy: false, onAssign: () => {},
+    kids: [{ id: "k1", display_name: "Kid 1" }], open, standing, atLimit, picked, busy: false, onAssign: () => {}, onTakeOff: takeOff,
     onToggle: (id) => setPicked((cur) => (cur.has(id) ? new Set() : new Set([id]))),
   });
 }
@@ -66,7 +68,18 @@ it("leaves a kid with only a finished one-off unticked, and counts a first pick"
   expect(view.button().children).toBe("Assign (1)");
 });
 
-it("locks a kid with an open occurrence", async () => {
-  const view = await render({ open: kid, standing: kid });
+it("locks a kid with an open one-off or bonus occurrence", async () => {
+  const view = await render({ open: kid });
   expect(view.chip()).toMatchObject({ selected: true, disabled: true, accessibilityLabel: "Kid 1, assigned" });
+  expect(view.chip().onClose).toBeUndefined();
+});
+
+it.each([["between occurrences", {}], ["with one open", { open: kid }]])("offers to take a kid off a recurring chore %s", async (_when, extra) => {
+  takeOff.mockClear();
+  const view = await render({ standing: kid, ...extra });
+  // Paper disables the × together with the chip, so the chip itself must stay enabled.
+  expect(view.chip()).toMatchObject({ disabled: false, closeIconAccessibilityLabel: "Take Kid 1 off this chore" });
+  expect(view.chip().onPress === undefined).toBe("open" in extra);
+  view.chip().onClose();
+  expect(takeOff).toHaveBeenCalledWith("k1");
 });

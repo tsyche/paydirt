@@ -399,6 +399,7 @@ function assignmentActivityMs(record) {
 
 function assignRecurring(app, now) {
   const calendar = require(__hooks + "/lib/calendar.js");
+  const { stoppedKids } = require(__hooks + "/lib/choreOwners.js");
   for (const hh of listHouseholds(app)) {
     if (!hh.getBool("paused")) {
       // Recurring chore auto-assignment: re-create an assignment when a
@@ -449,6 +450,7 @@ function assignRecurring(app, now) {
           new Date(a.getString("approved_at").replace(" ", "T")) >= today &&
           new Date(a.getString("created").replace(" ", "T")) >= today,
         )) continue;
+        const stopped = stoppedKids(chore);
         for (const childId in lastByChild) {
           // A daily occurrence nobody touched today (never started, or rejected
           // and abandoned) must not freeze the chore. Close it; the timeline
@@ -464,6 +466,8 @@ function assignRecurring(app, now) {
               }
             }
           }
+          // A parent took this kid off the chore: tidy up above, but add nothing.
+          if (stopped.includes(childId)) continue;
           // Skip if the kid already has an open assignment for this chore.
           const open = app.findRecordsByFilter(
             "assignments",

@@ -9,12 +9,14 @@
 - Kid delivery windows (web and mobile) open read-only, one line per day, with an Edit button. Editing shows weekdays and weekends first; single days sit under "Advanced" and lock the two basics while any are set (household settings use the same layout).
 
 ### Fixed
+- Web: the tab bar uses two rows at 700px and below, so the page no longer scrolls sideways on phones and every tab name and badge fits.
 - Web: sticky edit headers stay below the app bar and tabs, so Save and Cancel are no longer covered after scrolling.
 - Saving delivery windows now writes only what you changed, so a screen left open can no longer restore old hours, and a failed save shows its reason next to the Save button.
 - Delivery windows are listed in time order on web and mobile (editors, day summaries, kid's allowed line), and saved that way.
 - Delivery windows (web and mobile): each day now says where its hours come from (this day only, own weekday/weekend hours, or household, with the actual times). A kid's own override was labelled "default", so it looked inherited and "Use default hours" appeared to do nothing.
 
 ### Added
+- Take one kid off a recurring chore (web and mobile, migration `1717000070`): "Take off" on web and × on the mobile chip stop the chore for that kid only. Submitted work still waits for approval; assigning the chore again puts the kid back on. Update the server before installing the new APK.
 - Chore list filter (web and mobile): a "Filter chores" search box narrows the parent chore list by name (case-insensitive, shared `filterChoresByName` in [packages/shared/src/choreFilter.ts](packages/shared/src/choreFilter.ts)); a "No chores match" note appears when nothing fits.
 - Household setting "Kids see each other's stats" (web and mobile, migration `1717000048`), off by default: gates the sibling leaderboard, streaks and approved chores. Households must switch it on to keep the leaderboard.
 - Per-chore repeat limits (`max_per_period`, migration `1717000024`): assigning a kid past a chore's limit prompts "assign anyway?" in web and mobile (advisory); every starter chore carries a limit and is priced for `screen_rate` 3.

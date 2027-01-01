@@ -33,7 +33,7 @@ import {
 import { TextInput } from "../components/TextInput";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { Assignment, Chore, ChoreProposal, ChoreTemplate, Household, PayMode, RecentAssignmentRow, SpendRequest, TimeGrant, User } from "@paydirt/shared";
-import { kidsAtLimit, knownChoreNames, parseAssignDraft, serializeAssignDraft, currencyDisplayName, dollarBankWarningLevel, dollarBankWarningTitle, screenRate, effectiveGoodsRate, bankedTimeLabel, errorMessage, kidAccent, limitLabel, limitUnit, payLabel, payMode, validatePay, waitingActionCount, filterChoresByName } from "@paydirt/shared";
+import { kidsAtLimit, knownChoreNames, parseAssignDraft, serializeAssignDraft, currencyDisplayName, dollarBankWarningLevel, dollarBankWarningTitle, screenRate, effectiveGoodsRate, bankedTimeLabel, errorMessage, kidAccent, limitLabel, limitUnit, payLabel, payMode, validatePay, waitingActionCount, filterChoresByName, takeOffQuestion } from "@paydirt/shared";
 import { client } from "../lib/client";
 import { useRealtimeResume } from "../lib/useRealtimeResume";
 import { tabForNotificationType } from "../lib/deepLinks";
@@ -596,6 +596,21 @@ export function ParentHome({
         text: "Archive",
         style: "destructive",
         onPress: () => void act(() => client.deactivateChore(choreId), "Chore archived."),
+      },
+    ]);
+  }
+
+  function confirmTakeOff(chore: Chore, kidId: string) {
+    const name = kids.find((k) => k.id === kidId)?.display_name ?? "this kid";
+    Alert.alert("Take off chore", takeOffQuestion(name, chore.name), [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Take off",
+        style: "destructive",
+        onPress: () => void act(async () => {
+          await client.unassignChore(chore.id, kidId);
+          setAssignSelections((prev) => ({ ...prev, [chore.id]: new Set([...(prev[chore.id] ?? [])].filter((id) => id !== kidId)) }));
+        }, `${name} is off this chore.`),
       },
     ]);
   }
@@ -1521,6 +1536,7 @@ export function ParentHome({
                           busy={busy}
                           onToggle={(kidId) => toggleKidForChore(chore.id, kidId)}
                           onAssign={() => void assignChore(chore.id)}
+                          onTakeOff={(kidId) => confirmTakeOff(chore, kidId)}
                         />
                       )}
                       <Button mode="text" compact accessibilityLabel={`Archive ${chore.name}`} onPress={() => confirmDeactivate(chore.id, chore.name)} icon="archive-outline" textColor={theme.colors.error} style={{ minWidth: 0, marginLeft: "auto" }}>{""}</Button>

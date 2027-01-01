@@ -115,7 +115,7 @@ function pendingAsk(app, parent, id) {
 
 function alreadyAssigned(app, child) {
   const open = app.findRecordsByFilter("assignments",
-    "child = {:child} && ((status != 'approved' && status != 'closed') || (chore.type = 'recurring' && time_offer_bonus_minutes = 0))",
+    "child = {:child} && ((status != 'approved' && status != 'closed') || (chore.type = 'recurring' && time_offer_bonus_minutes = 0 && chore.stopped_kids !~ {:child}))",
     "", 0, 0, { child });
   return new Set(open.map((assignment) => assignment.getString("chore")));
 }

@@ -14,7 +14,7 @@ const SPOKEN: Record<AssignState, string> = {
 };
 
 /** One chip per kid plus the Assign button, for one chore in the parent's list. */
-export function AssignKids({ kids, open, standing, atLimit, picked, busy, onToggle, onAssign }: {
+export function AssignKids({ kids, open, standing, atLimit, picked, busy, onToggle, onAssign, onTakeOff }: {
   kids: Pick<User, "id" | "display_name">[];
   open: Set<string>;
   standing: Set<string>;
@@ -23,6 +23,8 @@ export function AssignKids({ kids, open, standing, atLimit, picked, busy, onTogg
   busy: boolean;
   onToggle: (kidId: string) => void;
   onAssign: () => void;
+  /** Offered on every kid who holds this recurring chore. */
+  onTakeOff: (kidId: string) => void;
 }) {
   const theme = useTheme();
   const icons: Partial<Record<AssignState, { source: string; color: string }>> = {
@@ -38,13 +40,17 @@ export function AssignKids({ kids, open, standing, atLimit, picked, busy, onTogg
       {kids.map((kid) => {
         const { state, ticked } = assignState(kid.id, { open, standing, atLimit, picked });
         const icon = icons[state];
+        const removable = standing.has(kid.id);
         return (
           <Chip
             key={kid.id}
             compact
             selected={ticked}
-            disabled={busy || state === "open"}
-            onPress={() => onToggle(kid.id)}
+            // A disabled chip also disables its ×, so an open kid who can be taken off only loses the tap.
+            disabled={busy || (state === "open" && !removable)}
+            onPress={state === "open" ? undefined : () => onToggle(kid.id)}
+            onClose={removable ? () => onTakeOff(kid.id) : undefined}
+            closeIconAccessibilityLabel={`Take ${kid.display_name} off this chore`}
             accessibilityLabel={`${kid.display_name}${SPOKEN[state]}`}
             icon={icon && (({ size }: { size: number }) => <Icon source={icon.source} size={size} color={icon.color} />)}
           >

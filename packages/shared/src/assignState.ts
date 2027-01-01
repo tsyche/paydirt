@@ -33,3 +33,9 @@ export function assignState(kidId: string, from: AssignSources): { state: Assign
   if (standing) return { state: "standing", ticked };
   return { state: "none", ticked };
 }
+
+/** Question both apps ask before taking a kid off a recurring chore. */
+export function takeOffQuestion(kidName: string, choreName: string): string {
+  return `Take ${kidName} off "${choreName}"? It stops repeating for them, and an unfinished one is removed. ` +
+    "Work they already submitted still waits for your approval.";
+}

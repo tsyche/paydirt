@@ -216,6 +216,17 @@ export class PaydirtClient {
   }
 
   /**
+   * Take one kid off a recurring chore: closes their unfinished occurrence and
+   * stops new ones. Submitted work still waits for approval, and other kids
+   * keep the chore. assignChore puts the kid back on.
+   */
+  unassignChore(choreId: string, childId: string): Promise<Chore> {
+    return this.pb.send<Chore>(`/api/paydirt/chores/${encodeURIComponent(choreId)}/unassign`, {
+      method: "POST", body: { child: childId },
+    });
+  }
+
+  /**
    * Kids who already have this chore at or over its normal limit within the
    * window. Empty when the chore has no limit. Call before assigning and ask
    * the parent to confirm; assignChore itself never blocks.
@@ -274,11 +285,12 @@ export class PaydirtClient {
   /**
    * Who holds each active recurring chore: every (chore, child) pair with a
    * non-bonus occurrence in any status, which is also how the daily scheduler
-   * picks who gets the next one. Finished one-offs are left out on purpose.
+   * picks who gets the next one. Finished one-offs are left out on purpose, and
+   * so are kids a parent took off the chore (unassignChore).
    */
   listAssignmentOwnersForHousehold(householdId: string): Promise<Pick<Assignment, "chore" | "child">[]> {
     return this.pb.collection(Collections.Assignments).getFullList<Pick<Assignment, "chore" | "child">>({
-      filter: this.pb.filter("chore.household = {:hh} && chore.active = true && chore.type = 'recurring' && time_offer_bonus_minutes = 0", {
+      filter: this.pb.filter("chore.household = {:hh} && chore.active = true && chore.type = 'recurring' && time_offer_bonus_minutes = 0 && chore.stopped_kids !~ child", {
         hh: householdId,
       }),
       fields: "chore,child",

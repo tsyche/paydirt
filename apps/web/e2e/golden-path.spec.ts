@@ -329,6 +329,42 @@ test("a finished recurring chore keeps its kid ticked, a finished one-off does n
   }
 });
 
+test("a parent takes one kid off a recurring chore and can put them back", async ({ page }) => {
+  const api = new PaydirtClient(PB_URL);
+  await api.login("parent1@test.local", PW);
+  const household = api.currentUser!.household;
+  const kids = await api.listChildren(household);
+  const chore = await api.createChore({ household, name: `E2E take off ${Date.now()}`, reward: 1, type: "recurring", cadence: "daily", created_by: api.currentUser!.id, active: true });
+  try {
+    for (const name of ["Kid 1", "Kid 2"]) await api.assignChore(chore.id, kids.find((k) => k.display_name === name)!.id);
+    await signIn(page);
+    await goTab(page, /Chores/);
+    const row = page.locator(".card.row").filter({ hasText: chore.name });
+    const box = (name: string) => row.getByRole("checkbox", { name: new RegExp(name) });
+    const takeOff = row.getByRole("button", { name: `Take Kid 1 off ${chore.name}` });
+    await expect(box("Kid 1")).toBeDisabled();
+
+    page.once("dialog", (d) => void d.dismiss());
+    await takeOff.click();
+    await expect(box("Kid 1")).toBeChecked();
+
+    page.once("dialog", (d) => void d.accept());
+    await takeOff.click();
+    await expect(row.getByRole("status")).toHaveText("Kid 1 is off this chore");
+    await expect(box("Kid 1")).not.toBeChecked();
+    await expect(box("Kid 1")).toBeEnabled();
+    await expect(takeOff).toHaveCount(0);
+    await expect(box("Kid 2")).toBeChecked();
+
+    await box("Kid 1").click();
+    await row.getByRole("button", { name: "Assign (1)" }).click();
+    await expect(takeOff).toBeVisible();
+    await expect(box("Kid 1")).toBeChecked();
+  } finally {
+    await cleanupChores([chore.id]);
+  }
+});
+
 test("broadcast a message to all kids", async ({ page }) => {
   await signIn(page);
   await goTab(page, /Kids/);

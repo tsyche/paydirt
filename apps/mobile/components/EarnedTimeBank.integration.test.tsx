@@ -509,7 +509,7 @@ describe("Native earned-time controls (real PocketBase)", () => {
     const final = await kid.getTimeBank(kid.currentUser!.id);
     expect(final.ledger.filter((r) => r.redemption === grant.redemption && r.kind === "reserve")).toHaveLength(1);
     expect(final.ledger.filter((r) => r.redemption === grant.redemption && r.kind === "redeem").reduce((sum, r) => sum + r.minutes, 0)).toBe(15);
-  });
+  }, 15_000); // Takes about 4 s on a quiet machine, too close to the 5 s default.
 
   it("retries an uncertain pre-cap 120-minute request after a restart without another debit", async () => {
     await earn(120);

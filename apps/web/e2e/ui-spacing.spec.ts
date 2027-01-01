@@ -125,9 +125,28 @@ for (const tab of [/Approvals/, /Kids/, /Chores/, /Ledger/, /Alerts/, /Shopping/
     await openEverything(page);
     const problems = await touching(page, MIN_GAP);
     expect(problems, problems.join("\n")).toEqual([]);
+    // Nothing may push the page wider than the screen, and every tab stays in view.
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+    for (const button of await page.getByRole("tab").all()) await expect(button).toBeInViewport({ ratio: 1 });
   });
 }
 }
+
+test("tab names and a two-digit badge fit inside their tabs on a 360px phone", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await signIn(page);
+  await page.locator(".tab-badge").evaluate((el) => { el.textContent = "12"; });
+  const spilled = await page.getByRole("tab").evaluateAll((tabs) => tabs.flatMap((tab) => {
+    const range = document.createRange();
+    range.selectNodeContents(tab);
+    const box = tab.getBoundingClientRect();
+    const rects = Array.from(range.getClientRects());
+    const left = Math.min(...rects.map((r) => r.left)) - box.left;
+    const right = box.right - Math.max(...rects.map((r) => r.right));
+    return left < 0 || right < 0 ? [`${tab.textContent}: left ${left.toFixed(1)}px, right ${right.toFixed(1)}px`] : [];
+  }));
+  expect(spilled).toEqual([]);
+});
 
 test(`household settings keep ${MIN_GAP}px between controls, labels and buttons`, async ({ page }) => {
   await signIn(page);

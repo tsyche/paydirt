@@ -4,6 +4,8 @@
 
 ## Shipped index
 
+- [x] 2026-12-31 — Take a kid off a recurring chore (local implementation)
+- [x] 2026-12-31 — Web tab bar fits a phone screen (local implementation)
 - [x] 2026-12-28 — Kid asks for more time (local implementation)
 - [x] 2026-12-28 — Activity heatmap (local implementation)
 - [x] 2026-12-27 — Parent alerts for economy thresholds (local implementation)
@@ -258,6 +260,19 @@ Original requested scope:
 
 
 ## Archived entries
+
+### 2026-12-31 — Take a kid off a recurring chore
+
+- Before this, the daily scheduler kept assigning a recurring chore to every kid who had ever had it. The only way to stop it was to archive the chore for everyone.
+- Parents now take one kid off with "Take off" on web or × on the mobile chip, after a shared confirmation. The server records the kid in `chores.stopped_kids` (migration `1717000070`) and closes their unfinished occurrence in one transaction. Submitted work still waits for approval.
+- The scheduler, the assign ticks and the bonus-offer suggestions all respect the list. A manual assignment puts the kid back on; a bonus offer does not.
+- Disposable PocketBase tests cover the scheduler skip, the return, submitted work and the parent, household and one-off guards. A native component test covers the chip, and headless Chromium covers cancel, take off and reassign. The scheduler and chip tests were confirmed to fail without the fix.
+- Update the server before installing the new APK, because the action needs the new route.
+
+### 2026-12-31 — Web tab bar fits a phone screen
+
+- The six tabs need about 644px, so phones scrolled the page sideways. At 700px and below the tabs now form two rows of three, and the Approvals badge sits on the tab's corner.
+- Headless Chromium checks the page width and tab visibility on every tab at 390px and 1280px, and that tab names and a two-digit badge fit at 360px. Both checks were confirmed to fail without the fix.
 
 ### 2026-12-28 — Kid asks for more time
 

@@ -33,7 +33,7 @@ import type {
   SpendRequest,
   User,
 } from "@paydirt/shared";
-import { kidsAtLimit, knownChoreNames, GOAL_NAME_MAX, GOAL_DETAILS_MAX, parseAssignDraft, serializeAssignDraft, assignState, type AssignState, AVATAR_COLORS, REACTIONS, undoApprovalPrompt, avatarUrl, currencyDisplayName, effectiveGoodsRate, kidAccent, kudosDefaultBucks, KUDOS_REASON_MAX, bankedTimeLabel, errorMessage, limitLabel, limitUnit, payLabel, approveTimePrompt, summarizeMonthActivity, waitingActionCount, payMode, validatePay, MINUTES_STEP, MAX_REWARD_MINUTES, validateBalanceAdjustment, validKudosReward, featureTip, submitAdjustBonus, partialBonusMessage, filterChoresByName } from "@paydirt/shared";
+import { kidsAtLimit, knownChoreNames, GOAL_NAME_MAX, GOAL_DETAILS_MAX, parseAssignDraft, serializeAssignDraft, assignState, takeOffQuestion, type AssignState, AVATAR_COLORS, REACTIONS, undoApprovalPrompt, avatarUrl, currencyDisplayName, effectiveGoodsRate, kidAccent, kudosDefaultBucks, KUDOS_REASON_MAX, bankedTimeLabel, errorMessage, limitLabel, limitUnit, payLabel, approveTimePrompt, summarizeMonthActivity, waitingActionCount, payMode, validatePay, MINUTES_STEP, MAX_REWARD_MINUTES, validateBalanceAdjustment, validKudosReward, featureTip, submitAdjustBonus, partialBonusMessage, filterChoresByName } from "@paydirt/shared";
 import { dollarBankWarningLevel, dollarBankWarningTitle, adjustmentToGrit, currencyAmountPreview, goalBadgeMinimumWarning, goalBadgeStatus, goalProgressTarget, goalTargetLabel, previewGoalTarget, type AdjustmentUnit, type BonusMode } from "@paydirt/shared";
 import { client } from "../lib/client";
 import { HouseholdSettings } from "./HouseholdSettings";
@@ -2343,6 +2343,24 @@ function AssignControl({
     }
   }
 
+  async function takeOff(kid: User) {
+    if (!window.confirm(takeOffQuestion(kid.display_name, chore.name))) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      await client.unassignChore(chore.id, kid.id);
+      const next = new Set([...selected].filter((id) => id !== kid.id));
+      setSelected(next);
+      persist(next);
+      setMsg({ text: `${kid.display_name} is off this chore`, ok: true });
+      onAssigned();
+    } catch (e) {
+      setMsg({ text: errorMessage(e), ok: false });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="chore-assignments">
       {kids.map((k) => {
@@ -2350,8 +2368,8 @@ function AssignControl({
         const open = state === "open";
         const hint = assignHint(state, limitLabel(chore));
         return (
+          <div key={k.id} className="chore-assignment">
           <label
-            key={k.id}
             title={open ? "Already assigned" : hint?.title}
             style={{ display: "flex", alignItems: "center", gap: 4, cursor: open ? "default" : "pointer", fontSize: 13 }}
           >
@@ -2359,6 +2377,11 @@ function AssignControl({
             {k.avatar_emoji ? `${k.avatar_emoji} ` : ""}{k.display_name}
             {hint && <span className="muted">{" "}<span className="ico-ok">{hint.icon}</span>{hint.text}</span>}
           </label>
+          {assignedKidIds?.has(k.id) && (
+            <button type="button" className="more-link" disabled={busy} onClick={() => void takeOff(k)}
+              aria-label={`Take ${k.display_name} off ${chore.name}`}>Take off</button>
+          )}
+          </div>
         );
       })}
       <button className="tonal sm" onClick={assign} disabled={busy || picks.length === 0}>

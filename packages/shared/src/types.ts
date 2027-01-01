@@ -159,6 +159,8 @@ export interface Chore extends BaseRecord {
   pay_mode?: PayMode | "";
   /** Screen minutes granted on approval (pay_mode time/both); multiples of 5. */
   reward_minutes?: number;
+  /** Kids a parent took off this recurring chore; the scheduler skips them. */
+  stopped_kids?: string[]; // -> users.id
 }
 
 // ─── Chore Templates ─────────────────────────────────────────────────────────

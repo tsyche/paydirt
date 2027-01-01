@@ -80,6 +80,7 @@ Server-only rows deduplicate parent alerts by child, metric, and household-local
 | photo_half_credit | bool | parent opt-in for a photo-free submission capped at 50%. Applies only if proof is required and half credit pays something |
 | created_by | relation → users | parent |
 | active | bool | default true |
+| stopped_kids | relation → users (multi) | kids a parent took off this recurring chore; the scheduler skips them. Set by the unassign route, cleared for a kid when a parent assigns the chore to them again (migration `1717000070`) |
 | due_at | date | optional deadline; cron escalates reminders 24h → 2h → overdue |
 | timer_minutes | number | 0 disables; integer 1–480 sets an optional proof timer; also on templates |
 | due_time / due_day | text / number | recurring deadline: HH:MM household time; weekly day 0 Sunday–6 Saturday, monthly day 1–31 clamped to month end; also on templates |
@@ -91,7 +92,8 @@ Server-only rows deduplicate parent alerts by child, metric, and household-local
 ### `assignments`
 One per assigned chore occurrence and child; recurring chores can have multiple rows for the same pair. Status: `assigned` → `completed` → `approved`/`rejected`;
 `rejected` → `completed` again on resubmit (a fresh photo is mandatory);
-`closed` = race lost (hook-set, terminal).
+`closed` = ended without approval (terminal): a race was lost, a daily occurrence was left over from
+an earlier day, or a parent took the kid off the recurring chore.
 
 | Field | Type | Notes |
 |-------|------|-------|
@@ -121,6 +123,13 @@ One per assigned chore occurrence and child; recurring chores can have multiple 
 | nudged_at | date | approval-nudge dedupe marker (cron) |
 | swap_to | relation → users | pending swap offer to a sibling |
 | needs_help | bool | kid's "I need help" flag; pings parents, cleared on mark-done/approve |
+
+`POST /api/paydirt/chores/{id}/unassign` with body `child` takes one kid off a recurring chore:
+
+- Only a parent in the chore's household can call it. One-off chores return 404.
+- One transaction adds the kid to `chores.stopped_kids` and closes their `assigned` and `rejected` rows.
+- Submitted (`completed`) work still waits for approval. Bonus offers and other kids' rows do not change.
+- A manual assignment puts the kid back on. Scheduler rows and bonus offers do not ([choreOwners.pb.js](../pocketbase/pb_hooks/choreOwners.pb.js)).
 
 ### `time_asks`
 
@@ -476,7 +485,7 @@ The separate Family Link reconciliation job lives in [familylink.pb.js](../pocke
 | Job | Schedule | Does |
 |-----|----------|------|
 | paydirt_tick | every 10 min | approval nudges (`nudge_hours`), daily chore reminders (`reminder_time`), deadline escalation (`due_at`: 24h → 2h → overdue, parents pinged on overdue), kid one-shot reminders, per-kid chore summary (`digest_*`), batched shopping requests |
-| paydirt_recurring | every minute | create due recurring assignments, including the new daily occurrence after household midnight; preserve previous pending approvals; close daily occurrences left `assigned`, or `rejected` and untouched, since before household midnight so they cannot freeze the chore (history stays in the timeline) |
+| paydirt_recurring | every minute | create due recurring assignments, including the new daily occurrence after household midnight; skip kids in the chore's `stopped_kids`; preserve previous pending approvals; close daily occurrences left `assigned`, or `rejected` and untouched, since before household midnight so they cannot freeze the chore (history stays in the timeline) |
 | paydirt_daily | 03:00 | currency expiry (`expiry_days`, per-kid ledger replay oldest-first via `expiryLapse`, one compensating negative adjustment capped at balance), streak refresh (zeroes broken streaks), recurring chore auto-assignment (silent: `assignments.auto_created`, no per-chore push; re-creates assignments for recurring chores when no open one exists per kid) |
 | paydirt_digest | Sun 18:00 | weekly per-kid summary (chores, earned/spent, balances, pending count) to parents |
 | paydirt_kid_recap | Sun 10:00 | per-kid weekly recap (Grit earned + current-rate dollar equivalent, chore-earned minutes, approved chores, nearest goal); skips `paused` households |
