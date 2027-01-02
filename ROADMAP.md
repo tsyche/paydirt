@@ -20,7 +20,6 @@ Nothing is singled out. Pick from the sections below.
 
 ## Known Issues
 
-- **Web header is cramped on phones (2026-12-31)** — at 390px the header buttons wrap to two rows but the bar stays one row high, so the top row is cut off and the second touches the lower edge. Let the bar grow, and keep the sticky tab bar below it. ~1 hr.
 - **Two browser tests unreliable on the Mac (2026-12-02)** — `server-free-spike.spec.ts` timed out waiting for its WebRTC peer connection in every run (also alone). `parent-parity.spec.ts` "pending delivery disappears" timed out once in three full runs and passed on rerun, and failed once more then passed on rerun (seen again 2026-12-10). Neither was root-caused. ~1-2 hrs.
 - **`KidDollarAdjustments.integration` flake (2026-12-10)** — the mobile "Native fresh receipt" case failed once, then passed on rerun. Not root-caused. ~1 hr.
 - **Toolchain peer-range warnings (2026-11-20)** — Expo's optional DOM-webview peer resolves 56.0.5 while the SDK 57 log box requests 57.x; Expo's ESLint plugins still advertise support only through ESLint 9 while this repo uses 10. Security audit, lint, typecheck, and Android export pass. Align these through supported upstream updates; do not treat peer warnings as security findings.

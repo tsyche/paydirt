@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { errorMessage } from "@paydirt/shared";
 
 // One settings editor at a time across every kid card, so only one Save is ever on screen.
@@ -19,19 +19,39 @@ export function leaveSettingsEditor(): boolean {
   return true;
 }
 
+/** Space between the app bar and the stuck tab bar; matches `.tabs` in globals.css. */
+const TABS_GAP = 7;
+
+/** Calls `onChange` now and whenever one of the elements changes size, for any reason. */
+function watchSizes(elements: (HTMLElement | null)[], onChange: () => void): () => void {
+  const observer = new ResizeObserver(onChange);
+  elements.forEach((element) => element && observer.observe(element, { box: "border-box" }));
+  onChange();
+  return () => observer.disconnect();
+}
+
+/** Publishes the app bar's height as `--app-bar-height`, which the sticky tab bar sits below. */
+export function useAppBarHeight(ref: RefObject<HTMLElement | null>): void {
+  useLayoutEffect(() => {
+    const bar = ref.current;
+    if (!bar) return;
+    const root = document.documentElement.style;
+    const stop = watchSizes([bar], () => root.setProperty("--app-bar-height", `${bar.getBoundingClientRect().height}px`));
+    return () => { stop(); root.removeProperty("--app-bar-height"); };
+  }, [ref]);
+}
+
 /** Height covered by the sticky app bar and tabs, so sticky edit headers stay clickable below them. */
 export function useStickyTop(): number {
   const [top, setTop] = useState(0);
   useLayoutEffect(() => {
-    const measure = () => {
-      const bar = document.querySelector<HTMLElement>(".app-bar");
-      const tabs = document.querySelector<HTMLElement>(".tabs");
-      const tabsBottom = tabs ? (parseFloat(getComputedStyle(tabs).top) || 0) + tabs.offsetHeight : 0;
-      setTop(Math.max(bar?.offsetHeight ?? 0, tabsBottom));
-    };
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
+    const bar = document.querySelector<HTMLElement>(".app-bar");
+    const tabs = document.querySelector<HTMLElement>(".tabs");
+    // Measured from the elements, not the tabs' computed `top`, which may not have caught up yet.
+    return watchSizes([bar, tabs], () => {
+      const barHeight = bar?.getBoundingClientRect().height ?? 0;
+      setTop(tabs ? barHeight + TABS_GAP + tabs.getBoundingClientRect().height : barHeight);
+    });
   }, []);
   return top;
 }

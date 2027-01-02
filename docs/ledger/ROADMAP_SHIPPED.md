@@ -4,6 +4,7 @@
 
 ## Shipped index
 
+- [x] 2027-01-01 — Web header fits its buttons on phones (local implementation)
 - [x] 2027-01-01 — Overview four-week average beside weekly potential (local implementation)
 - [x] 2026-12-31 — Take a kid off a recurring chore (local implementation)
 - [x] 2026-12-31 — Web tab bar fits a phone screen (local implementation)
@@ -261,6 +262,12 @@ Original requested scope:
 
 
 ## Archived entries
+
+### 2027-01-01 — Web header fits its buttons on phones
+
+- **Web header is cramped on phones (2026-12-31)** — at 390px the header buttons wrapped to two rows but the bar stayed 64px high, so the top row was cut off. The bar now grows with its buttons and stays one 64px row on desktop. No button was removed or hidden.
+- The sticky tab bar and sticky edit headers follow the measured header height. At 700px and below the palette popover hangs from the header's right edge, so it stays on screen.
+- Headless Chromium checks cover 360, 390, 540, 700 and 1280px, the paused label, resizing, edit headers and the popover. The header-fit checks were confirmed to fail without the fix. Real-device checks have not been run.
 
 ### 2027-01-01 — Overview four-week average beside weekly potential
 

@@ -190,7 +190,7 @@ export function HouseholdSettings({
   const num = (v: string) => (Number(v) >= 0 ? Number(v) : 0);
 
   // Portal to <body> so the modal escapes the app bar's backdrop-filter, which
-  // would otherwise make position:fixed anchor to the 64px bar (clipping the top).
+  // would otherwise make position:fixed anchor to the app bar (clipping the top).
   return createPortal(
     <div className="settings-panel">
       <div className="edit-header">

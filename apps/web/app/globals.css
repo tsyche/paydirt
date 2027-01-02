@@ -199,13 +199,15 @@ body {
 .app-bar-inner {
   max-width: 1152px;
   margin: 0 auto;
-  padding: 0 16px;
-  height: 64px;
+  padding: 8px 16px;
+  min-height: 64px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
 }
+.app-bar-actions { margin-left: auto; justify-content: flex-end; }
 
 a.app-bar-title, a.login-home { color: inherit; text-decoration: none; }
 .login-home { display: flex; flex-direction: column; align-items: center; }
@@ -799,6 +801,13 @@ label:has(> input:not([type="checkbox"]):not([type="radio"]), > select, > textar
   padding: 14px 16px 16px;
 }
 
+/* The wrapped header can leave the palette button near the left edge, so on
+   phones the popover hangs from the bar's right edge instead of the button's. */
+@media (max-width: 700px) {
+  .appearance { position: static; }
+  .appearance-popover { top: 100%; right: 16px; }
+}
+
 .appearance-popover h3 {
   font-size: 11px;
   font-weight: 600;
@@ -884,7 +893,8 @@ label:has(> input:not([type="checkbox"]):not([type="radio"]), > select, > textar
   background: var(--md-surface-container);
   border-radius: var(--md-shape-full);
   position: sticky;
-  top: 72px;
+  /* --app-bar-height is measured by useAppBarHeight; the 7px matches TABS_GAP. */
+  top: calc(var(--app-bar-height, 65px) + 7px);
   z-index: 40;
 }
 

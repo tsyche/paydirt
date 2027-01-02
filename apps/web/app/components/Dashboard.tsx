@@ -44,7 +44,7 @@ import { ConversationButton, RejectChoreButton } from "./ChoreConversation";
 import { PastScreenGrants } from "./PastScreenGrants";
 import { useHistoryFeed } from "../lib/useHistoryFeed";
 import { KidSettings } from "./KidSettings";
-import { leaveSettingsEditor, useStickyTop } from "./SettingsSection";
+import { leaveSettingsEditor, useAppBarHeight, useStickyTop } from "./SettingsSection";
 import { AppearanceControls } from "./AppearanceControls";
 import { GritChip } from "./GritChip";
 import { OverviewModalButton } from "./OverviewView";
@@ -104,6 +104,8 @@ export function Dashboard({
   onLogout: () => void;
 }) {
   const householdId = user.household;
+  const appBarRef = useRef<HTMLElement>(null);
+  useAppBarHeight(appBarRef);
   const [household, setHousehold] = useState<Household | null>(null);
   const [kids, setKids] = useState<User[]>([]);
   const [recentAssignments, setRecentAssignments] = useState<RecentAssignmentRow[]>([]);
@@ -261,7 +263,7 @@ export function Dashboard({
   return (
     <div className="app-shell">
       {/* ── App Bar ── */}
-      <header className="app-bar">
+      <header className="app-bar" ref={appBarRef}>
         <div className="app-bar-inner">
           {/* Plain <a>, not next/link: a full reload is the point. */}
           <a className="app-bar-title" href="/" aria-label="PayDirt home">
@@ -273,7 +275,7 @@ export function Dashboard({
               <span className="app-bar-tagline">Do. The. Thing.</span>
             </span>
           </a>
-          <div className="inline">
+          <div className="inline app-bar-actions">
             {kids.length > 0 && <GritChip household={household} kids={kids} />}
             <AppearanceControls />
             <OverviewModalButton household={household} kids={kids} chores={chores} activeAssignments={activeAssignments} />
