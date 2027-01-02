@@ -4,7 +4,7 @@
 
 **Status:** Building
 
-**Last updated:** 2026-12-31
+**Last updated:** 2027-01-02
 
 **Fold into:** [FEATURES.md](../../FEATURES.md), [DEVICE_TESTING.md](../DEVICE_TESTING.md)
 
@@ -276,7 +276,7 @@ Known gaps: none from the 2026-11-01 keyword-level pass (closed the same day; se
 
 - **Expiry warnings for kids (2026-11-02)** — when `expiry_days` is on, ntfy the kid a week and a day before grit lapses ("40 Grit expires in 7 days; spend it or lose it"). Expiry is tracked per earn row by its `created` date, so each chore's grit has its own clock. The daily cron computes what will actually lapse in the next 7 days and 1 day, and dedupes (a warned-at marker per kid and window) so it never repeats. Expiry math fixed 2026-11-02 (`expiryLapse`); reuse it for the lot-remaining data: share one pure function in `packages/shared` for the cron, the warning and a "expiring soon" line in the kid bank card. Suppressed during vacation mode. Kudos grit is excluded.
 
-- **Overview weekly potential looks high (2026-11-02)** — it is a perfect-compliance ceiling (every daily chore, every day, no missed days). The race double-count is fixed (the household total counts a race chore once). Still open: add a realistic figure next to it, such as the trailing 4-week actual average per week, once there are a few weeks of real data.
+- **Overview weekly potential looks high (2026-11-02)** — it is a perfect-compliance ceiling (every daily chore, every day, no missed days). The race double-count is fixed (the household total counts a race chore once). The realistic figure next to it, each kid's four-week average, shipped 2027-01-01; nothing is left open here. See [the shipped entry](../ledger/ROADMAP_SHIPPED.md#2027-01-01--overview-four-week-average-beside-weekly-potential).
 
 - **Kid ↔ parent messaging, next steps** (2026-11-01) — canned broadcast replies and the "I need help" flag are shipped. Still open: (a) a short free-text reply (~140 chars) with a rate limit and a mute option, only if canned replies prove too limiting; (b) formalize the kids' goal-text back channel as a "note to parents" field with an inbox badge.
 

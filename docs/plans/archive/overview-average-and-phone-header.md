@@ -1,9 +1,9 @@
 # Overview weekly average and phone header
 
 **TL;DR:** Two small parent-facing fixes. The Overview shows what each kid really earned per week over the last four full weeks, next to the best-case "Weekly potential". The web header stops cutting off its buttons on phones.
-**Status:** Decided (approved by Tim 2027-01-01)
+**Status:** Archived 2027-01-02; shipped 2027-01-01, see the shipped entries for [the average](../../ledger/ROADMAP_SHIPPED.md#2027-01-01--overview-four-week-average-beside-weekly-potential) and [the phone header](../../ledger/ROADMAP_SHIPPED.md#2027-01-01--web-header-fits-its-buttons-on-phones)
 **Last updated:** 2027-01-01
-**Fold into:** [FEATURES.md](../../FEATURES.md)
+**Fold into:** [FEATURES.md](../../../FEATURES.md)
 
 ## Part 1: Four-week average in the Overview
 
