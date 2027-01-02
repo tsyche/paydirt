@@ -16,7 +16,7 @@ Development ports remain 3110–3119. Production was not changed during this aud
 
 ## Recommended next
 
-- **Overview weekly potential** — show the trailing four-week actual average alongside the perfect-compliance ceiling.
+Nothing is singled out. Pick from the sections below.
 
 ## Known Issues
 
@@ -155,9 +155,7 @@ Reviewed 2026-11-10. Reliability and release acceptance come first; the server-f
   - **Connectivity and web:** test LAN/VLAN discovery, different networks/NAT, background Android limits without Play Services, and peer catch-up. Include web access in the vision: compare a browser as a paired local-first participant, a page served by a nearby mobile device, and an optionally hosted static frontend. Spell out secure-context/TLS, offline caching, initial delivery, and background limitations. Whether optional public encrypted relays/static hosting are acceptable remains open; no required developer-operated or user-provisioned backend may be hidden in the proposal.
   - **Spike exit:** a bounded throwaway multi-device prototype proving offline completion → reconnect → parent approval → one payout, simultaneous parent decisions, restart/recovery, device loss/revocation, and an assessed web path. Produce a feature-parity/gap matrix, explicit infrastructure dependencies, and a migration/rollback recommendation before proposing production implementation. Evidence: [Syncthing conflict behavior](https://docs.syncthing.net/users/syncing.html), [SQLite WAL state](https://www.sqlite.org/wal.html), [Android background restrictions](https://developer.android.com/training/monitoring-device-state/doze-standby).
 
-- **Overview reassessment (2026-11-02)** — reassess the dollar figure in the app header, kid-facing lifetime totals, and the actual-vs-potential trend after a few weeks of use. Pending spend prices lock at request time. Repricing needs approval. See the weekly potential item below. ~1 hr review.
-
-- **Overview weekly potential looks high (2026-11-02)** — it is a perfect-compliance ceiling (every daily chore, every day, no missed days). Add a realistic figure next to it, such as the trailing 4-week actual average per week, once there are a few weeks of real data. ~2–3 hrs once enough data exists.
+- **Overview reassessment (2026-11-02)** — reassess the dollar figure in the app header, kid-facing lifetime totals, and the actual-vs-potential trend after a few weeks of use. Pending spend prices lock at request time. Repricing needs approval. ~1 hr review.
 
 - **Kid ↔ parent messaging, next steps** (2026-11-01) — chore-specific free-text threads are implemented; this item covers only messaging outside chore conversations: (a) a short free-text reply (~140 chars) with a rate limit and a mute option, only if canned replies prove too limiting; (b) formalize the kids' goal-text back channel as a "note to parents" field with an inbox badge. 🧑 needs-human: confirm chore conversations do not cover the actual communication need before adding another channel. ~3–5 hrs after need is confirmed.
 

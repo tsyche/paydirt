@@ -42,6 +42,14 @@ import type {
  * construct their own PocketBase instance (each platform stores auth
  * differently) and hand it to this class.
  */
+/**
+ * Household date keys as `{:s}`/`{:e}` filter values. They must be Dates: PocketBase
+ * stores timestamps with a space, not "T", and compares them as text.
+ */
+function localDayBounds(start: string, end: string): { s: Date; e: Date } {
+  return { s: new Date(localDateInstant(start)), e: new Date(localDateInstant(end)) };
+}
+
 export class PaydirtClient {
   readonly pb: PocketBase;
   private sessionRefresh: Promise<void> | null = null;
@@ -554,12 +562,11 @@ export class PaydirtClient {
 
   /** Ledger rows for several kids in [start, end) (YYYY-MM-DD local dates), for the overview. */
   async listTransactionsInRange(userIds: string[], start: string, end: string): Promise<CurrencyTransaction[]> {
-    start = localDateInstant(start);
-    end = localDateInstant(end);
+    const range = localDayBounds(start, end);
     const lists = await Promise.all(
       userIds.map((id) =>
         this.pb.collection(Collections.CurrencyTransactions).getFullList<CurrencyTransaction>({
-          filter: this.pb.filter("user = {:u} && created >= {:s} && created < {:e}", { u: id, s: start, e: end }),
+          filter: this.pb.filter("user = {:u} && created >= {:s} && created < {:e}", { u: id, ...range }),
           sort: "-created",
         }),
       ),
@@ -569,14 +576,13 @@ export class PaydirtClient {
 
   /** Approved assignments (chore expanded) for several kids in [start, end), for the overview. */
   async listApprovedInRange(childIds: string[], start: string, end: string): Promise<Assignment[]> {
-    start = localDateInstant(start);
-    end = localDateInstant(end);
+    const range = localDayBounds(start, end);
     const lists = await Promise.all(
       childIds.map((id) =>
         this.pb.collection(Collections.Assignments).getFullList<Assignment>({
           filter: this.pb.filter(
             "child = {:c} && status = 'approved' && approved_at >= {:s} && approved_at < {:e}",
-            { c: id, s: start, e: end },
+            { c: id, ...range },
           ),
           expand: "chore",
         }),
@@ -621,14 +627,13 @@ export class PaydirtClient {
 
   /** Approved spend requests resolved in [start, end) for several kids, for the overview's screen-vs-goods split. */
   async listSpendRequestsInRange(childIds: string[], start: string, end: string): Promise<SpendRequest[]> {
-    start = localDateInstant(start);
-    end = localDateInstant(end);
+    const range = localDayBounds(start, end);
     const lists = await Promise.all(
       childIds.map((id) =>
         this.pb.collection(Collections.SpendRequests).getFullList<SpendRequest>({
           filter: this.pb.filter(
             "child = {:c} && status = 'approved' && resolved_at >= {:s} && resolved_at < {:e}",
-            { c: id, s: start, e: end },
+            { c: id, ...range },
           ),
         }),
       ),

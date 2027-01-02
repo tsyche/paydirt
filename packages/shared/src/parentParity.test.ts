@@ -6,8 +6,8 @@ import { describe, expect, it } from "vitest";
 // on both platforms, so a rule change can't land on only one. Add a row when a new
 // parent feature gets shared logic. A one-sided helper needs a reason in ROADMAP.md instead.
 const root = join(__dirname, "../../..");
-const web = ["apps/web/app/components/Dashboard.tsx", "apps/web/app/components/ParentBadgeSummary.tsx"];
-const mobile = ["apps/mobile/components/KidDetail.tsx", "apps/mobile/components/ParentBadgeSummary.tsx", "apps/mobile/components/GoalTargetInput.tsx", "apps/mobile/components/AssignKids.tsx", "apps/mobile/screens/ParentHome.tsx"];
+const web = ["apps/web/app/components/Dashboard.tsx", "apps/web/app/components/ParentBadgeSummary.tsx", "apps/web/app/components/OverviewView.tsx"];
+const mobile = ["apps/mobile/components/KidDetail.tsx", "apps/mobile/components/ParentBadgeSummary.tsx", "apps/mobile/components/GoalTargetInput.tsx", "apps/mobile/components/AssignKids.tsx", "apps/mobile/screens/ParentHome.tsx", "apps/mobile/components/OverviewView.tsx"];
 
 const shared = [
   "goalProgressTarget",
@@ -19,6 +19,8 @@ const shared = [
   "assignState",
   "takeOffQuestion",
   "unassignChore",
+  "trailingWeeksRange",
+  "weeklyAverage",
 ];
 
 const read = (files: string[]) => files.map((f) => readFileSync(join(root, f), "utf8")).join("\n");

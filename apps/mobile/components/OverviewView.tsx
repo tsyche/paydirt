@@ -5,7 +5,7 @@ import { Appbar, Button, Card, SegmentedButtons, Text, useTheme } from "react-na
 import type { Chore, Household, User } from "@paydirt/shared";
 import {
   addSummaries, costStrip, currencyDisplayName, effectiveGoodsRate, errorMessage, pctChange, periodRange, periodWeeks, screenRate,
-  householdWeeklyBucks, splitSpend, summarizePeriod, toDollars, weeklyPotential,
+  householdWeeklyBucks, splitSpend, summarizePeriod, toDollars, trailingWeeksRange, weeklyAverage, weeklyPotential,
 } from "@paydirt/shared";
 import type { PeriodKind, PeriodSummary, SpendSplit } from "@paydirt/shared";
 import { client } from "../lib/client";
@@ -43,6 +43,9 @@ export function OverviewView({
   const [prev, setPrev] = useState<PeriodSummary | null>(null);
   const [split, setSplit] = useState<SpendSplit | null>(null);
   const [error, setError] = useState("");
+  // Four-week averages by kid id. Loaded apart from the period so paging never refetches them.
+  const [averages, setAverages] = useState<Record<string, number | null>>({});
+  const [averageError, setAverageError] = useState("");
 
   const currency = currencyDisplayName(household);
   const goodsRate = household?.goods_rate ?? 0;
@@ -81,6 +84,34 @@ export function OverviewView({
       .catch((e) => live && setError(errorMessage(e)));
     return () => { live = false; };
   }, [kidIds, kind, offset]);
+
+  useEffect(() => {
+    if (kids.length === 0) return;
+    let live = true;
+    const now = new Date();
+    const { start, end } = trailingWeeksRange(now);
+    void client.listTransactionsInRange(kids.map((k) => k.id), start, end)
+      .then((txns) => {
+        if (!live) return;
+        setAverages(Object.fromEntries(
+          kids.map((k) => [k.id, weeklyAverage(txns.filter((t) => t.user === k.id), k.created, now)]),
+        ));
+        setAverageError("");
+      })
+      .catch((e) => {
+        if (!live) return;
+        setAverages({});
+        setAverageError(`Four-week average: ${errorMessage(e)}`);
+      });
+    return () => { live = false; };
+  }, [kids]);
+
+  /** "…" until loaded, "–" without one full week. */
+  const averageText = (kidId: string) => {
+    if (averageError) return "unavailable";
+    const value = averages[kidId];
+    return value === undefined ? "…" : value === null ? "–" : String(roundGrit(value));
+  };
 
   const total = cur ? addSummaries(Object.values(cur)) : null;
   const delta = total && prev && offset < 0 ? pctChange(total.earned, prev.earned) : null;
@@ -134,13 +165,14 @@ export function OverviewView({
       )}
 
       <Text variant="titleSmall" style={{ fontWeight: "700", marginTop: 4 }}>Weekly potential per kid</Text>
+      {averageError ? <Text style={{ color: theme.colors.error }}>{averageError}</Text> : null}
       <Card>
         <Card.Content style={{ gap: 6 }}>
           {kids.map((k) => {
             const p = weeklyPotential(chores.filter((c) => heldByChore[c.id]?.has(k.id)), effectiveGoodsRate(k.goods_rate, goodsRate), sRate);
             return (
               <Text key={k.id} variant="bodyMedium">
-                <Text style={styles.bold}>{k.display_name}</Text>: {roundGrit(p.bucks)} {currency}/wk
+                <Text style={styles.bold}>{k.display_name}</Text>: Avg {currency}/wk {averageText(k.id)} · Potential {currency}/wk {roundGrit(p.bucks)}
                 {p.bonusMinutes ? ` + ${p.bonusMinutes} min` : ""} · {usd(p.dollars)} · ~{p.screenMinutes} screen min
                 {"\n"}
                 <Text variant="bodySmall" style={muted}>
@@ -152,7 +184,7 @@ export function OverviewView({
         </Card.Content>
       </Card>
       <Text variant="bodySmall" style={muted}>
-        Potential is a ceiling: limits are advisory, one-offs are not counted, per-kid figures assume that kid wins every race (the total counts a race chore once). Screen minutes use {sRate} {currency}/min.
+        Potential is a ceiling: limits are advisory, one-offs are not counted, per-kid figures assume that kid wins every race (the total counts a race chore once). Screen minutes use {sRate} {currency}/min. The average covers the last four full weeks, includes one-off chores and streak bonuses, and can exceed the potential. Newer kids are averaged over their own full weeks; – means none yet.
       </Text>
     </View>
   );

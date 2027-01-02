@@ -4,6 +4,7 @@
 
 ## Shipped index
 
+- [x] 2027-01-01 — Overview four-week average beside weekly potential (local implementation)
 - [x] 2026-12-31 — Take a kid off a recurring chore (local implementation)
 - [x] 2026-12-31 — Web tab bar fits a phone screen (local implementation)
 - [x] 2026-12-28 — Kid asks for more time (local implementation)
@@ -260,6 +261,14 @@ Original requested scope:
 
 
 ## Archived entries
+
+### 2027-01-01 — Overview four-week average beside weekly potential
+
+- "Weekly potential per kid" is a perfect-compliance ceiling, and nothing beside it showed what a kid really earned.
+- Web and mobile now show an average in Grit per week next to the potential. Both use `trailingWeeksRange` and `weeklyAverage` in [overview.ts](../../packages/shared/src/overview.ts).
+- The window is the last four full Monday-Sunday weeks in the household timezone. It counts the same earnings as "Earned", including one-off chores and streak bonuses. A new kid is divided by their own full weeks, and shows "–" before the first one.
+- Fixed on the way: the three Overview range queries compared "T" timestamps with PocketBase's space-separated ones. They dropped rows early on the first day and admitted extra rows on the end day, so past period totals can differ slightly.
+- Shared unit tests, a native component test and a web browser test cover it. Owner rollout is separate.
 
 ### 2026-12-31 — Take a kid off a recurring chore
 

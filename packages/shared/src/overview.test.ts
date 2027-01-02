@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { DEFAULT_TIME_ZONE, setHouseholdTimeZone } from "./dates";
 import {
+  trailingWeeksRange, weeklyAverage,
   addSummaries, bankSummary, effectiveGoodsRate, bankView, householdWeeklyBucks, bucksToMinutes, costStrip, occurrencesPerWeek, pctChange, periodRange, periodWeeks,
   splitSpend, summarizePeriod,
   toDollars, weeklyPotential,
@@ -153,5 +155,89 @@ describe("effectiveGoodsRate", () => {
   });
   it("bankSummary gives dollars to kids with a 0 override", () => {
     expect(bankSummary([{ id: "a", display_name: "A", balance: 85, goods_rate: 0 }], 10, 1).rows[0]?.dollars).toBe(8.5);
+  });
+});
+
+// ─── Four-week average ───────────────────────────────────────────────────────
+// Household timezone is America/Los_Angeles unless a test says otherwise
+// (PDT, UTC-7, until 2026-11-01; PST, UTC-8, after).
+
+const NOW = new Date("2026-11-04T20:00:00Z"); // Wed 2026-11-04 12:00 local
+const OLD = "2026-01-05 18:00:00.000Z";
+const earn = (created: string, amount = 40) => ({ amount, type: "earn" as const, created });
+const noon = (day: string, amount = 40) => earn(`${day} 20:00:00.000Z`, amount);
+
+describe("trailingWeeksRange", () => {
+  afterEach(() => setHouseholdTimeZone(DEFAULT_TIME_ZONE));
+  const window = { start: "2026-10-05", end: "2026-11-02" };
+
+  it("is the four Monday-Sunday weeks before the current week", () => {
+    expect(trailingWeeksRange(NOW)).toEqual(window);
+    expect(trailingWeeksRange(new Date("2026-11-02T08:00:00Z"))).toEqual(window); // Monday 00:00
+    expect(trailingWeeksRange(new Date("2026-11-09T07:59:59Z"))).toEqual(window); // Sunday 23:59
+    expect(trailingWeeksRange(new Date("2026-11-09T08:00:00Z"))).toEqual({ start: "2026-10-12", end: "2026-11-09" });
+  });
+  it("crosses a year boundary", () => {
+    expect(trailingWeeksRange(new Date("2027-01-01T20:00:00Z"))).toEqual({ start: "2026-11-30", end: "2026-12-28" });
+  });
+  it("uses the household timezone, not UTC or the host", () => {
+    const instant = new Date("2026-11-01T20:00:00Z"); // Sunday in LA, Monday 11-02 in Auckland
+    expect(trailingWeeksRange(instant)).toEqual({ start: "2026-09-28", end: "2026-10-26" });
+    setHouseholdTimeZone("Pacific/Auckland");
+    expect(trailingWeeksRange(instant)).toEqual(window);
+  });
+});
+
+describe("weeklyAverage", () => {
+  it("counts only rows on local dates 2026-10-05 through 2026-11-01", () => {
+    expect(weeklyAverage([noon("2026-10-04"), noon("2026-11-02")], OLD, NOW)).toBe(0);
+    expect(weeklyAverage([noon("2026-10-05")], OLD, NOW)).toBe(10);
+    expect(weeklyAverage([noon("2026-11-01")], OLD, NOW)).toBe(10);
+  });
+  it("places a UTC timestamp on the household's local day", () => {
+    expect(weeklyAverage([earn("2026-10-05 06:59:59.000Z")], OLD, NOW)).toBe(0); // local 10-04
+    expect(weeklyAverage([earn("2026-10-05 07:00:00.000Z")], OLD, NOW)).toBe(10); // local 10-05
+    expect(weeklyAverage([earn("2026-11-02 07:59:59.000Z")], OLD, NOW)).toBe(10); // local 11-01
+    expect(weeklyAverage([earn("2026-11-02 08:00:00.000Z")], OLD, NOW)).toBe(0); // local 11-02
+  });
+  it("averages 40, 0, 20 and 20 to 20 and ignores kudos, adjustments, spending and negative rows", () => {
+    const rows = [noon("2026-10-07", 40), noon("2026-10-21", 20), noon("2026-10-28", 20)];
+    expect(weeklyAverage(rows, OLD, NOW)).toBe(20);
+    const noise = (["kudos", "manual_adjustment", "spend"] as const).map((type) => ({
+      type, amount: type === "spend" ? -30 : 30, created: "2026-10-14 20:00:00.000Z",
+    }));
+    expect(weeklyAverage([...rows, ...noise, noon("2026-10-14", -15)], OLD, NOW)).toBe(20);
+  });
+  it("returns the unrounded value", () => {
+    expect(weeklyAverage([noon("2026-10-07", 50)], OLD, NOW)).toBe(12.5);
+  });
+  it("is 0 for a kid with full weeks and no rows", () => {
+    expect(weeklyAverage([], OLD, NOW)).toBe(0);
+  });
+  it("leaves a new kid's first part week out of the sum and the divisor", () => {
+    const rows = [noon("2026-10-15", 50), noon("2026-10-20", 20), noon("2026-10-27", 20)];
+    expect(weeklyAverage(rows, "2026-10-14 20:00:00.000Z", NOW)).toBe(20); // created Wednesday
+  });
+  it("counts the creation week of a kid created on a local Monday", () => {
+    const rows = [noon("2026-10-19", 50), noon("2026-10-27", 30)];
+    expect(weeklyAverage(rows, "2026-10-19 20:00:00.000Z", NOW)).toBe(40);
+    // Tuesday in UTC, still Monday 23:00 locally.
+    expect(weeklyAverage(rows, "2026-10-20 06:00:00.000Z", NOW)).toBe(40);
+    // Monday in UTC, Sunday 23:00 locally: weeks of 10-19 and 10-26 count.
+    expect(weeklyAverage(rows, "2026-10-19 06:00:00.000Z", NOW)).toBe(40);
+    // Tuesday locally: only the week of 10-26 counts.
+    expect(weeklyAverage(rows, "2026-10-20 20:00:00.000Z", NOW)).toBe(30);
+  });
+  it("divides by 4 from the first Monday of the window and by 3 one day later", () => {
+    const rows = [noon("2026-10-07", 60), noon("2026-10-14", 60)];
+    expect(weeklyAverage(rows, "2026-10-05 20:00:00.000Z", NOW)).toBe(30);
+    expect(weeklyAverage(rows, "2026-10-06 20:00:00.000Z", NOW)).toBe(20);
+  });
+  it("is null without one full week", () => {
+    const rows = [noon("2026-10-28", 50), noon("2026-11-03", 50)];
+    for (const created of ["2026-10-27 20:00:00.000Z", "2026-11-02 20:00:00.000Z", "2026-11-04 18:00:00.000Z"]) {
+      expect(weeklyAverage(rows, created, NOW)).toBeNull();
+    }
+    expect(weeklyAverage(rows, "2026-10-26 20:00:00.000Z", NOW)).toBe(50);
   });
 });

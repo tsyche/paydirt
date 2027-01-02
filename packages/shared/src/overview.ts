@@ -4,7 +4,7 @@
 // `goods_rate` changes; the UI says which rate it used.
 
 import { choreLimit, limitWindowDays } from "./choreLimit";
-import { householdWallDate } from "./dates";
+import { householdWallDate, localDateKey } from "./dates";
 import { MINUTES_STEP, normalizePay, partialPay } from "./chorePay";
 import type { Assignment, Chore, CurrencyTransaction, SpendRequest } from "./types";
 
@@ -186,6 +186,32 @@ export function periodRange(kind: PeriodKind, now: Date, offset = 0): { start: s
     label = String(s.getFullYear());
   }
   return { start: ymd(s), end: ymd(e), label };
+}
+
+/** The last four full Monday-Sunday weeks in the household timezone, as [start, end) date keys. */
+export function trailingWeeksRange(now: Date): { start: string; end: string } {
+  return { start: periodRange("week", now, -4).start, end: periodRange("week", now).start };
+}
+
+/**
+ * One kid's earned Grit per week over `trailingWeeksRange`, unrounded. Only weeks
+ * starting on or after the day the account was created count; null when none do.
+ */
+export function weeklyAverage(
+  txns: Pick<CurrencyTransaction, "amount" | "type" | "created">[],
+  kidCreated: string,
+  now: Date,
+): number | null {
+  const createdDay = localDateKey(kidCreated);
+  const weeks = [-4, -3, -2, -1].map((offset) => periodRange("week", now, offset).start).filter((monday) => monday >= createdDay);
+  const from = weeks[0];
+  if (!from) return null;
+  const { end } = trailingWeeksRange(now);
+  const counted = txns.filter((t) => {
+    const day = localDateKey(t.created);
+    return day >= from && day < end;
+  });
+  return summarizePeriod(counted, []).earned / weeks.length;
 }
 
 export interface PeriodSummary {
