@@ -1,9 +1,9 @@
 # Household shopping list
 
 **TL;DR:** Kids and parents flag "we're out of X" in one tap; parents see one de-duplicated list, mark things Bought or Dismissed, and the requester gets a push. It reuses the request-and-approve pattern, pays no grit, and starts as a small MVP.
-**Status:** Draft
+**Status:** Archived 2027-01-01; shipped 2026-12-11, see [the shipped entry](../../ledger/ROADMAP_SHIPPED.md#2026-12-11--household-shopping-list)
 **Last updated:** 2026-11-10
-**Fold into:** [FEATURES.md](../../FEATURES.md), [DATA_MODEL.md](../DATA_MODEL.md)
+**Fold into:** [FEATURES.md](../../../FEATURES.md), [DATA_MODEL.md](../../DATA_MODEL.md)
 
 
 ## MVP

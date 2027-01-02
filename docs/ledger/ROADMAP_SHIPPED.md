@@ -400,7 +400,7 @@ Parents can add, buy, and dismiss items on mobile and web. Both kid layouts acce
 
 Original roadmap entry
 
-- **Household shopping list / "we're out of X" requests** (2026-11-02) — kids and parents flag missing household items; parents get one de-duplicated list with Bought / Dismiss and the kid gets a push back. No grit reward. Draft: [docs/plans/shopping-list.md](../plans/shopping-list.md). Parent list must ship on web and mobile together. ~4–6 hrs.
+- **Household shopping list / "we're out of X" requests** (2026-11-02) — kids and parents flag missing household items; parents get one de-duplicated list with Bought / Dismiss and the kid gets a push back. No grit reward. Draft: [docs/plans/archive/shopping-list.md](../plans/archive/shopping-list.md). Parent list must ship on web and mobile together. ~4–6 hrs.
 
 ### 2026-12-11 — Denial proof photos
 
